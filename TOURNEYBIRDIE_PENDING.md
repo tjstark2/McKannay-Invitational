@@ -23,11 +23,28 @@ These are the things that stop you inviting people who are not you.
 - **Pro billing - built (Bundles F and I), not switched on.** Needs Stripe
   keys in Vercel; see "Turning on payments". Kept off on purpose for now.
 
+## Deployed 29 Nov 2026
+
+Catch-up (H2, I, I2, J), then K, L and M - all live on main, SQL run
+through bundleL.sql. Nothing built is waiting to deploy.
+
+## Before inviting real groups (status 29 Nov 2026)
+
+- [ ] **Full test pass on real phones** (TourneyBirdie_Full_Test.xlsx). Not
+  run yet - nothing since Bundle I has been tried on a device.
+- [ ] **Setup check** at tourneybirdie.com/setup (needs CRON_SECRET).
+- [ ] **Round clock** - cron-job.org calling the cron. Without it rounds don't
+  open, warn or close by themselves.
+- [ ] **Real email (Resend)** - see "Blocking a real launch".
+- [ ] **Push notifications confirmed on a real device** - never confirmed.
+- [ ] **Pro price decided**, then Stripe switched from test to live.
+- [ ] **Database backups** (Supabase Pro).
+- [ ] **Landing page screenshots** from the test pass.
+
 ## Needs a design decision before it can be built
 
-- **Batch 4 - friends rivalry and head-to-head records.** Marked "mockups
-  needed" in the original plan and still is. Building it blind would waste
-  more of TJ's time than mine.
+- ~~**Batch 4 - friends rivalry and head-to-head records.**~~ Built in
+  Bundle L as profiles: head to head, best partner, nemesis, career.
 - **Season series.** Linking tournaments across years into a standing.
 - **More than two teams.** Structural - teams are A and B throughout the
   scoring engine, the draw engine and the leaderboard.
@@ -103,7 +120,30 @@ These are the things that stop you inviting people who are not you.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle M - front page, guides, scoring checks (no SQL)
+## Bundle N - ready to play (no SQL)
+
+Built 29 Nov 2026, on top of M.
+
+- "Ready to tee off?" checklist at the top of Manage: players and
+  handicaps, teams, course data, and each round - every line says what's
+  missing and jumps to the tab that fixes it. Same readiness check as the
+  server (src/features/trip/readiness.ts).
+- Server readiness fixed: basic (totals) tournaments no longer need hole data
+  to open a round, and every match group (not just the round's format) must
+  have its matchups; net-only players and field games are skipped.
+- Organizer banner: not ready -> exactly what's missing + "Fix it in Manage";
+  ready -> when scoring opens by itself (no more nudging a manual start).
+- "Your round" on Home before tee-off: tee time, group, match, game in plain
+  words, bonus games, your strokes, when scoring opens, How it works.
+- Link previews: branded og.png, site title/description; join links show
+  "Join <tournament> on TourneyBirdie"; the live link shows the tournament.
+- Feed callouts for skins (won / big carry), Nassau legs settled and presses,
+  posted once - never again when an old hole is fixed. Nassau lead changes
+  now post like match play.
+- First-visit hint on the live round describes auto-save and stroke dots.
+- Tour has a "Your checklist" step; guide mentions the checklist.
+
+## Bundle M - front page, guides, scoring checks (no SQL) - DEPLOYED 29 Nov
 
 Built 29 Nov 2026, on top of L. error_log was clean.
 
@@ -124,7 +164,7 @@ Built 29 Nov 2026, on top of L. error_log was clean.
 - Setup review notes Nassau presses; bonus skins warns when 1 point per skin.
 - Create: Stableford and shamble only offered with Pro.
 
-## Bundle L - scoring gaps, shamble, presses, profiles (needs bundleL.sql first)
+## Bundle L - scoring gaps, shamble, presses, profiles - DEPLOYED 29 Nov
 
 Built 29 Nov 2026, on top of K.
 
@@ -155,7 +195,7 @@ Built 29 Nov 2026, on top of K.
 
 Still open after L: Wolf, Vegas, Bingo Bango Bongo.
 
-## Bundle K - round setup in four steps, guides, new formats (needs bundleK.sql first)
+## Bundle K - round setup in four steps, guides, new formats - DEPLOYED 29 Nov
 
 Shipped 29 Nov 2026, on top of J (deployed the same day as the catch-up).
 
@@ -185,7 +225,7 @@ Not in K: shamble, Nassau presses, Wolf / Vegas / Bingo Bango Bongo / Sixes,
 per-tee stroke index, best-ball handicaps in basic mode, draw balancing on
 the new maths.
 
-## Bundle J - one scoring engine (needs bundleI2.sql then bundleJ.sql first)
+## Bundle J - one scoring engine - DEPLOYED 29 Nov (catch-up)
 
 Shipped 29 Nov 2026. Cumulative: contains H2, I and I2.
 
@@ -219,7 +259,7 @@ the full four-step round screen redesign, best-ball handicaps in basic
 (no hole-by-hole) mode, matchup draw balancing on the new maths, per-tee
 stroke index.
 
-## Bundle I2 - deploy and setup check (needs bundleI2.sql first)
+## Bundle I2 - deploy and setup check - DEPLOYED 29 Nov (catch-up)
 
 Replaces Bundle I (contains it, and H2). bundleI2.sql is safe to run even if
 bundleI.sql already ran.
@@ -240,7 +280,7 @@ bundleI.sql already ran.
   /setup) and 0C; sections 5, 20 and 21 now use real Stripe test checkouts,
   a refund, a TESTCOMP comp code, the billing portal and a cancellation.
 
-## Bundle I - before the big test (needs bundleI.sql first)
+## Bundle I - before the big test - DEPLOYED 29 Nov (catch-up)
 
 Includes everything in Bundle H2 (never pushed), so H2 is not deployed
 separately.
@@ -284,7 +324,7 @@ separately.
 Not done in this bundle: the full query-vs-mapper audit (still in
 Engineering debt).
 
-## Bundle H - fixes found writing and checking the full test pass
+## Bundle H - fixes found writing and checking the full test pass - DEPLOYED 29 Nov (catch-up)
 
 No SQL.
 

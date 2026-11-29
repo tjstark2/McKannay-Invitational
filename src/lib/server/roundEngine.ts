@@ -13,6 +13,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
+import { roundProblems } from "@/features/trip/readiness";
 import { loadCourseHoles, loadCourseTees } from "@/lib/supabase/courseHoles";
 import { liveRowsForRound, netPointShares, type HoleScoreLite } from "@/features/trip/scoring/liveStandings";
 import { closingResult, computeRound, matchPoints, nassauLabel, type EnginePlayer } from "@/features/trip/scoring/engine";
@@ -67,7 +68,6 @@ type MatchRow = {
 };
 
 /** Formats scored as a head-to-head match, so they need matchups drawn. */
-const MATCH_FORMATS = new Set(["best_ball", "match_play", "scramble", "alternate_shot", "shamble"]);
 
 const tripUrl = (t: Trip) => `/t/${t.join_code}`;
 
@@ -87,39 +87,32 @@ function accountsFor(players: PlayerRow[], ids: string[]): string[] {
 export async function readinessProblems(
   admin: SupabaseClient,
   setup: RoundSetup,
-  players: PlayerRow[]
+  players: PlayerRow[],
+  holeByHole = true
 ): Promise<string[]> {
-  const problems: string[] = [];
-
-  if (!setup.courseId) {
-    problems.push("no course");
-  } else {
-    const holes = await loadCourseHoles(admin, setup.courseId);
-    const indexes = new Set(holes.map((h) => h.si));
-    if (holes.length < 18 || indexes.size < 18) problems.push("course hole data is incomplete");
-  }
-
-  const seated = setup.teeTimes.flatMap((t) => t.playerIds);
-  if (setup.teeTimes.length === 0 || seated.length === 0) problems.push("no tee times with players");
-
-  const noHandicap = players.filter((p) => seated.includes(p.id) && p.handicap_index == null);
-  if (noHandicap.length > 0) {
-    problems.push(
-      `${noHandicap.length} player${noHandicap.length === 1 ? "" : "s"} missing a handicap`
-    );
-  }
-
-  if (MATCH_FORMATS.has(setup.format)) {
-    const { data } = await admin
-      .from("matches")
-      .select("id,match_players(player_id)")
-      .eq("round_id", setup.id);
-    const matches = (data ?? []) as { id: string; match_players: { player_id: string }[] }[];
-    if (matches.length === 0) problems.push("matchups not drawn");
-    else if (matches.some((m) => (m.match_players ?? []).length < 2)) problems.push("a matchup is missing players");
-  }
-
-  return problems;
+  const [holes, teams, matchRes] = await Promise.all([
+    setup.courseId ? loadCourseHoles(admin, setup.courseId) : Promise.resolve([]),
+    admin.from("teams").select("id,code").in("id", [...new Set(players.map((p) => p.team_id).filter(Boolean))] as string[]),
+    admin.from("matches").select("id,match_players(player_id)").eq("round_id", setup.id),
+  ]);
+  const codeOf = new Map(((teams.data ?? []) as { id: string; code: string }[]).map((t) => [t.id, t.code]));
+  const byId = new Map(players.map((p) => [p.id, p]));
+  return roundProblems({
+    holeByHole,
+    roundDate: setup.roundDate,
+    courseId: setup.courseId,
+    courseHoles: setup.courseId ? holes : null,
+    teeTimes: setup.teeTimes,
+    formatOf: (tt) => setup.segments.find((sg) => sg.teeTimeId === tt)?.format ?? setup.format,
+    netOnly: setup.netOnly ?? [],
+    handicapOf: (id) => byId.get(id)?.handicap_index,
+    teamOf: (id) => {
+      const t = byId.get(id)?.team_id;
+      const c = t ? codeOf.get(t) : null;
+      return c === "A" || c === "B" ? c : null;
+    },
+    matches: ((matchRes.data ?? []) as { match_players: { player_id: string }[] }[]).map((m) => ({ playerIds: (m.match_players ?? []).map((x) => x.player_id) })),
+  }).map((p) => p.text);
 }
 
 // ---------------------------------------------------------------- closing
@@ -627,7 +620,7 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
         // matchups the night before instead of at 10am.
         for (const [kind, window] of [["ready_12h", 720], ["ready_3h", 180]] as const) {
           if (toFirst <= window && toFirst > window - 60) {
-            const problems = await readinessProblems(admin, setup, players);
+            const problems = await readinessProblems(admin, setup, players, trip.scoring_mode === "hole_by_hole");
             if (problems.length && (await onceForRound(admin, setup.id, kind))) {
               sent += await sendPushToUsers(admin, {
                 userIds: orgs,
@@ -662,7 +655,7 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
 
         // Scoring opens on its own, 30 minutes before the first tee.
         if (toFirst <= OPEN_LEAD_MINUTES && toFirst > -240) {
-          const problems = await readinessProblems(admin, setup, players);
+          const problems = await readinessProblems(admin, setup, players, trip.scoring_mode === "hole_by_hole");
           if (problems.length === 0) {
             if (await onceForRound(admin, setup.id, "auto_open")) {
               await admin.from("rounds").update({ started_at: now.toISOString() }).eq("id", setup.id);

@@ -68,7 +68,7 @@ const SECTIONS: Section[] = [
     title: "Setup, in order",
     body: (
       <>
-        <P>The tabs run left to right in the order setup happens. Do them in order and the trip is ready.</P>
+        <P>The tabs run left to right in the order setup happens. Do them in order and the trip is ready. The &quot;Ready to tee off?&quot; checklist at the top of Manage shows what&apos;s left - each line jumps to the tab that fixes it.</P>
         <L
           items={[
             <><b>Basics</b> - name, dates, where the golf is (sets the clock rounds run on).</>,

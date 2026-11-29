@@ -101,6 +101,7 @@ export function buildOrganizerSetup(code: string, name: string, opts: { fromCrea
     });
   }
   steps.push(
+    { path: mng, anchor: "mng-checklist", title: "Your checklist", body: "Everything left before the first tee, in one place. Each line says what's missing and jumps to the tab that fixes it. When it's all green, the trip runs itself." },
     { path: mng, adminTab: "basics", anchor: "mng-tabs", title: "Set up runs left to right", body: "Each tab is one step - basics, players, teams, courses, rounds, scoring. Do them in order and the trip is ready." },
     { path: mng, adminTab: "players", anchor: "mng-invite", title: "Get your players in", body: `Invite people by username, or send them the code ${code} - they request in and you approve them right below.` },
     { path: mng, adminTab: "players", anchor: "mng-requests", title: "Approve who joins", body: "Join requests land here. One tap to let them in. Each player sets their handicap when they join." },

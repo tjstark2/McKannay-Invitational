@@ -5,10 +5,24 @@ import { AutoRefresh } from "./AutoRefresh";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Live leaderboard - TourneyBirdie",
-  robots: { index: false, follow: false },
-};
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const admin = getAdminClient();
+  // Only the name - and only while the link is switched on.
+  const { data } = admin && /^[a-z0-9]{12,64}$/i.test(token)
+    ? await admin.from("trips").select("name,location").eq("watch_token", token).maybeSingle()
+    : { data: null };
+  const t = data as { name?: string; location?: string } | null;
+  const title = t?.name ? `${t.name} - live leaderboard` : "Live leaderboard - TourneyBirdie";
+  const description = t?.name ? `Follow ${t.name}${t.location ? ` in ${t.location}` : ""} live: team score, every match and the leaderboard.` : "Follow along live.";
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: { title, description, images: [{ url: "/og.png", width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title, description, images: ["/og.png"] },
+  };
+}
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 const pts = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));

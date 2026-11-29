@@ -384,7 +384,11 @@ function TripAppInner() {
             <FirstVisitHint
               id="round"
               title="This is your round"
-              body="Your match is at the top - the strip shows each hole won, lost or halved. Enter scores below, one hole at a time. Tap Confirm to save each hole."
+              body={
+                activeRound.holeByHole
+                  ? "Your match is at the top. Below it, tap a number for everyone in your group - when the last one's in, the hole saves and the card moves on by itself. A dot means that player gets a stroke on the hole."
+                  : "Your match is at the top. After the round, enter your gross total below - the app takes off your strokes and settles the match."
+              }
             />
           ) : null}
           {activeScreen === "tournament" ? (

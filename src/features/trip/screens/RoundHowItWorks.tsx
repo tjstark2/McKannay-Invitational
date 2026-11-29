@@ -24,6 +24,7 @@ export function RoundHowItWorks({
   matches,
   sideGames = [],
   fieldSize,
+  autoOpen = true,
 }: {
   roundId: string;
   roundTitle: string;
@@ -39,16 +40,19 @@ export function RoundHowItWorks({
   sideGames?: SideGame[];
   /** Everyone playing the round, for "top half (N)". */
   fieldSize?: number;
+  /** Pop up by itself the first time (off before the round, so it's there when scoring opens). */
+  autoOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    if (!autoOpen) return;
     try {
       if (!window.localStorage.getItem(seenKey(roundId))) setOpen(true);
     } catch {
       /* private mode: just don't auto-open */
     }
-  }, [roundId]);
+  }, [roundId, autoOpen]);
 
   function close() {
     setOpen(false);

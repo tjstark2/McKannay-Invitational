@@ -268,3 +268,31 @@ test("nassau presses off: no presses", () => {
   const input = base({ players, groups: [group(["a", "b"], { style: "nassau" })], matches: [m], holeScores: [...scores("a", fours()), ...scores("b", b)] });
   assert.equal(matchState(input, m).nassau!.presses.length, 0);
 });
+
+test("game moments: skins, Nassau legs and presses are posted once, when they happen", async () => {
+  const { gameMoments } = await import("../src/features/trip/scoring/gameMoments");
+  const players = [P("a", 0, "A"), P("b", 0, "B")];
+  const m = { id: "m", aPlayers: ["a"], bPlayers: ["b"], points: 3, teeTimeId: "t1" };
+  const a = fours(); const b = fours();
+  a[0] = 3; // a wins hole 1 and its skin
+  b[1] = 3; b[2] = 3; b[3] = 3; // b wins 2,3,4
+  const mk = (n: number) =>
+    base({
+      players,
+      groups: [group(["a", "b"], { style: "nassau", presses: true })],
+      matches: [m],
+      holeScores: [...scores("a", a.slice(0, n)), ...scores("b", b.slice(0, n))],
+      sideGames: [{ kind: "skins", allowancePct: 100, points: "none" }],
+    });
+  const nameOf = (id: string) => id.toUpperCase();
+  const h1 = gameMoments(mk(0), mk(1), { matchIds: ["m"], nameOf });
+  assert.deepEqual(h1.map((x) => x.text), ["💰 A wins the skin on 1."]);
+  // After hole 3, B is 1 up in the front; after hole 4 A is 2 down -> press from 5.
+  const h4 = gameMoments(mk(3), mk(4), { matchIds: ["m"], nameOf });
+  assert.ok(h4.some((x) => x.key === "nassau_press" && /hole 5/.test(x.text)));
+  assert.ok(h4.some((x) => x.text === "💰 B wins the skin on 4."));
+  // B is 2 up with 1 to play after 8: the front settles there (2&1), posted once.
+  const h8 = gameMoments(mk(7), mk(8), { matchIds: ["m"], nameOf });
+  assert.deepEqual(h8.filter((x) => x.key === "nassau_front").map((x) => x.text), ["B take the front nine 2&1."]);
+  assert.equal(gameMoments(mk(8), mk(9), { matchIds: ["m"], nameOf }).filter((x) => x.key === "nassau_front").length, 0);
+});

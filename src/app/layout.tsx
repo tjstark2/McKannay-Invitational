@@ -14,11 +14,25 @@ import { AuthProvider } from "@/features/auth/AuthContext";
 import { BirdGate } from "@/features/avatar/BirdGate";
 import { ErrorListener } from "@/features/system/ErrorListener";
 
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://www.tourneybirdie.com";
+const DESCRIPTION = "Your golf trip, run like a real tournament: teams, matches, handicaps done properly, live scores on every phone, and awards at the end.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "TourneyBirdie" },
-  title: "TourneyBirdie",
-  description: "Create. Invite. Crown. Golf tournaments made easy.",
+  title: "TourneyBirdie - golf trip tournaments made easy",
+  description: DESCRIPTION,
+  // What iMessage, WhatsApp and Slack show when a link is shared.
+  openGraph: {
+    type: "website",
+    siteName: "TourneyBirdie",
+    title: "TourneyBirdie - your golf trip, run like a real tournament",
+    description: DESCRIPTION,
+    url: "/",
+    images: [{ url: "/og.png", width: 1200, height: 630, alt: "TourneyBirdie - your golf trip, run like a real tournament" }],
+  },
+  twitter: { card: "summary_large_image", title: "TourneyBirdie", description: DESCRIPTION, images: ["/og.png"] },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

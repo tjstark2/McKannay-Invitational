@@ -23,6 +23,7 @@ import { dequeueScore, enqueueScore } from "@/lib/offlineScores";
 import { useOfflineScores } from "@/features/trip/scoring/useOfflineScores";
 import { LiveLeaderboard } from "@/features/trip/screens/LiveLeaderboard";
 import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
+import { gameMoments } from "@/features/trip/scoring/gameMoments";
 import { holesInPlay } from "@/features/trip/scoring/strokeIndex";
 import {
   cardStrokes,
@@ -530,7 +531,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       for (const m of myMatches) {
         const b = matchState(before, m);
         const a = matchState(after, m);
-        if (a.style !== "match" || a.thru <= b.thru) continue;
+        // Nassau is match play too: lead changes count.
+        if (a.style === "stroke" || a.thru <= b.thru) continue;
         const nameOf = (id: string) => players.find((x) => x.id === id)?.name ?? "";
         const teamAName = m.aPlayers.map(nameOf).join(" & ");
         const teamBName = m.bPlayers.map(nameOf).join(" & ");
@@ -569,6 +571,23 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           } catch {
             /* non-blocking */
           }
+        }
+      }
+    }
+
+    // Skins, Nassau legs and presses: one post each, from the engine. Only
+    // the first time this hole goes in - fixing an old hole must not repost
+    // every skin and leg after it.
+    if (before && after && entered.every((e) => !e.wasScored)) {
+      const moments = gameMoments(before, after, {
+        matchIds: myMatches.map((m) => m.id),
+        nameOf: (id) => players.find((x) => x.id === id)?.name ?? "Player",
+      });
+      for (const mo of moments) {
+        try {
+          await sendMessage(supabase, { tripId: trip.id, userId: user?.id ?? "", body: mo.text, kind: "callout", roundId, hole });
+        } catch {
+          /* never block scoring on the feed */
         }
       }
     }

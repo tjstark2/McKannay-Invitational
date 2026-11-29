@@ -1,6 +1,7 @@
 "use client";
 
 import { OrganizerGuideButton } from "@/features/trip/guide/OrganizerGuide";
+import { SetupChecklist } from "@/features/trip/manage/SetupChecklist";
 import { upgradeOrCheckout } from "@/lib/billing";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
@@ -566,6 +567,17 @@ export default function ManagePage() {
         >
           Enter Tournament &rsaquo;
         </button>
+      ) : null}
+
+      {trip && isOwnerViewer ? (
+        <SetupChecklist
+          tripId={trip.id}
+          refreshKey={`${settingsKey}-${mtab}`}
+          onGo={(t) => {
+            setMtab(t);
+            if (typeof window !== "undefined") document.querySelector('[data-tour="mng-tabs"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }}
+        />
       ) : null}
 
       {trip && isOwnerViewer ? (

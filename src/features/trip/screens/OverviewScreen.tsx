@@ -12,6 +12,7 @@ import {
 } from "@/lib/scoring";
 import { Card } from "@/components/ui/Card";
 import { NextRoundCard } from "@/features/trip/components/NextRoundCard";
+import { MyNextRound } from "@/features/trip/screens/MyNextRound";
 import { TripItineraryCard } from "@/features/trip/components/TripItineraryCard";
 import { StandingsCard } from "@/features/trip/components/StandingsCard";
 import { useTripState } from "@/features/trip/state/TripStateContext";
@@ -246,6 +247,9 @@ export function OverviewScreen({
         status={dispStatus}
         setActiveScreen={setActiveScreen}
       />
+
+      {/* Before the round: your tee time, match, strokes and how it works. */}
+      {dispStatus === "not_started" && featuredRound ? <MyNextRound round={featuredRound} /> : null}
 
       <TripItineraryCard />
 
