@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useRoundEngine } from "@/features/trip/scoring/useRoundEngine";
 import { gameSummary } from "@/features/trip/scoring/howItWorks";
-import { matchHeadline, recordedHeadline, strokesSentence } from "@/features/trip/scoring/engine";
+import { matchHeadline, nassauLine, recordedHeadline, strokesSentence } from "@/features/trip/scoring/engine";
 import type { Match, Screen } from "@/types";
 
 export function HoleMatchDetail({ match, setActiveScreen }: { match: Match; setActiveScreen: (s: Screen) => void }) {
@@ -28,7 +28,7 @@ export function HoleMatchDetail({ match, setActiveScreen }: { match: Match; setA
       ? matchHeadline(st, aName, bName)
       : "Not started";
 
-  const strokeRows = st?.format === "scramble"
+  const strokeRows = st?.format === "scramble" || st?.format === "alternate_shot"
     ? st.sideStrokes.map((s) => ({
         key: s.side,
         label: s.side === "A" ? aName : bName,
@@ -53,6 +53,7 @@ export function HoleMatchDetail({ match, setActiveScreen }: { match: Match; setA
           {round?.title ?? "Round"} · {match.points} pt{match.points === 1 ? "" : "s"}
         </p>
         <h1 className="mt-1 font-anton text-3xl tracking-tight text-ink">{headline}</h1>
+        {!match.manualResult && st?.nassau ? <p className="mt-1 text-[13px] font-bold text-slate-600">{nassauLine(st, aName, bName)}</p> : null}
         {match.resultSource === "manual" ? (
           <p className="mt-1 text-xs font-bold text-amber-700">Result set by an organizer</p>
         ) : null}

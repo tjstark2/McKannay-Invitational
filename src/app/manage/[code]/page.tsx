@@ -1,5 +1,6 @@
 "use client";
 
+import { OrganizerGuideButton } from "@/features/trip/guide/OrganizerGuide";
 import { upgradeOrCheckout } from "@/lib/billing";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
@@ -583,6 +584,8 @@ export default function ManagePage() {
           ))}
         </div>
       ) : null}
+
+      {trip && isOwnerViewer ? <OrganizerGuideButton tab={mtab} /> : null}
 
       {trip && isOwnerViewer && mtab !== "players" ? (
         <div className="mt-4">

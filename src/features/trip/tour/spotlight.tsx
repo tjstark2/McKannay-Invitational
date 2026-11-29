@@ -96,13 +96,15 @@ export function buildOrganizerSetup(code: string, name: string, opts: { fromCrea
     });
   }
   steps.push(
-    { path: mng, adminTab: "basics", anchor: "mng-tabs", title: "Set up runs left to right", body: "Each tab is one step - basics, players, teams, courses, rounds. Do them in order and the trip is ready." },
+    { path: mng, adminTab: "basics", anchor: "mng-tabs", title: "Set up runs left to right", body: "Each tab is one step - basics, players, teams, courses, rounds, scoring. Do them in order and the trip is ready." },
     { path: mng, adminTab: "players", anchor: "mng-invite", title: "Get your players in", body: `Invite people by username, or send them the code ${code} - they request in and you approve them right below.` },
     { path: mng, adminTab: "players", anchor: "mng-requests", title: "Approve who joins", body: "Join requests land here. One tap to let them in. Each player sets their handicap when they join." },
     { path: mng, adminTab: "teams", anchor: "mng-panel-teams", title: "Pick the teams", body: "Put everyone on a side yourself, or name two captains and run a Captain's Draft. Teams lock once the first round starts." },
     { path: mng, adminTab: "courses", anchor: "mng-panel-courses", title: "Add each course", body: "Par and stroke index for every hole, from the scorecard you'll actually play. Check them against the real card - strokes land on the wrong holes if one is off." },
-    { path: mng, adminTab: "rounds", anchor: "mng-panel-rounds", title: "Build the rounds", body: "Tee times, the format, and the matchups. The night before, everyone gets their tee time. You'll be warned 12 hours out if anything is missing, and exactly what." },
-    { path: mng, adminTab: "rounds", title: "Then it runs itself", body: "Scoring opens 30 minutes before the first tee and closes once everyone's done - points post, awards go out. You only step in if you want to finish a round early." },
+    { path: mng, adminTab: "rounds", anchor: "mng-panel-rounds", title: "Build each round in four steps", body: "1. When and where. 2. The game - pick it once; the official handicap share is set for you, and bonus games like skins or Stableford are a switch. 3. Groups and matchups - one tap builds fair matchups from the two teams. 4. Review exactly what players will get." },
+    { path: mng, adminTab: "scoring", anchor: "mng-panel-scoring", title: "Scoring", body: "Max score per hole (double par unless you change it) and the number of points to win - worked out from your rounds, with an override." },
+    { path: mng, adminTab: "rounds", anchor: "mng-guide", title: "Stuck? Every tab has a guide", body: "It explains every setting in plain English - the games, handicap allowances, bonus games, odd numbers and what happens on the day." },
+    { path: mng, adminTab: "rounds", title: "Then it runs itself", body: "Scoring opens 30 minutes before the first tee and closes once everyone's done - points post, awards go out. Players get a 'How it works' card for the tournament and for each round, so you won't be explaining the rules all weekend." },
     { path: mng, adminTab: "players", title: "Share the load", body: "Make a player an admin from their card and they can run rounds and scores with you. You can also hand the whole tournament over with Make owner." },
     { path: mng, anchor: "mng-enter", title: "That's setup", body: "Enter the tournament to see what your players see. You can replay this from Show me around at the bottom of Manage." },
   );

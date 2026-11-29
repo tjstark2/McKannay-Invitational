@@ -263,7 +263,7 @@ export function TournamentSettings({
       {tab === "courses" ? <div data-tour="mng-panel-courses"><CourseHolesTab tripId={tripId} joinCode={joinCode} /></div> : null}
 
       {tab === "rounds" ? <div data-tour="mng-panel-rounds"><RoundsTab tripId={tripId} joinCode={joinCode} /></div> : null}
-      {tab === "scoring" ? <ScoringTab tripId={tripId} canManage={canManage} /> : null}
+      {tab === "scoring" ? <div data-tour="mng-panel-scoring"><ScoringTab tripId={tripId} canManage={canManage} /></div> : null}
 
       {tab === "teams" ? <div data-tour="mng-panel-teams"><TeamsPanel tripId={tripId} /></div> : null}
 

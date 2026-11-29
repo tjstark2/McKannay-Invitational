@@ -15,7 +15,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { loadCourseHoles, loadCourseTees } from "@/lib/supabase/courseHoles";
 import { liveRowsForRound, netPointShares, type HoleScoreLite } from "@/features/trip/scoring/liveStandings";
-import { closingResult, computeRound, type EnginePlayer } from "@/features/trip/scoring/engine";
+import { closingResult, computeRound, matchPoints, nassauLabel, type EnginePlayer } from "@/features/trip/scoring/engine";
 import { loadRoundInput } from "@/lib/supabase/roundInput";
 import { logServerError } from "@/lib/server/errorLog";
 import {
@@ -170,6 +170,8 @@ async function recordRoundResults(
   }
   const rows = (mres.data ?? []) as { id: string; points: number | null; manual_result: string | null; result_source?: string | null }[];
   const finalOf = new Map<string, string | null>();
+  // Nassau matches split their points three ways, so their team points come straight from the engine.
+  const enginePts = new Map<string, { a: number; b: number }>();
   for (const m of rows) {
     const st = result.matches.find((x) => x.matchId === m.id);
     // Before bundleJ.sql a hand-set result can't be told apart, so only
@@ -182,9 +184,11 @@ async function recordRoundResults(
     const res = closingResult(st);
     finalOf.set(m.id, res);
     if (res == null) continue;
+    if (st.nassau) enginePts.set(m.id, matchPoints(st, Number(m.points ?? 0)).closing);
+    const label = st.nassau ? nassauLabel(st.nassau) : st.label;
     const upd = await admin
       .from("matches")
-      .update(hasSource ? { manual_result: res, result_label: st.label, result_source: "engine" } : { manual_result: res })
+      .update(hasSource ? { manual_result: res, result_label: label, result_source: "engine" } : { manual_result: res })
       .eq("id", m.id);
     if (upd.error) await logServerError(admin, "record-results", upd.error, { matchId: m.id });
   }
@@ -194,6 +198,12 @@ async function recordRoundResults(
   let b = 0;
   for (const m of rows) {
     const pts = Number(m.points ?? 0);
+    const split = enginePts.get(m.id);
+    if (split) {
+      a += split.a;
+      b += split.b;
+      continue;
+    }
     const r = finalOf.get(m.id);
     if (r === "A") a += pts;
     else if (r === "B") b += pts;
@@ -203,9 +213,18 @@ async function recordRoundResults(
     }
   }
   const teamOf = new Map(ePlayers.map((p) => [p.id, p.team]));
-  for (const [pid, share] of result.shares) {
-    if (teamOf.get(pid) === "A") a += share;
-    else if (teamOf.get(pid) === "B") b += share;
+  // Every individual game's points: main net / Stableford, and bonus games.
+  const shareOf = new Map<string, number>();
+  const skinsOf = new Map<string, number>();
+  let stablefordOf = new Map<string, number>();
+  for (const g of result.games) {
+    for (const [pid, share] of g.shares) {
+      shareOf.set(pid, (shareOf.get(pid) ?? 0) + share);
+      if (teamOf.get(pid) === "A") a += share;
+      else if (teamOf.get(pid) === "B") b += share;
+    }
+    if (g.kind === "stableford") stablefordOf = new Map(g.rows.map((r) => [r.playerId, r.stableford]));
+    if (g.skins) for (const [pid, n] of g.skins.won) skinsOf.set(pid, (skinsOf.get(pid) ?? 0) + n);
   }
 
   // The record. Missing tables (bundleJ.sql not run) are logged, not fatal.
@@ -220,12 +239,18 @@ async function recordRoundResults(
     net_to_par: r.netToPar,
     course_handicap: r.courseHandicap,
     playing_handicap: r.playingHandicap,
-    share: result.shares.get(r.playerId) ?? 0,
+    share: shareOf.get(r.playerId) ?? 0,
     place: place.get(r.playerId) ?? null,
+    stableford: stablefordOf.get(r.playerId) ?? null,
+    skins: skinsOf.get(r.playerId) ?? 0,
   }));
   if (resultRows.length > 0) {
     await admin.from("round_results").delete().eq("round_id", setup.id);
-    const ins = await admin.from("round_results").insert(resultRows);
+    let ins = await admin.from("round_results").insert(resultRows);
+    if (ins.error && /stableford|skins/.test(ins.error.message)) {
+      // bundleK.sql not run yet: the columns from J only.
+      ins = await admin.from("round_results").insert(resultRows.map(({ stableford: _s, skins: _k, ...rest }) => rest));
+    }
     if (ins.error && !/round_results/.test(ins.error.message)) await logServerError(admin, "record-results", ins.error);
   }
   const up = await admin

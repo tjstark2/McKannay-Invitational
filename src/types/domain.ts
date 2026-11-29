@@ -26,7 +26,9 @@ export type RoundFormat =
   | "match_play"
   | "net_score"
   | "casual"
-  | "scramble";
+  | "scramble"
+  | "alternate_shot"
+  | "stableford";
 
 export type Trip = {
   id: string;
@@ -141,9 +143,13 @@ export type RoundResultRow = {
   netToPar: number | null;
   courseHandicap: number | null;
   playingHandicap: number | null;
-  /** Individual net point share (0-1). */
+  /** Team points this player earned in individual games (net / Stableford share, skins). */
   share: number;
   place: number | null;
+  /** Stableford points, when the round had a Stableford game. */
+  stableford?: number | null;
+  /** Skins won, when the round had skins. */
+  skins?: number;
 };
 
 export type GroupScore = {

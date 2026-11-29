@@ -21,7 +21,7 @@ import { buildOrganizerSetup, startSpotlightTour, type SpotStep } from "@/featur
 type FmtOpt = {
   id: string;
   label: string;
-  format: "casual" | "scramble" | "best_ball" | "match_play" | "net_score";
+  format: "casual" | "scramble" | "best_ball" | "match_play" | "net_score" | "alternate_shot" | "stableford";
   groupSize: number | null;
   teePer: number; // players per tee-time group
   increment: number; // roster must be a multiple of this (1 = any)
@@ -35,7 +35,9 @@ const FORMATS: FmtOpt[] = [
   { id: "bestball_2", label: "Best Ball · 2 v 2", format: "best_ball", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs; one combined score per pair." },
   { id: "bestball_4", label: "Best Ball · 4 v 4", format: "best_ball", groupSize: 4, teePer: 8, increment: 8, desc: "Foursomes; one combined score per group." },
   { id: "match_play", label: "Singles Match Play", format: "match_play", groupSize: null, teePer: 4, increment: 1, desc: "Head-to-head pairings for points." },
+  { id: "alternate_shot", label: "Alternate Shot · 2 v 2", format: "alternate_shot", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs play one ball, taking turns. Needs hole-by-hole scoring (Pro)." },
   { id: "net_score", label: "Net Stroke Play", format: "net_score", groupSize: null, teePer: 4, increment: 1, desc: "Individual net leaderboard." },
+  { id: "stableford", label: "Stableford", format: "stableford", groupSize: null, teePer: 4, increment: 1, desc: "Points per hole from net score; most points wins. Needs hole-by-hole scoring (Pro)." },
 ];
 
 type CourseDraft = { name: string; par: string; tees?: string; yardage?: string; rating?: string; slope?: string; bg?: string | null };
@@ -268,6 +270,25 @@ export default function CreatePage() {
     const p = availableFormats[0] ?? FORMATS[0];
     return { presetId: p.id, courseIdx: 0, arrival: "", teeTimes: Array(teeCountFor(roster, p.teePer)).fill("") };
   }
+  /** One round per trip day, filled from a template. Everything stays editable. */
+  function applyTemplate(kind: "ryder" | "points" | "casual") {
+    const days = startDate && endDate ? Math.min(7, Math.max(1, Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86400000) + 1)) : Math.max(1, rounds.length || 3);
+    const ok = (id: string) => (availableFormats.some((f) => f.id === id) ? id : "match_play");
+    const plan: string[] = Array.from({ length: days }, (_, i) => {
+      if (kind === "points") return "net_score";
+      if (kind === "casual") return "casual";
+      if (days === 1) return ok("match_play");
+      if (i === days - 1) return "match_play"; // singles to finish
+      return i % 2 === 0 ? ok("bestball_2") : ok("scramble_2");
+    });
+    setRounds(
+      plan.map((presetId, i) => {
+        const p = presetById(presetId);
+        return { presetId, courseIdx: Math.min(i, Math.max(0, realCourses.length - 1)), arrival: "", teeTimes: Array(teeCountFor(roster, p.teePer)).fill("") };
+      })
+    );
+  }
+
   function changeFormat(i: number, presetId: string) {
     const p = presetById(presetId);
     const count = teeCountFor(roster, p.teePer);
@@ -702,6 +723,27 @@ export default function CreatePage() {
 
             {realCourses.length > 0 ? (
               <div className="mt-4 space-y-3">
+                <div className="rounded-2xl border-[1.5px] border-accent/50 bg-accent/10 p-3">
+                  <p className="text-[13px] font-black text-ink">Start from a template</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">One round per trip day, filled in for you. Change anything after - here or in Manage.</p>
+                  <div className="mt-2 grid gap-1.5">
+                    {(
+                      [
+                        ["ryder", "Ryder Cup weekend", "Team best ball, then scramble, singles on the last day"],
+                        ["points", "Points race", "Individual net every day - the best cards score for their team"],
+                        ["casual", "Just play", "Track scores, no points"],
+                      ] as const
+                    ).map(([k, t, d]) => (
+                      <button key={k} type="button" onClick={() => applyTemplate(k)} className="rounded-xl border-[1.5px] border-sand-200 bg-white px-3 py-2 text-left">
+                        <span className="block text-[13px] font-black text-ink">{t}</span>
+                        <span className="block text-[11.5px] font-semibold text-slate-500">{d}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[11px] font-semibold text-slate-500">
+                    Handicaps use the official allowances for each game. Bonus games (skins, Stableford), Nassau and alternate shot are set per round in Manage.
+                  </p>
+                </div>
                 {rounds.map((r, i) => {
                   const p = presetById(r.presetId);
                   return (

@@ -47,6 +47,8 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
           format: r.format,
           groups: groupsFor(r),
           netPointOverride: ms.netOverride,
+          sideGames: r.sideGames,
+          holesCount: r.holesCount === 9 ? 9 : 18,
           matches: matches
             .filter((m) => m.round_id === r.id)
             .map((m) => ({
@@ -133,7 +135,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
         <p className="mt-1 text-[13px] leading-5 text-slate-600">
           {total == null ? "Working it out…" : (
             <>
-              <b>{total} points</b> are in play, worked out from every round&apos;s matches and individual net points. A team needs{" "}
+              <b>{total} points</b> are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
               <b>{win || autoWin}</b> to win; level on <b>{retain || autoRetain}</b> means last year&apos;s champion keeps it.
             </>
           )}

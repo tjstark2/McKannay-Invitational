@@ -362,12 +362,15 @@ export async function buildMatchesFromSegments(
     ((segs ?? []) as Record<string, unknown>[]).map((x) => [x.tee_time_id as string, x])
   );
   const teamOf = new Map(roster.map((p) => [p.id, p.team]));
+  // Players set to play the net board only have no match (bundleK.sql).
+  const no = await supabase.from("rounds").select("net_only").eq("id", roundId).maybeSingle();
+  const netOnly = new Set(no.error ? [] : (((no.data as { net_only?: string[] | null } | null)?.net_only ?? []) as string[]));
 
   await supabase.from("matches").delete().eq("round_id", roundId);
 
   let order = 0;
   for (const raw of (tts ?? []) as Record<string, unknown>[]) {
-    const ids = ((raw.tee_time_players ?? []) as { player_id: string }[]).map((x) => x.player_id);
+    const ids = ((raw.tee_time_players ?? []) as { player_id: string }[]).map((x) => x.player_id).filter((id) => !netOnly.has(id));
     const a = ids.filter((id) => teamOf.get(id) === "A");
     const b = ids.filter((id) => teamOf.get(id) === "B");
     if (a.length === 0 || b.length === 0) continue;
@@ -375,7 +378,7 @@ export async function buildMatchesFromSegments(
     const format = (seg?.format as string) ?? "best_ball";
     const points = Number(seg?.points ?? 1);
     // Field games make no matches.
-    if (format === "net_score" || format === "casual") continue;
+    if (format === "net_score" || format === "stableford" || format === "casual") continue;
     // Singles: one match per pair. Team games: everyone in the group plays,
     // so a 2 v 1 is a real match (the single against the pair's better ball)
     // instead of silently dropping a player.

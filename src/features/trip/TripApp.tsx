@@ -6,6 +6,7 @@ import { PostRoundGate } from "@/features/voting/PostRoundGate";
 import { WrappedBanner } from "@/features/voting/WrappedBanner";
 import { AddScoreScreen } from "@/features/trip/screens/AddScoreScreen";
 import { TourHost, startSpotlightTour, buildMemberSpotlight, buildAdminSpotlight } from "@/features/trip/tour/spotlight";
+import { TripHowItWorksHost } from "@/features/trip/guide/TripHowItWorks";
 import { whenOverlaysClear } from "@/features/trip/tour/overlayState";
 import { MomentTakeover } from "@/features/trip/components/MomentTakeover";
 import { ChampionTakeover } from "@/features/trip/components/ChampionTakeover";
@@ -363,6 +364,7 @@ function TripAppInner() {
         <PostRoundGate />
         <MomentTakeover />
         <TourHost />
+        <TripHowItWorksHost />
 
         {DRILL_IN.includes(activeScreen) ? (
           <div className="px-5 pt-4">

@@ -1,37 +1,56 @@
 // Plain-English rules, written from a round's ACTUAL settings - so what a
 // player reads can never disagree with how the round is scored. Used by the
-// "How it works" card, the Rules screen, match pages and setup review.
+// "How it works" card, the Rules screen, match pages, setup review and the
+// organizer guide.
 
-import { officialAllowance, officialTeamSplit, type EngineGroup, type MaxScore } from "@/features/trip/scoring/engine";
+import {
+  officialAllowance,
+  officialTeamSplit,
+  sideGameAllowance,
+  type EngineGroup,
+  type MaxScore,
+  type ScoringStyle,
+  type SideGame,
+} from "@/features/trip/scoring/engine";
 
 export const GAME_NAMES: Record<string, string> = {
   match_play: "Singles",
   best_ball: "Best ball",
   scramble: "Scramble",
+  alternate_shot: "Alternate shot",
   net_score: "Individual net",
+  stableford: "Stableford",
   casual: "Casual round",
 };
 
-export function styleName(style: "match" | "stroke"): string {
-  return style === "match" ? "match play" : "stroke play";
+export const SIDE_GAME_NAMES: Record<SideGame["kind"], string> = {
+  net: "Individual net",
+  stableford: "Stableford",
+  skins: "Skins",
+};
+
+export function styleName(style: ScoringStyle): string {
+  return style === "match" ? "match play" : style === "nassau" ? "Nassau" : "stroke play";
 }
 
 /** "Handicaps on: 90% (official)" / "Handicaps on: 80% (custom)" / "Handicaps off - gross scores". */
-export function allowanceChip(format: string, style: "match" | "stroke", pct: number): { text: string; tone: "ok" | "custom" | "off" } {
+export function allowanceChip(format: string, style: ScoringStyle, pct: number): { text: string; tone: "ok" | "custom" | "off" } {
   if (format === "scramble") {
     return pct === 0 ? { text: "Handicaps off - gross scores", tone: "off" } : { text: "Team handicap (official split)", tone: "ok" };
   }
   if (pct === 0) return { text: "Handicaps off - gross scores", tone: "off" };
   const official = officialAllowance(format, style);
+  const what = format === "alternate_shot" ? " of each pair's combined handicap" : "";
   return pct === official
-    ? { text: `Handicaps on: ${pct}% (official)`, tone: "ok" }
-    : { text: `Handicaps on: ${pct}% (custom - official is ${official}%)`, tone: "custom" };
+    ? { text: `Handicaps on: ${pct}%${what} (official)`, tone: "ok" }
+    : { text: `Handicaps on: ${pct}%${what} (custom - official is ${official}%)`, tone: "custom" };
 }
 
 /** What the allowance does, in one line. */
 export function allowanceExplainer(format: string): string {
-  if (format === "net_score") return "Each player gets this share of their own course handicap as strokes, on the hardest holes first.";
+  if (format === "net_score" || format === "stableford") return "Each player gets this share of their own course handicap as strokes, on the hardest holes first.";
   if (format === "scramble") return "Each side gets a team handicap from its players' course handicaps; the higher side gets the difference.";
+  if (format === "alternate_shot") return "Each pair's handicap is this share of their two course handicaps added together; the higher pair gets the difference, on the hardest holes.";
   return "Each player's course handicap is cut to this share; the best player in the match plays off 0 and the others get the difference, on the hardest holes.";
 }
 
@@ -41,21 +60,32 @@ export function maxScoreLine(m: MaxScore | undefined): string | null {
   return null;
 }
 
+/** How a head-to-head game is won, for its style. */
+function winLine(style: ScoringStyle, matchText: string, strokeText: string): string {
+  if (style === "nassau")
+    return `${matchText.replace(/\.$/, "")} - counted three times: the front 9, the back 9 and the full 18 are each their own match, worth a third of the points.`;
+  return style === "match" ? matchText : strokeText;
+}
+
 /** One paragraph describing a group's game. */
 export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit">, points?: number): string {
   const parts: string[] = [];
   const style = g.style;
   if (g.format === "match_play") {
     parts.push(
-      style === "match"
-        ? "Singles, match play: you against one opponent. Win more holes than them - the match ends as soon as one side can't catch up."
-        : "Singles, stroke play: you against one opponent. Lowest net total over the round wins."
+      winLine(
+        style,
+        `Singles, ${styleName(style)}: you against one opponent. Win more holes than them - the match ends as soon as one side can't catch up.`,
+        "Singles, stroke play: you against one opponent. Lowest net total over the round wins."
+      )
     );
   } else if (g.format === "best_ball") {
     parts.push(
-      style === "match"
-        ? "Best ball, match play: you and your partner each play your own ball. On each hole your better net counts. Win more holes than the other pair."
-        : "Best ball, stroke play: you and your partner each play your own ball. Your better net on each hole adds up to your score. Lowest total wins."
+      winLine(
+        style,
+        `Best ball, ${styleName(style)}: you and your partner each play your own ball. On each hole your better net counts. Win more holes than the other pair.`,
+        "Best ball, stroke play: you and your partner each play your own ball. Your better net on each hole adds up to your score. Lowest total wins."
+      )
     );
     if (g.minUses > 0) {
       parts.push(
@@ -64,15 +94,29 @@ export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowance
           : `Each partner's score must count on at least ${g.minUses} holes. The app counts the better net and locks a partner in when they're running out of holes.`
       );
     }
+  } else if (g.format === "alternate_shot") {
+    parts.push(
+      winLine(
+        style,
+        `Alternate shot, ${styleName(style)}: you and your partner play one ball, taking turns to hit it. You pick who tees off on hole 1, then you alternate - one of you drives the odd holes, the other the even ones. One score per pair. Win more holes.`,
+        "Alternate shot, stroke play: you and your partner play one ball, taking turns to hit it, and alternate tee shots. One score per pair. Lowest total wins."
+      )
+    );
   } else if (g.format === "scramble") {
     parts.push(
-      style === "match"
-        ? "Scramble, match play: everyone on your side hits, you pick the best shot and all play from there. One score per side. Win more holes."
-        : "Scramble, stroke play: everyone on your side hits, you pick the best shot and all play from there. One score per side. Lowest total wins."
+      winLine(
+        style,
+        `Scramble, ${styleName(style)}: everyone on your side hits, you pick the best shot and all play from there. One score per side. Win more holes.`,
+        "Scramble, stroke play: everyone on your side hits, you pick the best shot and all play from there. One score per side. Lowest total wins."
+      )
     );
     if (g.minUses > 0) parts.push(`Each player's drive must be used at least ${g.minUses} times - tap whose drive you used on each hole.`);
   } else if (g.format === "net_score") {
     parts.push("Individual net: everyone plays their own ball and is ranked by net total. The lowest cards score a point for their team.");
+  } else if (g.format === "stableford") {
+    parts.push(
+      "Stableford: everyone plays their own ball and scores points on each hole from their net score - par 2, birdie 3, eagle 4, bogey 1, net double bogey or worse 0. Most points wins, and the top cards score a point for their team. Once you can't score on a hole, pick up."
+    );
   } else {
     parts.push("Casual: just track scores - no points.");
   }
@@ -86,9 +130,48 @@ export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowance
           ? `Team handicap: ${split.map((x) => `${Math.round(x * 100)}%`).join(" / ")} of the course handicaps, low to high.`
           : `Team handicap: ${officialTeamSplit(2).map((x) => `${Math.round(x * 100)}%`).join(" + ")} of the two course handicaps (low + high), or 25/20/15/10% for four.`
     );
+  } else if (g.format === "alternate_shot") {
+    parts.push(
+      g.allowancePct === 0
+        ? "No handicaps - gross scores."
+        : `Each pair's handicap is ${g.allowancePct}% of the two course handicaps added together${g.allowancePct === 50 ? " (official)" : ""}; the higher pair gets the difference.`
+    );
   } else if (g.format !== "casual") {
     parts.push(g.allowancePct === 0 ? "No handicaps - gross scores." : `Handicaps at ${g.allowancePct}%${g.allowancePct === officialAllowance(g.format, style) ? " (official)" : ""}.`);
   }
-  if (points != null && g.format !== "net_score" && g.format !== "casual") parts.push(`${points} point${points === 1 ? "" : "s"} per match.`);
+  if (points != null && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual") {
+    parts.push(
+      style === "nassau"
+        ? `${points} point${points === 1 ? "" : "s"} per match (${fmtPts(points / 3)} each for front, back and overall).`
+        : `${points} point${points === 1 ? "" : "s"} per match.`
+    );
+  }
   return parts.join(" ");
+}
+
+function fmtPts(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+/** One line for a bonus game. */
+export function sideGameSummary(sg: SideGame, players?: number): string {
+  const hcp =
+    sg.allowancePct === 0
+      ? "No handicaps."
+      : `Handicaps at ${sg.allowancePct}%${sg.allowancePct === sideGameAllowance(sg.kind) ? " (official)" : ""}${sg.kind === "skins" ? ", off the lowest in the pot" : ""}.`;
+  if (sg.kind === "skins") {
+    const pot = sg.scope === "group" ? "Each tee time is its own pot." : "One pot for the whole round.";
+    const carry = sg.carryOver === false ? "A tied hole's skin is lost." : "A tied hole carries its skin to the next.";
+    const pts = sg.points === "per_skin" ? "Each skin is worth a point for your team." : "Skins are bragging rights - no team points.";
+    return `Bonus skins: the lowest net score on a hole wins a skin - but only if nobody ties it. ${carry} ${pot} ${hcp} ${pts}`;
+  }
+  const count =
+    sg.points === "none"
+      ? "Bragging rights - no team points."
+      : typeof sg.points === "number"
+        ? `The top ${sg.points} score a point for their team.`
+        : `The top half${players ? ` (${Math.floor(players / 2)})` : ""} score a point for their team.`;
+  if (sg.kind === "stableford")
+    return `Bonus Stableford: everyone also scores points from their net score on each hole (par 2, birdie 3, bogey 1, worse 0). ${hcp} ${count}`;
+  return `Bonus individual net: everyone is also ranked on their own net total, whatever their match. ${hcp} ${count}`;
 }

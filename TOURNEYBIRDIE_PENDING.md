@@ -103,6 +103,36 @@ These are the things that stop you inviting people who are not you.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle K - round setup in four steps, guides, new formats (needs bundleK.sql first)
+
+Shipped 29 Nov 2026, on top of J (deployed the same day as the catch-up).
+
+- Rounds tab: each round is four folding steps with green ticks -
+  1 When and where, 2 The game, 3 Groups and matchups, 4 Review and start.
+  The game is set once for everyone (stored on rounds.game) or per tee time;
+  "Copy" reuses another round's game and bonus games. Step 3 builds tee times
+  and handicap-paired matchups in one tap, with a choice for a lone extra
+  player (join the last group, or net only in their own tee time -
+  rounds.net_only). Fun draws stay one tap away. Changing points keeps match
+  points in step without rebuilding the draw.
+- Bonus games per round (rounds.side_games): individual net, Stableford,
+  skins (one pot or per tee time, carry-over, points none or 1 per skin).
+- New formats: Stableford (field game, 95%), alternate shot (one ball per
+  pair, 50% of the pair's combined handicap, tee-off order picked on hole 1),
+  Nassau (a scoring style for any match game: front, back, overall, a third
+  of the points each). All in the one engine with tests (111 total).
+- Guides: player "How this tournament works" sheet (auto on first visit,
+  and from Trip > Rules); organizer guide on every Manage tab; setup tour
+  rewritten for the four steps and Scoring; per-round How it works lists
+  bonus games.
+- Create: trip templates (Ryder Cup weekend, Points race, Just play) and the
+  new formats in the round picker.
+- The "Rebuild matches from one format" box is gone (step 3 replaces it).
+
+Not in K: shamble, Nassau presses, Wolf / Vegas / Bingo Bango Bongo / Sixes,
+per-tee stroke index, best-ball handicaps in basic mode, draw balancing on
+the new maths.
+
 ## Bundle J - one scoring engine (needs bundleI2.sql then bundleJ.sql first)
 
 Shipped 29 Nov 2026. Cumulative: contains H2, I and I2.

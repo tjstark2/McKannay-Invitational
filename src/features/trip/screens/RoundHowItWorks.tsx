@@ -6,8 +6,8 @@
 // behind a button.
 
 import { useEffect, useState } from "react";
-import { gameSummary, GAME_NAMES, maxScoreLine, styleName } from "@/features/trip/scoring/howItWorks";
-import { strokesSentence, type EngineGroup, type EngineMatch, type MaxScore } from "@/features/trip/scoring/engine";
+import { gameSummary, GAME_NAMES, maxScoreLine, sideGameSummary, styleName } from "@/features/trip/scoring/howItWorks";
+import { strokesSentence, type EngineGroup, type EngineMatch, type MaxScore, type SideGame } from "@/features/trip/scoring/engine";
 
 const seenKey = (roundId: string) => `tb-how-it-works-${roundId}`;
 
@@ -22,6 +22,8 @@ export function RoundHowItWorks({
   myPlayerId,
   bonusNet,
   matches,
+  sideGames = [],
+  fieldSize,
 }: {
   roundId: string;
   roundTitle: string;
@@ -33,6 +35,10 @@ export function RoundHowItWorks({
   myPlayerId: string | null;
   bonusNet: number;
   matches: EngineMatch[];
+  /** Bonus games everyone plays this round. */
+  sideGames?: SideGame[];
+  /** Everyone playing the round, for "top half (N)". */
+  fieldSize?: number;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -55,7 +61,9 @@ export function RoundHowItWorks({
 
   const nameOf = (id: string) => groupPlayers.find((p) => p.id === id)?.name ?? "";
   const mine = matches.find((m) => myPlayerId && [...m.aPlayers, ...m.bPlayers].includes(myPlayerId)) ?? matches[0];
-  const title = `${GAME_NAMES[game.format] ?? "Round"}${game.format === "net_score" || game.format === "casual" ? "" : `, ${styleName(game.style)}`}`;
+  const title = `${GAME_NAMES[game.format] ?? "Round"}${
+    game.format === "net_score" || game.format === "stableford" || game.format === "casual" ? "" : `, ${styleName(game.style)}`
+  }${sideGames.length ? ` + ${sideGames.length} bonus` : ""}`;
 
   return (
     <>
@@ -95,7 +103,7 @@ export function RoundHowItWorks({
 
             <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
               <p className="text-xs font-black uppercase tracking-wide text-slate-500">Strokes</p>
-              {game.format === "scramble"
+              {game.format === "scramble" || game.format === "alternate_shot"
                 ? matches.flatMap((m) =>
                     [m.aPlayers, m.bPlayers].map((ids, i) => (
                       <p key={`${m.id}-${i}`} className="mt-1 text-[13px] leading-5 text-slate-700">
@@ -116,6 +124,9 @@ export function RoundHowItWorks({
               {bonusNet > 0 ? (
                 <li>• Bonus: individual net runs across everyone today - the lowest {bonusNet} net cards score a point each for their team.</li>
               ) : null}
+              {sideGames.map((sg) => (
+                <li key={sg.kind}>• {sideGameSummary(sg, fieldSize)}</li>
+              ))}
               <li>• Enter your gross on every hole - the app works out the net, the match and the points.</li>
               <li>• Keep scoring every hole, even once your match is decided. House rules are on the Rules screen.</li>
             </ul>

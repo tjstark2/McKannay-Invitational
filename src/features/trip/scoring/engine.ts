@@ -21,9 +21,36 @@ export type Hole = { hole: number; par: number; si: number };
 export type Tee = { rating: number | null; slope: number | null };
 export type MaxScore = "none" | "double_par" | "net_double_bogey";
 /** Team shape of a game. */
-export type GameShape = "match_play" | "best_ball" | "scramble" | "net_score" | "casual";
-/** How a head-to-head game is won. */
-export type ScoringStyle = "match" | "stroke";
+export type GameShape =
+  | "match_play"
+  | "best_ball"
+  | "scramble"
+  | "alternate_shot"
+  | "net_score"
+  | "stableford"
+  | "casual";
+/**
+ * How a head-to-head game is won. Nassau is match play counted three times:
+ * front 9, back 9 and the full 18, each worth a third of the match's points.
+ */
+export type ScoringStyle = "match" | "stroke" | "nassau";
+
+/** A game the whole round (or each tee time) plays alongside the main one. */
+export type SideGameKind = "net" | "stableford" | "skins";
+export type SideGame = {
+  kind: SideGameKind;
+  allowancePct: number;
+  /**
+   * Team points: "top_half" (half the players score, like net), "per_skin"
+   * (skins only: a point per skin), "none" (bragging rights), or a number
+   * (that many players score).
+   */
+  points: "top_half" | "per_skin" | "none" | number;
+  /** Skins: one pot for the round, or a pot per tee time. */
+  scope?: "round" | "group";
+  /** Skins: a tied hole carries its skin to the next. */
+  carryOver?: boolean;
+};
 /** How the best ball partner rule picks: the team on every hole, or the app. */
 export type PartnerPick = "team" | "auto";
 
@@ -84,22 +111,41 @@ export type RoundInput = {
   maxScore?: MaxScore;
   /** Individual net: how many score. Null = half the players in the round. */
   netPointOverride?: number | null;
+  /** Bonus games played alongside the main one (net, Stableford, skins). */
+  sideGames?: SideGame[];
 };
 
 // ---------------------------------------------------------------- defaults
 
 /** Official USGA allowances, as whole percents. */
 export function officialAllowance(format: string, style: ScoringStyle = "match"): number {
-  if (format === "match_play") return style === "match" ? 100 : 95;
-  if (format === "best_ball") return style === "match" ? 90 : 85;
-  if (format === "net_score") return 95;
+  const match = style !== "stroke"; // Nassau is match play
+  if (format === "match_play") return match ? 100 : 95;
+  if (format === "best_ball") return match ? 90 : 85;
+  if (format === "net_score" || format === "stableford") return 95;
   if (format === "scramble") return 100; // the team split carries the reduction
+  if (format === "alternate_shot") return 50; // of the pair's combined handicaps
   return 100;
+}
+
+/** Official allowance for a side game. */
+export function sideGameAllowance(kind: SideGameKind): number {
+  return kind === "skins" ? 100 : 95;
 }
 
 /** Default scoring style for a game. */
 export function defaultStyle(format: string): ScoringStyle {
   return format === "scramble" ? "stroke" : "match";
+}
+
+/** Games where each side plays one ball and enters one score. */
+export function isTeamBall(f: string): boolean {
+  return f === "scramble" || f === "alternate_shot";
+}
+
+/** Games where everyone is ranked on their own card. */
+export function isFieldFormat(f: string): boolean {
+  return f === "net_score" || f === "stableford";
 }
 
 /** Official scramble team-handicap split, low to high. */
@@ -111,7 +157,12 @@ export function officialTeamSplit(size: number): number[] {
 }
 
 export function isMatchFormat(f: string): boolean {
-  return f === "match_play" || f === "best_ball" || f === "scramble";
+  return f === "match_play" || f === "best_ball" || f === "scramble" || f === "alternate_shot";
+}
+
+/** Stableford points for a net score on a hole: net double bogey or worse 0, bogey 1, par 2, birdie 3... */
+export function stablefordPoints(net: number, par: number): number {
+  return Math.max(0, 2 + par - net);
 }
 
 // ---------------------------------------------------------------- handicaps
@@ -279,6 +330,52 @@ export function scrambleStrokes(input: RoundInput, m: EngineMatch, ctx = context
   ];
 }
 
+/**
+ * Alternate shot (foursomes): each pair's handicap is the allowance (50%) of
+ * their combined course handicaps; the higher pair gets the difference.
+ */
+export function alternateShotStrokes(input: RoundInput, m: EngineMatch, ctx = context(input)): SideStrokes[] {
+  const g = groupForMatch(input, m);
+  const pct = g?.allowancePct ?? 50;
+  const team = (ids: string[]) => {
+    const sum = ids.reduce((s, id) => s + (ctx.ch.get(id) ?? 0), 0);
+    const base = input.holesCount === 9 ? sum / 2 : sum;
+    return roundHalf((base * pct) / 100);
+  };
+  const a = team(m.aPlayers);
+  const b = team(m.bPlayers);
+  const low = Math.min(a, b);
+  return [
+    { side: "A", teamHandicap: a, strokes: a - low, byHole: allocate(ctx.playable, a - low) },
+    { side: "B", teamHandicap: b, strokes: b - low, byHole: allocate(ctx.playable, b - low) },
+  ];
+}
+
+/** Side strokes for a one-ball team game. */
+export function teamBallStrokes(input: RoundInput, m: EngineMatch, ctx = context(input)): SideStrokes[] {
+  const g = groupForMatch(input, m);
+  return (g?.format ?? input.format) === "alternate_shot" ? alternateShotStrokes(input, m, ctx) : scrambleStrokes(input, m, ctx);
+}
+
+/**
+ * Alternate shot: who tees off on a hole. The pair picks who drives the
+ * first hole (a "drive" pick on it); they then alternate, so that player has
+ * the odd holes of the round and the partner the even ones.
+ */
+export function alternateTeeOff(input: RoundInput, m: EngineMatch, side: "A" | "B", hole: number): string | null {
+  const ids = side === "A" ? m.aPlayers : m.bPlayers;
+  if (ids.length < 2) return ids[0] ?? null;
+  const playable = holesInPlay(input.holes, input.holesCount, input.nine);
+  const first = playable[0]?.hole;
+  const pick = (input.picks ?? []).find((p) => p.matchId === m.id && p.side === side && p.kind === "drive" && p.hole === first);
+  if (!pick) return null;
+  const starter = pick.playerId;
+  const other = ids.find((id) => id !== starter) ?? starter;
+  const idx = playable.findIndex((h) => h.hole === hole);
+  if (idx < 0) return null;
+  return idx % 2 === 0 ? starter : other;
+}
+
 // ---------------------------------------------------------------- matches
 
 export type CountedHole = {
@@ -319,7 +416,53 @@ export type MatchState = {
   needs: { A: PartnerNeed[]; B: PartnerNeed[] };
   aNet: number;
   bNet: number;
+  /** Nassau: the three matches inside the one. */
+  nassau?: { front: MatchPart; back: MatchPart; overall: MatchPart } | null;
 };
+
+/** One leg of a match (Nassau front, back or overall). */
+export type MatchPart = {
+  thru: number;
+  holesInPart: number;
+  standing: number;
+  status: MatchStatus;
+  winner: "A" | "B" | "T" | null;
+  label: string;
+};
+
+/** Match play over a run of holes. `results` are the holes both sides have finished, in order. */
+export function walkMatchPlay(results: { hole: number; winner: "A" | "B" | "T" }[], holesInPart: number): MatchPart {
+  let standing = 0;
+  let decided: { up: number; toPlay: number; at: number } | null = null;
+  results.forEach((r, idx) => {
+    if (decided) return;
+    standing += r.winner === "A" ? 1 : r.winner === "B" ? -1 : 0;
+    const left = holesInPart - (idx + 1);
+    if (Math.abs(standing) > left) decided = { up: Math.abs(standing), toPlay: left, at: idx + 1 };
+  });
+  const thru = results.length;
+  if (decided) {
+    const d = decided as { up: number; toPlay: number; at: number };
+    return {
+      thru,
+      holesInPart,
+      standing,
+      status: "won",
+      winner: standing > 0 ? "A" : "B",
+      label: d.toPlay === 0 ? `Won ${d.up} up` : `Won ${d.up}&${d.toPlay}`,
+    };
+  }
+  if (thru >= holesInPart) {
+    const winner = standing > 0 ? "A" : standing < 0 ? "B" : "T";
+    return { thru, holesInPart, standing, status: winner === "T" ? "halved" : "won", winner, label: winner === "T" ? "Halved" : `Won ${Math.abs(standing)} up` };
+  }
+  if (thru === 0) return { thru, holesInPart, standing: 0, status: "not_started", winner: null, label: "Not started" };
+  const left = holesInPart - thru;
+  if (standing !== 0 && Math.abs(standing) === left) {
+    return { thru, holesInPart, standing, status: "dormie", winner: null, label: `Dormie ${Math.abs(standing)}` };
+  }
+  return { thru, holesInPart, standing, status: "live", winner: null, label: standing === 0 ? "All square" : `${Math.abs(standing)} up` };
+}
 
 /**
  * Best ball side score for every hole, honouring the partner rule.
@@ -409,8 +552,8 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
   let needsA: PartnerNeed[] = [];
   let needsB: PartnerNeed[] = [];
 
-  if (format === "scramble") {
-    sideStrokes = scrambleStrokes(input, m, ctx);
+  if (isTeamBall(format)) {
+    sideStrokes = teamBallStrokes(input, m, ctx);
     const sideNet = (ids: string[], side: "A" | "B", hole: number): number | null => {
       // One score per side: everyone on the side holds the same number; take any.
       const s = ids.map((id) => scoreOn(ctx, id, hole)).find((x) => x != null);
@@ -438,24 +581,17 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
 
   // Walk the holes in order. A hole counts once both sides have it.
   const holes: MatchState["holes"] = [];
-  let standing = 0;
   let aNet = 0;
   let bNet = 0;
-  let decided: { up: number; toPlay: number } | null = null;
-  ctx.playable.forEach((h, idx) => {
+  for (const h of ctx.playable) {
     const a = countedA.get(h.hole);
     const b = countedB.get(h.hole);
-    if (!a || !b) return;
+    if (!a || !b) continue;
     aNet += a.net;
     bNet += b.net;
     const w: "A" | "B" | "T" = a.net < b.net ? "A" : b.net < a.net ? "B" : "T";
     holes.push({ hole: h.hole, winner: w, aNet: a.net, bNet: b.net });
-    if (style === "match" && !decided) {
-      standing += w === "A" ? 1 : w === "B" ? -1 : 0;
-      const left = total - (idx + 1);
-      if (Math.abs(standing) > left) decided = { up: Math.abs(standing), toPlay: left };
-    }
-  });
+  }
   const thru = holes.length;
 
   if (format === "scramble") {
@@ -464,30 +600,29 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
     needsB = driveNeeds(ctx, m.bPlayers, min, picks.filter((p) => p.side === "B"), done);
   }
 
+  let standing = 0;
   let status: MatchStatus = thru === 0 ? "not_started" : "live";
   let winner: MatchState["winner"] = null;
   let label = "Not started";
+  let nassau: MatchState["nassau"] = null;
   const complete = thru === total;
 
-  if (style === "match") {
-    if (decided) {
-      const d = decided as { up: number; toPlay: number };
-      winner = standing > 0 ? "A" : "B";
-      status = "won";
-      label = d.toPlay === 0 ? `Won ${d.up} up` : `Won ${d.up}&${d.toPlay}`;
-    } else if (complete) {
-      winner = standing > 0 ? "A" : standing < 0 ? "B" : "T";
-      status = winner === "T" ? "halved" : "won";
-      label = winner === "T" ? "Halved" : `Won ${Math.abs(standing)} up`;
-    } else if (thru > 0) {
-      const left = total - thru;
-      if (standing !== 0 && Math.abs(standing) === left) {
-        status = "dormie";
-        label = `Dormie ${Math.abs(standing)}`;
-      } else {
-        label = standing === 0 ? "All square" : `${Math.abs(standing)} up`;
-      }
+  if (style === "match" || style === "nassau") {
+    // Holes in playing order: a match is decided on the holes as they come.
+    const ordered = ctx.playable
+      .map((h) => holes.find((x) => x.hole === h.hole))
+      .filter((x): x is MatchState["holes"][number] => !!x);
+    const overall = walkMatchPlay(ordered, total);
+    if (style === "nassau" && total === 18) {
+      const frontHoles = new Set(ctx.playable.slice(0, 9).map((h) => h.hole));
+      const front = walkMatchPlay(ordered.filter((r) => frontHoles.has(r.hole)), 9);
+      const back = walkMatchPlay(ordered.filter((r) => !frontHoles.has(r.hole)), 9);
+      nassau = { front, back, overall };
     }
+    standing = overall.standing;
+    status = overall.status;
+    winner = overall.winner;
+    label = overall.label;
   } else {
     // Stroke play: lowest net total over the holes both sides have played.
     standing = bNet - aNet;
@@ -516,6 +651,7 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
     needs: { A: needsA, B: needsB },
     aNet,
     bNet,
+    nassau,
   };
 }
 
@@ -543,70 +679,244 @@ export type FieldRow = LiveRow & {
   playingHandicap: number;
   /** Raw gross before the cap, for stats. */
   rawGross: number;
+  /** Stableford points at this row's allowance (always worked out; shown for Stableford games). */
+  stableford: number;
+  stablefordByHole: number[];
 };
+
+/** One player's card at a given allowance, or null with no scores. */
+function individualRow(ctx: Ctx, p: EnginePlayer, pct: number): FieldRow | null {
+  const mine = ctx.gross.get(p.id);
+  if (!mine || mine.size === 0) return null;
+  const input = ctx.input;
+  const c = ctx.ch.get(p.id) ?? 0;
+  const ph = playingHandicap(c, pct, input.holesCount);
+  const byHole = allocate(ctx.playable, ph);
+  let gross = 0;
+  let rawGross = 0;
+  let parPlayed = 0;
+  let strokesGiven = 0;
+  let stableford = 0;
+  const netByHole: number[] = [];
+  const stablefordByHole: number[] = [];
+  for (const h of ctx.playable) {
+    const raw = mine.get(h.hole);
+    if (raw == null) continue;
+    const s = scoreOn(ctx, p.id, h.hole) ?? raw;
+    const st = byHole[h.hole] ?? 0;
+    gross += s;
+    rawGross += raw;
+    parPlayed += h.par;
+    strokesGiven += st;
+    netByHole.push(s - st);
+    const pts = stablefordPoints(s - st, h.par);
+    stableford += pts;
+    stablefordByHole.push(pts);
+  }
+  const net = gross - strokesGiven;
+  return {
+    playerId: p.id,
+    thru: netByHole.length,
+    gross,
+    rawGross,
+    parPlayed,
+    toPar: gross - parPlayed,
+    strokesGiven,
+    net,
+    netToPar: net - parPlayed,
+    complete: netByHole.length === ctx.playable.length,
+    netByHole,
+    courseHandicap: c,
+    playingHandicap: ph,
+    stableford,
+    stablefordByHole,
+  };
+}
 
 /**
  * Every player's true net for the round - off their own handicap, whatever
- * game they played. Individual net groups use their allowance; everyone else
- * 100% (true net), so the board is comparable across groups.
+ * game they played. Individual net / Stableford groups use their allowance;
+ * everyone else 100% (true net), so the board is comparable across groups.
  */
 export function fieldRows(input: RoundInput, ctx = context(input)): FieldRow[] {
   const out: FieldRow[] = [];
   for (const p of input.players) {
-    const mine = ctx.gross.get(p.id);
-    if (!mine || mine.size === 0) continue;
     const g = groupForPlayer(input, p.id);
-    const pct = g && g.format === "net_score" ? g.allowancePct : input.format === "net_score" && !g ? 95 : 100;
-    const c = ctx.ch.get(p.id) ?? 0;
-    const ph = playingHandicap(c, pct, input.holesCount);
-    const byHole = allocate(ctx.playable, ph);
-    let gross = 0;
-    let rawGross = 0;
-    let parPlayed = 0;
-    let strokesGiven = 0;
-    const netByHole: number[] = [];
-    for (const h of ctx.playable) {
-      const raw = mine.get(h.hole);
-      if (raw == null) continue;
-      const s = scoreOn(ctx, p.id, h.hole) ?? raw;
-      gross += s;
-      rawGross += raw;
-      parPlayed += h.par;
-      strokesGiven += byHole[h.hole] ?? 0;
-      netByHole.push(s - (byHole[h.hole] ?? 0));
-    }
-    const net = gross - strokesGiven;
-    out.push({
-      playerId: p.id,
-      thru: netByHole.length,
-      gross,
-      rawGross,
-      parPlayed,
-      toPar: gross - parPlayed,
-      strokesGiven,
-      net,
-      netToPar: net - parPlayed,
-      complete: netByHole.length === ctx.playable.length,
-      netByHole,
-      courseHandicap: c,
-      playingHandicap: ph,
-    });
+    const pct = g && isFieldFormat(g.format) ? g.allowancePct : isFieldFormat(input.format) && !g ? 95 : 100;
+    const row = individualRow(ctx, p, pct);
+    if (row) out.push(row);
   }
   return out.sort(compareLiveRows);
 }
 
+/** Stableford ranks most points first; reuse the net tie-breaks by ranking on minus points. */
+function asStablefordRank(r: FieldRow): FieldRow {
+  return { ...r, netToPar: -r.stableford, netByHole: r.stablefordByHole.map((x) => -x) };
+}
+
 /** Players taking part in an individual net game this round. */
-function netPlayers(input: RoundInput): string[] {
-  const groups = input.groups.filter((g) => g.format === "net_score");
+function fieldPlayers(input: RoundInput, kind: "net_score" | "stableford"): string[] {
+  const groups = input.groups.filter((g) => g.format === kind);
   if (groups.length > 0) return groups.flatMap((g) => g.playerIds);
-  if (input.format === "net_score") return input.groups.flatMap((g) => g.playerIds);
+  if (input.format === kind && input.groups.every((g) => !isMatchFormat(g.format))) return input.groups.flatMap((g) => g.playerIds);
   return [];
+}
+
+function netPlayers(input: RoundInput): string[] {
+  return fieldPlayers(input, "net_score");
 }
 
 export function netPointCount(input: RoundInput): number {
   const o = input.netPointOverride;
   if (o && o > 0) return o;
   return Math.floor(netPlayers(input).length / 2);
+}
+
+/** Everyone playing the round. */
+function roundPlayerIds(input: Pick<RoundInput, "groups">): string[] {
+  return [...new Set(input.groups.flatMap((g) => g.playerIds))];
+}
+
+function sideScoringCount(sg: SideGame, players: number): number {
+  if (sg.points === "none" || sg.points === "per_skin") return 0;
+  if (typeof sg.points === "number") return Math.max(0, Math.min(players, sg.points));
+  return Math.floor(players / 2);
+}
+
+/** Skins: each hole, the lowest net in the pot wins - only if nobody ties it. */
+export type SkinHole = { hole: number; winner: string | null; value: number; carried: boolean };
+export type SkinsResult = {
+  pots: { teeTimeId: string | null; playerIds: string[]; holes: SkinHole[]; carry: number }[];
+  /** Skins won per player. */
+  won: Map<string, number>;
+  /** Skins still to be decided (holes not played yet + any carry). */
+  open: number;
+};
+
+export function skinsFor(input: RoundInput, sg: SideGame, ctx = context(input)): SkinsResult {
+  const pools: { teeTimeId: string | null; ids: string[] }[] =
+    sg.scope === "group"
+      ? input.groups.filter((g) => g.playerIds.length > 1).map((g) => ({ teeTimeId: g.teeTimeId, ids: g.playerIds }))
+      : [{ teeTimeId: null, ids: roundPlayerIds(input) }];
+  const won = new Map<string, number>();
+  let open = 0;
+  const pots: SkinsResult["pots"] = [];
+  for (const pool of pools) {
+    const ph = pool.ids.map((id) => ({ id, ph: playingHandicap(ctx.ch.get(id) ?? 0, sg.allowancePct, input.holesCount) }));
+    const low = ph.length ? Math.min(...ph.map((x) => x.ph)) : 0;
+    const strokes = new Map(ph.map((x) => [x.id, allocate(ctx.playable, x.ph - low)]));
+    let carry = 0;
+    let stopped = false;
+    const holes: SkinHole[] = [];
+    for (const h of ctx.playable) {
+      if (stopped) {
+        open += 1;
+        continue;
+      }
+      const nets = pool.ids.map((id) => {
+        const sc = scoreOn(ctx, id, h.hole);
+        return sc == null ? null : { id, net: sc - (strokes.get(id)?.[h.hole] ?? 0) };
+      });
+      if (nets.some((n) => n == null)) {
+        // Skins go in order: a hole waits for everyone, and so does every hole after it.
+        stopped = true;
+        open += 1;
+        continue;
+      }
+      const list = nets as { id: string; net: number }[];
+      const best = Math.min(...list.map((x) => x.net));
+      const at = list.filter((x) => x.net === best);
+      const value = 1 + carry;
+      if (at.length === 1) {
+        won.set(at[0].id, (won.get(at[0].id) ?? 0) + value);
+        holes.push({ hole: h.hole, winner: at[0].id, value, carried: false });
+        carry = 0;
+      } else {
+        holes.push({ hole: h.hole, winner: null, value, carried: sg.carryOver !== false });
+        carry = sg.carryOver !== false ? value : 0;
+      }
+    }
+    open += stopped ? carry : 0;
+    pots.push({ teeTimeId: pool.teeTimeId, playerIds: pool.ids, holes, carry });
+  }
+  return { pots, won, open };
+}
+
+/** A ranked individual game: the main net / Stableford game, or a side game. */
+export type FieldGameResult = {
+  key: string;
+  kind: "net" | "stableford" | "skins";
+  /** True for a bonus game played alongside the main one. */
+  side: boolean;
+  allowancePct: number;
+  /** Ranked rows (best first) for net / Stableford. */
+  rows: FieldRow[];
+  /** Points earned per player (0..1 each for net / Stableford, skins count for per-skin). */
+  shares: Map<string, number>;
+  /** How many players score (net / Stableford), or 0. */
+  count: number;
+  /** Points the game puts in play. */
+  available: number;
+  skins?: SkinsResult;
+  /** Every player in the game has finished. */
+  done: boolean;
+};
+
+function rankedGame(ctx: Ctx, key: string, kind: "net" | "stableford", side: boolean, ids: string[], pctOf: (id: string) => number, count: number): FieldGameResult {
+  const players = ctx.input.players.filter((p) => ids.includes(p.id));
+  let rows = players.map((p) => individualRow(ctx, p, pctOf(p.id))).filter((r): r is FieldRow => !!r);
+  if (kind === "stableford") {
+    const rank = new Map(rows.map((r) => [r.playerId, asStablefordRank(r)]));
+    rows = rows.sort((x, y) => compareLiveRows(rank.get(x.playerId)!, rank.get(y.playerId)!));
+    const shares = count > 0 ? netPointShares(rows.filter((r) => r.complete).map((r) => rank.get(r.playerId)!), count) : new Map<string, number>();
+    const done = rows.length === ids.length && rows.every((r) => r.complete);
+    return { key, kind, side, allowancePct: pctOf(ids[0] ?? ""), rows, shares, count, available: count, done };
+  }
+  rows = rows.sort(compareLiveRows);
+  const shares = count > 0 ? netPointShares(rows.filter((r) => r.complete), count) : new Map<string, number>();
+  const done = rows.length === ids.length && rows.every((r) => r.complete);
+  return { key, kind, side, allowancePct: pctOf(ids[0] ?? ""), rows, shares, count, available: count, done };
+}
+
+/** Every individual game in the round: main net / Stableford groups, then side games. */
+export function fieldGames(input: RoundInput, ctx = context(input)): FieldGameResult[] {
+  const out: FieldGameResult[] = [];
+  const pctFor = (id: string) => {
+    const g = groupForPlayer(input, id);
+    return g && isFieldFormat(g.format) ? g.allowancePct : 95;
+  };
+  const net = netPlayers(input);
+  if (net.length > 0) out.push(rankedGame(ctx, "net", "net", false, net, pctFor, netPointCount(input)));
+  const stb = fieldPlayers(input, "stableford");
+  if (stb.length > 0) {
+    const o = input.netPointOverride;
+    out.push(rankedGame(ctx, "stableford", "stableford", false, stb, pctFor, o && o > 0 ? o : Math.floor(stb.length / 2)));
+  }
+  (input.sideGames ?? []).forEach((sg, i) => {
+    const ids = roundPlayerIds(input);
+    if (ids.length === 0) return;
+    if (sg.kind === "skins") {
+      const sk = skinsFor(input, sg, ctx);
+      const shares = new Map<string, number>();
+      if (sg.points === "per_skin") for (const [id, n] of sk.won) shares.set(id, n);
+      const totalSkins = sk.pots.reduce((s) => s + ctx.playable.length, 0);
+      out.push({
+        key: `side-${i}`,
+        kind: "skins",
+        side: true,
+        allowancePct: sg.allowancePct,
+        rows: [],
+        shares,
+        count: 0,
+        available: sg.points === "per_skin" ? totalSkins : 0,
+        skins: sk,
+        done: sk.open === 0,
+      });
+      return;
+    }
+    out.push(rankedGame(ctx, `side-${i}`, sg.kind, true, ids, () => sg.allowancePct, sideScoringCount(sg, ids.length)));
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------- the whole round
@@ -617,6 +927,8 @@ export type RoundResult = {
   /** Individual net shares (0..1) per player, only for net players. */
   shares: Map<string, number>;
   netCount: number;
+  /** Every individual game (main net / Stableford, side games). */
+  games: FieldGameResult[];
   /** Team points if the round ended now (matches: closing result; net: shares). */
   points: { a: number; b: number };
   /** Points for matches/net that are mathematically over. */
@@ -624,6 +936,32 @@ export type RoundResult = {
   /** Points the round puts in play. */
   available: number;
 };
+
+/** Team points from one match, as it stands (closing) or once decided (settled). */
+export function matchPoints(st: MatchState, points: number): { closing: { a: number; b: number }; settled: { a: number; b: number } } {
+  const closing = { a: 0, b: 0 };
+  const settled = { a: 0, b: 0 };
+  const add = (t: { a: number; b: number }, res: "A" | "B" | "T" | null, pts: number) => {
+    if (res === "A") t.a += pts;
+    else if (res === "B") t.b += pts;
+    else if (res === "T") {
+      t.a += pts / 2;
+      t.b += pts / 2;
+    }
+  };
+  if (st.nassau) {
+    const third = points / 3;
+    for (const part of [st.nassau.front, st.nassau.back, st.nassau.overall]) {
+      const close = part.winner ?? (part.thru === 0 ? null : part.standing > 0 ? "A" : part.standing < 0 ? "B" : "T");
+      add(closing, close, third);
+      add(settled, part.winner, third);
+    }
+    return { closing, settled };
+  }
+  add(closing, closingResult(st), points);
+  add(settled, st.winner, points);
+  return { closing, settled };
+}
 
 export function computeRound(input: RoundInput): RoundResult {
   const ctx = context(input);
@@ -634,10 +972,8 @@ export function computeRound(input: RoundInput): RoundResult {
     })
     .map((m) => matchState(input, m, ctx));
   const rows = fieldRows(input, ctx);
-  const netIds = new Set(netPlayers(input));
-  const netRows = rows.filter((r) => netIds.has(r.playerId));
-  const netCount = netIds.size > 0 ? netPointCount(input) : 0;
-  const shares = netCount > 0 ? netPointShares(netRows.filter((r) => r.complete), netCount) : new Map<string, number>();
+  const games = fieldGames(input, ctx);
+  const net = games.find((g) => g.key === "net");
   const teamOf = new Map(input.players.map((p) => [p.id, p.team ?? null]));
 
   const points = { a: 0, b: 0 };
@@ -646,40 +982,49 @@ export function computeRound(input: RoundInput): RoundResult {
   for (const st of matches) {
     const m = input.matches.find((x) => x.id === st.matchId)!;
     available += m.points;
-    const r = closingResult(st);
-    const add = (target: { a: number; b: number }, res: "A" | "B" | "T") => {
-      if (res === "A") target.a += m.points;
-      else if (res === "B") target.b += m.points;
-      else {
-        target.a += m.points / 2;
-        target.b += m.points / 2;
-      }
-    };
-    if (r) add(points, r);
-    if (st.winner) add(settled, st.winner);
+    const mp = matchPoints(st, m.points);
+    points.a += mp.closing.a;
+    points.b += mp.closing.b;
+    settled.a += mp.settled.a;
+    settled.b += mp.settled.b;
   }
-  available += netCount;
-  const allNetDone = netRows.length > 0 && netRows.length === netIds.size && netRows.every((r) => r.complete);
-  for (const [pid, share] of shares) {
-    const t = teamOf.get(pid);
-    if (t === "A") points.a += share;
-    else if (t === "B") points.b += share;
-    if (allNetDone) {
-      if (t === "A") settled.a += share;
-      else if (t === "B") settled.b += share;
+  for (const g of games) {
+    available += g.available;
+    for (const [pid, share] of g.shares) {
+      const t = teamOf.get(pid);
+      if (t === "A") points.a += share;
+      else if (t === "B") points.b += share;
+      // Skins are banked as they're won; ranked games settle when everyone's done.
+      if (g.kind === "skins" || g.done) {
+        if (t === "A") settled.a += share;
+        else if (t === "B") settled.b += share;
+      }
     }
   }
-  return { matches, rows, shares, netCount, points, settled, available };
+  return { matches, rows, shares: net?.shares ?? new Map(), netCount: net?.count ?? 0, games, points, settled, available };
 }
 
 /** Points a round puts in play, without any scores (for setup screens). */
-export function roundPointsAvailable(input: Pick<RoundInput, "matches" | "groups" | "format" | "netPointOverride">): number {
+export function roundPointsAvailable(input: Pick<RoundInput, "matches" | "groups" | "format" | "netPointOverride" | "sideGames"> & { holesCount?: 9 | 18 }): number {
   const full = { ...input, roundId: "", holes: [], holesCount: 18 as const, nine: null, tee: { rating: null, slope: null }, players: [], holeScores: [] };
   const matchPts = input.matches.reduce((s, m) => {
     const g = groupForMatch(full, m);
     return s + (isMatchFormat(g?.format ?? input.format) ? m.points : 0);
   }, 0);
-  return matchPts + netPointCount(full);
+  const stb = fieldPlayers(full, "stableford").length;
+  const o = input.netPointOverride;
+  const stbPts = stb > 0 ? (o && o > 0 ? o : Math.floor(stb / 2)) : 0;
+  const everyone = roundPlayerIds(input).length;
+  const holes = input.holesCount ?? 18;
+  const sidePts = (input.sideGames ?? []).reduce((s, sg) => {
+    if (sg.kind === "skins") {
+      if (sg.points !== "per_skin") return s;
+      const pots = sg.scope === "group" ? input.groups.filter((g) => g.playerIds.length > 1).length : 1;
+      return s + pots * holes;
+    }
+    return s + sideScoringCount(sg, everyone);
+  }, 0);
+  return matchPts + netPointCount(full) + stbPts + sidePts;
 }
 
 /** Strokes each player receives on each hole for the scorecard dots. */
@@ -690,8 +1035,8 @@ export function cardStrokes(input: RoundInput, playerIds: string[]): Record<stri
   for (const m of res) {
     const g = groupForMatch(input, m);
     const f = g?.format ?? input.format;
-    if (f === "scramble") {
-      for (const s of scrambleStrokes(input, m, ctx)) {
+    if (isTeamBall(f)) {
+      for (const s of teamBallStrokes(input, m, ctx)) {
         for (const id of s.side === "A" ? m.aPlayers : m.bPlayers) out[id] = s.byHole;
       }
     } else if (isMatchFormat(f)) {
@@ -702,7 +1047,7 @@ export function cardStrokes(input: RoundInput, playerIds: string[]): Record<stri
   for (const id of playerIds) {
     if (out[id]) continue;
     const g = groupForPlayer(input, id);
-    const pct = g?.format === "net_score" ? g.allowancePct : 100;
+    const pct = g && isFieldFormat(g.format) ? g.allowancePct : 100;
     out[id] = allocate(ctx.playable, playingHandicap(ctx.ch.get(id) ?? 0, pct, input.holesCount));
   }
   return out;
@@ -742,8 +1087,58 @@ export function matchHeadline(st: Pick<MatchState, "status" | "style" | "standin
   return lead ? `${lead} ${Math.abs(st.standing)} up` : "All square";
 }
 
+/** A Nassau result as stored: "Nassau|F:A:Won 2&1|B:B:Won 3&2|O:B:Won 1 up". */
+export function nassauLabel(n: NonNullable<MatchState["nassau"]>): string {
+  const part = (k: string, p: MatchPart) => `${k}:${p.winner ?? (p.thru === 0 ? "-" : p.standing > 0 ? "A" : p.standing < 0 ? "B" : "T")}:${p.label}`;
+  return `Nassau|${part("F", n.front)}|${part("B", n.back)}|${part("O", n.overall)}`;
+}
+
+/** "Front: Jake won 2&1 · Back: Sam won 3&2 · Overall: Sam won 1 up". */
+export function nassauHeadline(parts: { key: string; who: string; label: string }[], aName: string, bName: string): string {
+  const names: Record<string, string> = { F: "Front", B: "Back", O: "Overall" };
+  const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+  return parts
+    .map((p) => {
+      const leg = names[p.key] ?? p.key;
+      if (p.who === "-") return `${leg}: not started`;
+      if (p.who === "T") return /Halved/.test(p.label) ? `${leg}: halved` : `${leg}: all square`;
+      const n = p.who === "A" ? aName : bName;
+      return `${leg}: ${n} ${lower(p.label)}`;
+    })
+    .join(" · ");
+}
+
+/** The three Nassau legs of a live match, in one line - or null for any other match. */
+export function nassauLine(st: Pick<MatchState, "nassau">, aName: string, bName: string): string | null {
+  if (!st.nassau) return null;
+  const who = (p: MatchPart) => p.winner ?? (p.thru === 0 ? "-" : p.standing > 0 ? "A" : p.standing < 0 ? "B" : "T");
+  return nassauHeadline(
+    [
+      { key: "F", who: who(st.nassau.front), label: st.nassau.front.label },
+      { key: "B", who: who(st.nassau.back), label: st.nassau.back.label },
+      { key: "O", who: who(st.nassau.overall), label: st.nassau.overall.label },
+    ],
+    aName,
+    bName
+  );
+}
+
+/** Parse a stored Nassau label. */
+export function parseNassauLabel(label: string | null | undefined): { key: string; who: string; label: string }[] | null {
+  if (!label || !label.startsWith("Nassau|")) return null;
+  return label
+    .split("|")
+    .slice(1)
+    .map((x) => {
+      const [key, who, ...rest] = x.split(":");
+      return { key, who, label: rest.join(":") };
+    });
+}
+
 /** The same line for a recorded result. */
 export function recordedHeadline(winner: "A" | "B" | "T" | null | undefined, label: string | null | undefined, aName: string, bName: string): string {
+  const nas = parseNassauLabel(label);
+  if (nas) return nassauHeadline(nas, aName, bName);
   if (!winner) return "No result yet";
   if (winner === "T") return label && /tied/i.test(label) ? "Tied" : "Halved";
   const w = winner === "A" ? aName : bName;

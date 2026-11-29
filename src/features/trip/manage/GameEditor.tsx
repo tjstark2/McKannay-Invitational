@@ -10,11 +10,13 @@ import type { Segment, SegmentFormat } from "@/lib/supabase/roundSegments";
 import { defaultStyle, officialAllowance } from "@/features/trip/scoring/engine";
 import { allowanceChip, allowanceExplainer, gameSummary } from "@/features/trip/scoring/howItWorks";
 
-const GAMES: { id: SegmentFormat; name: string; line: string }[] = [
+const GAMES: { id: SegmentFormat; name: string; line: string; holes?: boolean }[] = [
   { id: "best_ball", name: "Best ball", line: "2 v 2, own balls, better net counts" },
   { id: "match_play", name: "Singles", line: "1 v 1, head to head" },
   { id: "scramble", name: "Scramble", line: "Pick the best shot, one ball per side" },
+  { id: "alternate_shot", name: "Alternate shot", line: "2 v 2, one ball, take turns" },
   { id: "net_score", name: "Individual net", line: "Everyone ranked by net total" },
+  { id: "stableford", name: "Stableford", line: "Points per hole, most wins", holes: true },
   { id: "casual", name: "Casual", line: "Just track scores" },
 ];
 
@@ -40,7 +42,8 @@ export function GameEditor({
   const [customPct, setCustomPct] = useState(false);
   const format = seg.format;
   const style = seg.style ?? defaultStyle(format);
-  const isMatch = format === "match_play" || format === "best_ball" || format === "scramble";
+  const isMatch = format === "match_play" || format === "best_ball" || format === "scramble" || format === "alternate_shot";
+  const isField = format === "net_score" || format === "stableford";
   const perMatch = matchesInGroup > 0 ? seg.points / matchesInGroup : seg.points;
   const chip = allowanceChip(format, style, seg.allowancePct);
 
@@ -52,7 +55,7 @@ export function GameEditor({
       // Switching game resets the allowance to that game's official figure.
       allowancePct: officialAllowance(f, st),
       minUses: 0,
-      points: f === "net_score" || f === "casual" ? 0 : seg.points || matchesInGroup || 1,
+      points: f === "net_score" || f === "stableford" || f === "casual" ? 0 : seg.points || matchesInGroup || 1,
     });
   }
 
@@ -65,6 +68,7 @@ export function GameEditor({
       const extra = Math.abs(a - b);
       return `${Math.min(a, b)} singles match${Math.min(a, b) === 1 ? "" : "es"}. ${extra} player${extra === 1 ? "" : "s"} from ${a > b ? teamNames.a : teamNames.b} won't have an opponent - they play for individual net only.`;
     }
+    if (format === "alternate_shot" && (a !== 2 || b !== 2)) return `Alternate shot needs two players on each side - this group has ${a} v ${b}. Move players between tee times, or pick another game here.`;
     if (format !== "match_play" && a !== b) return `${a} v ${b}: the bigger side's better score counts against the other's - allowed, but say so to the group.`;
     return null;
   })();
@@ -74,19 +78,25 @@ export function GameEditor({
       <div>
         <p className="text-[11px] font-black uppercase text-slate-500">The game</p>
         <div className="mt-1 grid grid-cols-2 gap-1.5">
-          {GAMES.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => pickGame(g.id)}
-              className={`rounded-xl border-[1.5px] px-2.5 py-2 text-left ${
-                format === g.id ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-ink"
-              }`}
-            >
-              <span className="block text-[13px] font-black">{g.name}</span>
-              <span className={`block text-[11px] font-semibold ${format === g.id ? "text-white/80" : "text-slate-500"}`}>{g.line}</span>
-            </button>
-          ))}
+          {GAMES.map((g) => {
+            const locked = g.holes && !holeByHole;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                disabled={locked}
+                onClick={() => pickGame(g.id)}
+                className={`rounded-xl border-[1.5px] px-2.5 py-2 text-left disabled:opacity-50 ${
+                  format === g.id ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-ink"
+                }`}
+              >
+                <span className="block text-[13px] font-black">{g.name}</span>
+                <span className={`block text-[11px] font-semibold ${format === g.id ? "text-white/80" : "text-slate-500"}`}>
+                  {locked ? "Needs hole-by-hole (Pro)" : g.line}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -101,7 +111,7 @@ export function GameEditor({
         <div>
           <p className="text-[11px] font-black uppercase text-slate-500">How it&apos;s won</p>
           <div className="mt-1 flex gap-1.5">
-            {(["match", "stroke"] as const).map((x) => (
+            {(["match", "stroke", "nassau"] as const).map((x) => (
               <button
                 key={x}
                 type="button"
@@ -110,13 +120,18 @@ export function GameEditor({
                   style === x ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
                 }`}
               >
-                <span className="block text-[12px] font-black">{x === "match" ? "Match play" : "Stroke play"}</span>
+                <span className="block text-[12px] font-black">{x === "match" ? "Match play" : x === "stroke" ? "Stroke play" : "Nassau"}</span>
                 <span className={`block text-[10.5px] font-semibold ${style === x ? "text-white/80" : "text-slate-500"}`}>
-                  {x === "match" ? "Win more holes" : "Lowest net total"}
+                  {x === "match" ? "Win more holes" : x === "stroke" ? "Lowest net total" : "Front, back, overall"}
                 </span>
               </button>
             ))}
           </div>
+          {style === "nassau" ? (
+            <p className="mt-1 text-[11px] leading-4 text-slate-500">
+              Three matches in one: the front 9, the back 9 and the full 18, each worth a third of the points. On a 9-hole round it&apos;s plain match play.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -133,7 +148,7 @@ export function GameEditor({
           <p className="mt-1 text-[11px] leading-4 text-slate-500">{allowanceExplainer(format)}</p>
           {format !== "scramble" ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
-              {QUICK.map((pct) => (
+              {(format === "alternate_shot" ? [50, 40, 0] : QUICK).map((pct) => (
                 <button
                   key={pct}
                   type="button"
@@ -263,6 +278,12 @@ export function GameEditor({
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {isField ? (
+        <p className="text-[11px] leading-4 text-slate-500">
+          Points: the top half of everyone playing {format === "stableford" ? "Stableford" : "individual net"} this round score a point for their team. Change how many in Manage &gt; Scoring.
+        </p>
       ) : null}
 
       {oddNote ? <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-900">{oddNote}</p> : null}

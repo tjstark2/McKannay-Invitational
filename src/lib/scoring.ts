@@ -290,9 +290,17 @@ export function resolveMatch(
     return {
       status: "final",
       winner: match.manualResult,
-      label:
-        match.resultLabel ??
-        (match.manualResult === "T" ? "Halved" : `Team ${match.manualResult} wins`),
+      label: match.resultLabel?.startsWith("Nassau|")
+        ? match.resultLabel
+            .split("|")
+            .slice(1)
+            .map((x) => {
+              const [k, who] = x.split(":");
+              const leg = k === "F" ? "Front" : k === "B" ? "Back" : "Overall";
+              return `${leg} ${who === "T" ? "halved" : who === "-" ? "-" : who}`;
+            })
+            .join(" · ")
+        : match.resultLabel ?? (match.manualResult === "T" ? "Halved" : `Team ${match.manualResult} wins`),
       waitingOn: [],
       isManual,
     };

@@ -167,6 +167,7 @@ export async function loadRoundInput(
     picks,
     maxScore: settings.maxScore,
     netPointOverride: settings.netOverride,
+    sideGames: setup.sideGames ?? [],
   };
   return { input, extras: { locked, changed } };
 }

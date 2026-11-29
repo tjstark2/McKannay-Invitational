@@ -3,8 +3,9 @@
 // formats - e.g. two tee times playing 2v2 best ball and one playing 1v1.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SideGame } from "@/features/trip/scoring/engine";
 
-export type SegmentFormat = "best_ball" | "match_play" | "net_score" | "scramble" | "casual";
+export type SegmentFormat = "best_ball" | "match_play" | "net_score" | "scramble" | "casual" | "alternate_shot" | "stableford";
 
 export const FORMAT_LABELS: Record<SegmentFormat, string> = {
   best_ball: "2v2 Best Ball",
@@ -12,7 +13,50 @@ export const FORMAT_LABELS: Record<SegmentFormat, string> = {
   net_score: "Individual Net",
   scramble: "Scramble",
   casual: "Casual",
+  alternate_shot: "Alternate Shot",
+  stableford: "Stableford",
 };
+
+const SEGMENT_FORMATS: SegmentFormat[] = ["best_ball", "match_play", "net_score", "scramble", "casual", "alternate_shot", "stableford"];
+
+/** Read a stored round game template. */
+export function parseGame(raw: unknown): Segment | null {
+  if (!raw || typeof raw !== "object") return null;
+  const g = raw as Record<string, unknown>;
+  if (!SEGMENT_FORMATS.includes(g.format as SegmentFormat)) return null;
+  return {
+    teeTimeId: null,
+    format: g.format as SegmentFormat,
+    points: Number(g.points ?? 1),
+    allowancePct: Number(g.allowancePct ?? 100),
+    style: g.style === "match" || g.style === "stroke" || g.style === "nassau" ? (g.style as Segment["style"]) : null,
+    minUses: Number(g.minUses ?? 0),
+    partnerPick: g.partnerPick === "auto" ? "auto" : "team",
+    teamSplit: Array.isArray(g.teamSplit) ? (g.teamSplit as number[]) : null,
+  };
+}
+
+/** Read a stored side-games list, dropping anything malformed. */
+export function parseSideGames(raw: unknown): SideGame[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+    .filter((x) => x.kind === "net" || x.kind === "stableford" || x.kind === "skins")
+    .map((x) => ({
+      kind: x.kind as SideGame["kind"],
+      allowancePct: Number(x.allowancePct ?? (x.kind === "skins" ? 100 : 95)),
+      points:
+        x.points === "top_half" || x.points === "per_skin" || x.points === "none"
+          ? (x.points as SideGame["points"])
+          : typeof x.points === "number"
+          ? x.points
+          : x.kind === "skins"
+          ? "none"
+          : "top_half",
+      scope: x.scope === "group" ? "group" : "round",
+      carryOver: x.carryOver !== false,
+    }));
+}
 
 export type TeeTimeLite = {
   id: string;
@@ -27,8 +71,8 @@ export type Segment = {
   format: SegmentFormat;
   points: number;
   allowancePct: number;
-  /** "match" or "stroke". Null = the game's default (scramble: stroke). */
-  style?: "match" | "stroke" | null;
+  /** "match", "stroke" or "nassau". Null = the game's default (scramble: stroke). */
+  style?: "match" | "stroke" | "nassau" | null;
   /** Best ball partner rule / scramble drive rule. 0 = off. */
   minUses?: number;
   /** Partner rule: the team picks each hole, or the app takes the better net. */
@@ -55,6 +99,12 @@ export type RoundSetup = {
   nine: "front" | "back" | null;
   teeTimes: TeeTimeLite[];
   segments: Segment[];
+  /** Bonus games alongside the main one (net, Stableford, skins). */
+  sideGames: SideGame[];
+  /** The round's game, used for every tee time unless one is set differently. */
+  game: Segment | null;
+  /** Players with no match this round - they play the net board only. */
+  netOnly: string[];
 };
 
 /** Minutes since midnight, for sorting tee times. Unparseable goes last. */
@@ -73,14 +123,12 @@ export async function loadRoundSetups(
   supabase: SupabaseClient,
   tripId: string
 ): Promise<RoundSetup[]> {
-  const { data: rounds } = await supabase
-    .from("rounds")
-    // Every column mapped below has to be listed here. started_at and
-    // finished_at were missing, so a started round always read back as "not
-    // started" - the Start round button worked, but the tab never showed it.
-    .select("id,round_number,title,holes_count,nine,course_id,tee_id,started_at,finished_at,format,group_size,date_label,round_date,arrival_time,tee_times(id,tee_time,tee_time_players(player_id))")
-    .eq("trip_id", tripId)
-    .order("round_number");
+  const cols =
+    "id,round_number,title,holes_count,nine,course_id,tee_id,started_at,finished_at,format,group_size,date_label,round_date,arrival_time,tee_times(id,tee_time,tee_time_players(player_id))";
+  // side_games arrives with bundleK.sql; until it runs, read without it.
+  let roundsRes = await supabase.from("rounds").select(`${cols},side_games,game,net_only`).eq("trip_id", tripId).order("round_number");
+  if (roundsRes.error) roundsRes = (await supabase.from("rounds").select(cols).eq("trip_id", tripId).order("round_number")) as typeof roundsRes;
+  const rounds = roundsRes.data;
   const list = (rounds ?? []) as Record<string, unknown>[];
   if (list.length === 0) return [];
 
@@ -108,7 +156,7 @@ export async function loadRoundSetups(
       format: (s.format as SegmentFormat) ?? "best_ball",
       points: Number(s.points ?? 0),
       allowancePct: Number(s.allowance_pct ?? 100),
-      style: s.style === "match" || s.style === "stroke" ? (s.style as "match" | "stroke") : null,
+      style: s.style === "match" || s.style === "stroke" || s.style === "nassau" ? (s.style as "match" | "stroke" | "nassau") : null,
       minUses: Number(s.min_uses ?? 0),
       partnerPick: s.partner_pick === "auto" ? "auto" : "team",
       teamSplit: Array.isArray(s.team_split) ? (s.team_split as number[]) : null,
@@ -144,6 +192,9 @@ export async function loadRoundSetups(
       nine: ((r.nine as string) ?? null) as "front" | "back" | null,
       teeTimes: tts,
       segments: byRound.get(r.id as string) ?? [],
+      sideGames: parseSideGames(r.side_games),
+      game: parseGame(r.game),
+      netOnly: Array.isArray(r.net_only) ? (r.net_only as string[]) : [],
     };
   });
 }
@@ -202,5 +253,43 @@ export async function saveRoundTee(
   teeId: string | null
 ): Promise<{ ok: boolean; error?: string }> {
   const { error } = await supabase.from("rounds").update({ tee_id: teeId }).eq("id", roundId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/** Save a round's bonus games. */
+export async function saveSideGames(
+  supabase: SupabaseClient,
+  roundId: string,
+  games: SideGame[]
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.from("rounds").update({ side_games: games }).eq("id", roundId).select("id");
+  if (error) {
+    if (/side_games/.test(error.message)) return { ok: false, error: "Bonus games need bundleK.sql run in Supabase first." };
+    return { ok: false, error: error.message };
+  }
+  if (!data || data.length === 0) return { ok: false, error: "That didn't save - you may not have permission on this tournament." };
+  return { ok: true };
+}
+
+/** Save the round's game template (and its format, which older screens read). */
+export async function saveRoundGame(
+  supabase: SupabaseClient,
+  roundId: string,
+  game: Segment
+): Promise<{ ok: boolean; error?: string }> {
+  const { teeTimeId: _t, id: _i, ...rest } = game;
+  let res = await supabase.from("rounds").update({ game: rest, format: game.format }).eq("id", roundId).select("id");
+  if (res.error && /game/.test(res.error.message)) {
+    res = await supabase.from("rounds").update({ format: game.format }).eq("id", roundId).select("id");
+  }
+  if (res.error) return { ok: false, error: res.error.message };
+  if (!res.data || res.data.length === 0) return { ok: false, error: "That didn't save - you may not have permission on this tournament." };
+  return { ok: true };
+}
+
+/** Save who plays without a match this round. */
+export async function saveNetOnly(supabase: SupabaseClient, roundId: string, ids: string[]): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase.from("rounds").update({ net_only: ids }).eq("id", roundId);
+  if (error && /net_only/.test(error.message)) return { ok: false, error: "Run bundleK.sql in Supabase first." };
   return error ? { ok: false, error: error.message } : { ok: true };
 }

@@ -4,17 +4,21 @@ import { addDays, dateLabelFor } from "@/lib/roundDates";
 
 import { GameEditor } from "@/features/trip/manage/GameEditor";
 import { PlayerTees } from "@/features/trip/manage/PlayerTees";
-import { RoundQuickSetup, RoundReview } from "@/features/trip/manage/RoundQuickSetup";
-import { defaultStyle, officialAllowance } from "@/features/trip/scoring/engine";
+import { GroupBuilder, RoundReview } from "@/features/trip/manage/RoundQuickSetup";
+import { SideGamesEditor } from "@/features/trip/manage/SideGamesEditor";
+import { defaultStyle, isMatchFormat, officialAllowance, type SideGame } from "@/features/trip/scoring/engine";
+import { GAME_NAMES, SIDE_GAME_NAMES, styleName } from "@/features/trip/scoring/howItWorks";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { TripStateProvider } from "@/features/trip/state/TripStateContext";
 import { SetMatchupsScreen } from "@/features/trip/screens/admin/SetMatchupsScreen";
 import {
   loadRoundSetups,
+  saveNetOnly,
+  saveRoundGame,
   saveRoundHoles,
   saveSegments,
-  FORMAT_LABELS,
+  saveSideGames,
   type RoundSetup,
   type Segment,
   type SegmentFormat,
@@ -25,7 +29,6 @@ import {
   createRound,
   updateRoundFields,
   deleteRound,
-  setRoundFormatAndRebuild,
   addTeeTime,
   updateTeeTime,
   deleteTeeTime,
@@ -41,7 +44,6 @@ import { fromTimeInput, isValidClock, toTimeInput } from "@/lib/teeTime";
 import { notify, notifyEvent } from "@/lib/notify";
 import { useAuth } from "@/features/auth/AuthContext";
 
-const FORMATS: SegmentFormat[] = ["best_ball", "match_play", "net_score", "scramble", "casual"];
 const inputClass =
   "w-full rounded-xl border-[1.5px] border-sand-200 bg-white px-3 py-2 text-ink outline-none focus:border-fairway-900";
 const labelClass = "block text-xs font-black uppercase tracking-wide text-slate-500";
@@ -58,7 +60,12 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   const [toast, setToast] = useState<string | null>(null);
   const [allowanceInfo, setAllowanceInfo] = useState(false);
   const [teamNames, setTeamNames] = useState<{ A: string; B: string }>({ A: "Team A", B: "Team B" });
-  const [rebuild, setRebuild] = useState<{ round: RoundSetup; format: string; gs: number | null } | null>(null);
+  // Step 2 edits, per round, until saved.
+  const [gameDraft, setGameDraft] = useState<Record<string, Segment>>({});
+  const [sideDraft, setSideDraft] = useState<Record<string, SideGame[]>>({});
+  const [modeFor, setModeFor] = useState<Record<string, "same" | "each">>({});
+  // Which steps are open: explicit taps win over the default (the next step to do).
+  const [stepTap, setStepTap] = useState<Record<string, boolean>>({});
   const [matchupRound, setMatchupRound] = useState<string | null>(null);
   const [newTime, setNewTime] = useState<Record<string, string>>({});
   // Hole-by-hole rounds can't score without a full card, so the start gate is
@@ -231,6 +238,19 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       refresh();
       return;
     }
+    // Same games, maybe new points: keep each match's points in step with its tee time.
+    const { data: ms } = await supabase.from("matches").select("id,points,match_players(player_id)").eq("round_id", r.id);
+    const list = (ms ?? []) as { id: string; points: number | null; match_players: { player_id: string }[] }[];
+    for (const t of r.teeTimes) {
+      const seg = next.find((x) => x.teeTimeId === t.id);
+      if (!seg) continue;
+      const mine = list.filter((m) => m.match_players.length > 0 && m.match_players.every((p) => t.playerIds.includes(p.player_id)));
+      if (mine.length === 0) continue;
+      const each = Number(seg.points || 0) / mine.length;
+      for (const m of mine) {
+        if (Math.abs(Number(m.points ?? 0) - each) > 1e-9) await supabase.from("matches").update({ points: each }).eq("id", m.id);
+      }
+    }
     setBusy(false);
     note(`${r.title} saved`);
     refresh();
@@ -245,23 +265,88 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     refresh();
   }
 
-  async function doRebuild() {
-    if (!rebuild) return;
-    const supabase = getSupabaseClient();
-    if (!supabase) return;
+  const stepOpen = (roundId: string, n: number, dflt: boolean) => stepTap[`${roundId}:${n}`] ?? dflt;
+  const toggleStep = (roundId: string, n: number, dflt: boolean) =>
+    setStepTap((x) => ({ ...x, [`${roundId}:${n}`]: !(x[`${roundId}:${n}`] ?? dflt) }));
+
+  /** How many matches a tee time makes in a game. */
+  function matchesIn(r: RoundSetup, t: { playerIds: string[] }, format: string): number {
+    const ids = t.playerIds.filter((id) => !r.netOnly.includes(id));
+    const a = ids.filter((id) => teamOf(id) === "A").length;
+    const b = ids.filter((id) => teamOf(id) === "B").length;
+    if (format === "match_play") return Math.min(a, b);
+    if (!isMatchFormat(format)) return 0;
+    return a > 0 && b > 0 ? 1 : 0;
+  }
+
+  /** The round's game as saved: its template, else the first tee time's, else the round's format. */
+  function savedGame(r: RoundSetup): Segment {
+    if (r.game) return r.game;
+    const first = r.teeTimes.map((t) => r.segments.find((x) => x.teeTimeId === t.id)).find(Boolean) ?? r.segments[0];
+    if (first) {
+      const t = r.teeTimes.find((x) => x.id === first.teeTimeId);
+      const n = t ? matchesIn(r, t, first.format) : 1;
+      return { ...first, id: undefined, teeTimeId: null, points: n > 0 ? first.points / n : first.points || 1 };
+    }
+    const fmt = ((r.format as SegmentFormat) || "best_ball") as SegmentFormat;
+    const st = defaultStyle(fmt);
+    return { teeTimeId: null, format: fmt, style: st, allowancePct: officialAllowance(fmt, st), points: 1, minUses: 0, partnerPick: "team" };
+  }
+
+  /** Do all tee times play the same game? */
+  function sameEverywhere(r: RoundSetup): boolean {
+    const segs = r.teeTimes.map((t) => r.segments.find((x) => x.teeTimeId === t.id)).filter(Boolean) as Segment[];
+    if (segs.length < 2) return true;
+    const k = (x: Segment) => [x.format, x.style ?? "", x.allowancePct, x.minUses ?? 0, x.partnerPick ?? "team"].join("|");
+    return segs.every((x) => k(x) === k(segs[0]));
+  }
+
+  function copyGameFrom(r: RoundSetup, src: RoundSetup) {
+    setGameDraft((d) => ({ ...d, [r.id]: savedGame(src) }));
+    setSideDraft((d) => ({ ...d, [r.id]: src.sideGames }));
+    setModeFor((x) => ({ ...x, [r.id]: "same" }));
+    note(`Copied ${src.title}'s game - tap Save the game to keep it`);
+  }
+
+  async function saveGame(r: RoundSetup) {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const tmpl = gameDraft[r.id] ?? savedGame(r);
+    const mode = modeFor[r.id] ?? (sameEverywhere(r) ? "same" : "each");
     setBusy(true);
-    const res = await setRoundFormatAndRebuild(
-      supabase,
-      { id: rebuild.round.id, title: rebuild.round.title },
-      rebuild.format,
-      rebuild.gs,
-      roster
-    );
+    const g = await saveRoundGame(sb, r.id, tmpl);
+    if (!g.ok) {
+      setBusy(false);
+      return setError(g.error || "Couldn't save the game.");
+    }
+    if (sideDraft[r.id]) {
+      const sres = await saveSideGames(sb, r.id, sideDraft[r.id]);
+      if (!sres.ok) {
+        setBusy(false);
+        return setError(sres.error || "Couldn't save the bonus games.");
+      }
+    }
     setBusy(false);
-    setRebuild(null);
-    if (!res.ok) return setError(res.error || "Couldn't rebuild matches.");
-    note(`Format set - ${res.built} match${res.built === 1 ? "" : "es"} built`);
-    refresh();
+    if (mode === "each") {
+      await persistSegments(r);
+    } else if (r.teeTimes.length > 0) {
+      // Every tee time plays the round's game.
+      const field = !isMatchFormat(tmpl.format);
+      const next = r.teeTimes.map((t) => ({ ...tmpl, id: undefined, teeTimeId: t.id, points: field ? 0 : tmpl.points * Math.max(1, matchesIn(r, t, tmpl.format)) }));
+      await persistSegments({ ...r, segments: next });
+    } else {
+      note(`${r.title}: game saved - now build the groups`);
+      refresh();
+    }
+    setGameDraft((d) => {
+      const { [r.id]: _x, ...rest } = d;
+      return rest;
+    });
+    setSideDraft((d) => {
+      const { [r.id]: _x, ...rest } = d;
+      return rest;
+    });
+    setStepTap((x) => ({ ...x, [`${r.id}:2`]: false, [`${r.id}:3`]: true }));
   }
 
   const teamOf = (pid: string) => roster.find((p) => p.id === pid)?.team;
@@ -401,8 +486,8 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       ) : null}
 
       <p className="text-[13px] leading-5 text-slate-600">
-        Everything about each round: the course and tees, how many holes, who is out at what time, what each
-        group is playing, and starting or finishing the round on the day.
+        Each round is four steps: when and where, the game, the groups and matchups, then a review of exactly what
+        players get. Green ticks show what&apos;s done. Rounds open for scoring by themselves on the day.
       </p>
 
       {rounds.map((r) => {
@@ -459,6 +544,15 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
             );
         }
         const canStart = startBlockers.length === 0;
+        const tmpl = gameDraft[r.id] ?? savedGame(r);
+        const mode = modeFor[r.id] ?? (sameEverywhere(r) ? "same" : "each");
+        const sides = sideDraft[r.id] ?? r.sideGames;
+        const others = rounds.filter((x) => x.id !== r.id && (x.game || x.segments.length > 0));
+        const teamCountA = roster.filter((p) => p.team === "A").length;
+        const teamCountB = roster.filter((p) => p.team === "B").length;
+        const step1Done = Boolean(r.courseId && r.roundDate && (r.teeId || tees.length === 0));
+        const step2Done = Boolean(r.game || r.segments.length > 0);
+        const step3Done = r.teeTimes.length > 0 && unassigned.length === 0 && missingTimes === 0;
         return (
           <div key={r.id} className="overflow-hidden rounded-2xl border border-sand-200 bg-white">
             <button
@@ -490,20 +584,376 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
             </button>
 
             {isOpen ? (
-              <div className="space-y-4 border-t border-slate-100 p-3">
-                {/* --- day of --- */}
-                <div className="rounded-2xl bg-[#f3efe6] p-3">
-                  <p className="text-xs font-black uppercase tracking-wide text-slate-500">On the day</p>
+              <div className="space-y-3 border-t border-slate-100 p-3">
+                {/* ---------- 1. When and where ---------- */}
+                <StepCard
+                  n={1}
+                  title="When and where"
+                  done={step1Done}
+                  summary={`${r.roundDate ? dateLabelFor(r.roundDate) : "No date"} · ${course?.name ?? "No course"} · ${
+                    r.holesCount === 9 ? `9 holes (${r.nine === "back" ? "back" : "front"})` : "18 holes"
+                  }`}
+                  open={stepOpen(r.id, 1, !step1Done)}
+                  onToggle={() => toggleStep(r.id, 1, !step1Done)}
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="col-span-2">
+                      <span className={labelClass}>Round title</span>
+                      <input className={inputClass} defaultValue={r.title}
+                        onBlur={(e) => patchRound(r.id, { title: e.target.value })} />
+                    </label>
+                    <label>
+                      <span className={labelClass}>Date</span>
+                      <input className={inputClass} type="date" value={r.roundDate ?? ""}
+                        onChange={(e) => {
+                          const ymd = e.target.value || null;
+                          patchRound(r.id, { round_date: ymd, date_label: dateLabelFor(ymd) }, ymd ? "Date set" : undefined);
+                        }} />
+                      {!r.roundDate ? (
+                        <span className="mt-1 block text-[11px] font-bold leading-4 text-amber-700">
+                          Needed for the round to open, warn and close by itself.
+                        </span>
+                      ) : null}
+                    </label>
+                    <label>
+                      <span className={labelClass}>Arrival time</span>
+                      <input className={inputClass} defaultValue={r.arrivalTime} placeholder="7:30 AM"
+                        onBlur={(e) => patchRound(r.id, { arrival_time: e.target.value })} />
+                    </label>
+                    <label className="col-span-2">
+                      <span className={labelClass}>Course</span>
+                      <select className={inputClass} value={r.courseId ?? ""}
+                        onChange={(e) => patchRound(r.id, { course_id: e.target.value || null, tee_id: null }, "Course set")}>
+                        <option value="">Pick a course</option>
+                        {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="col-span-2">
+                      <span className={labelClass}>Tees for this round</span>
+                      <select className={inputClass} value={r.teeId ?? ""}
+                        onChange={(e) => patchRound(r.id, { tee_id: e.target.value || null }, "Tees set")}>
+                        <option value="">
+                          {tees.length ? "Pick a tee set" : "Add tee sets on the Courses tab"}
+                        </option>
+                        {tees.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} {t.rating ?? "?"}/{t.slope ?? "?"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <PlayerTees
+                      roundId={r.id}
+                      tripId={tripId}
+                      roster={roster.map((p) => ({ id: p.id, name: p.name }))}
+                      tees={tees}
+                      roundTeeId={r.teeId}
+                      canEdit={!r.finishedAt}
+                    />
+                  </div>
+                  <div className="mt-3">
+                    <p className="mb-1 text-xs font-black uppercase tracking-wide text-slate-500">Holes played</p>
+                    <div className="flex gap-2">
+                      <button type="button" onClick={async () => {
+                        const sb = getSupabaseClient(); if (!sb) return;
+                        await saveRoundHoles(sb, r.id, 18, null); refresh();
+                      }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black ${r.holesCount === 18 ? "border-fairway-900 bg-fairway-900/5 text-ink" : "border-sand-200 text-slate-500"}`}>
+                        18 holes
+                      </button>
+                      <button type="button" onClick={async () => {
+                        const sb = getSupabaseClient(); if (!sb) return;
+                        await saveRoundHoles(sb, r.id, 9, r.nine ?? "front"); refresh();
+                      }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black ${r.holesCount === 9 ? "border-fairway-900 bg-fairway-900/5 text-ink" : "border-sand-200 text-slate-500"}`}>
+                        9 holes
+                      </button>
+                    </div>
+                    {r.holesCount === 9 ? (
+                      <>
+                        <div className="mt-2 flex gap-2">
+                          {(["front", "back"] as const).map((n) => (
+                            <button key={n} type="button" onClick={async () => {
+                              const sb = getSupabaseClient(); if (!sb) return;
+                              await saveRoundHoles(sb, r.id, 9, n); refresh();
+                            }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black capitalize ${(r.nine ?? "front") === n ? "border-accent bg-accent/10 text-ink" : "border-sand-200 text-slate-500"}`}>
+                              {n} nine
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-1 text-[12px] leading-5 text-slate-500">
+                          On a 9-hole round everyone gets half their strokes, on the hardest holes within that nine.
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
+                </StepCard>
+
+                {/* ---------- 2. The game ---------- */}
+                <StepCard
+                  n={2}
+                  title="The game"
+                  done={step2Done}
+                  summary={`${GAME_NAMES[tmpl.format] ?? tmpl.format}${isMatchFormat(tmpl.format) ? `, ${styleName(tmpl.style ?? defaultStyle(tmpl.format))}` : ""}${
+                    mode === "each" ? " (varies by tee time)" : ""
+                  }${sides.length ? ` + ${sides.map((x) => SIDE_GAME_NAMES[x.kind].toLowerCase()).join(", ")}` : ""}`}
+                  open={stepOpen(r.id, 2, step1Done && !step2Done)}
+                  onToggle={() => toggleStep(r.id, 2, step1Done && !step2Done)}
+                >
+                  {others.length > 0 && !r.finishedAt ? (
+                    <div className="mb-2">
+                      <p className="text-[11px] font-black uppercase text-slate-500">Same as another round?</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {others.map((o) => (
+                          <button key={o.id} type="button" onClick={() => copyGameFrom(r, o)} className="rounded-full border-[1.5px] border-sand-200 bg-white px-3 py-1 text-[12px] font-black text-slate-600">
+                            Copy {o.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="flex gap-1.5">
+                    {(["same", "each"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={m === "each" && r.teeTimes.length < 2}
+                        onClick={() => setModeFor((x) => ({ ...x, [r.id]: m }))}
+                        className={`flex-1 rounded-lg border-[1.5px] px-2 py-1.5 text-[12px] font-black disabled:opacity-40 ${
+                          mode === m ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                        }`}
+                      >
+                        {m === "same" ? "Everyone plays the same game" : "Different game per tee time"}
+                      </button>
+                    ))}
+                  </div>
+                  {mode === "same" ? (
+                    <GameEditor
+                      seg={tmpl}
+                      onChange={(patch) => setGameDraft((d) => ({ ...d, [r.id]: { ...tmpl, ...patch } }))}
+                      matchesInGroup={1}
+                      teamCounts={{ a: Math.min(2, teamCountA), b: Math.min(2, teamCountB) }}
+                      teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
+                      holeByHole={holeByHole}
+                    />
+                  ) : (
+                    <div className="mt-2 space-y-2">
+                      {r.teeTimes.map((t) => {
+                        const sg = segFor(r, t.id);
+                        const ids = t.playerIds.filter((id) => !r.netOnly.includes(id));
+                        const a = ids.filter((id) => teamOf(id) === "A").length;
+                        const b = ids.filter((id) => teamOf(id) === "B").length;
+                        const count = sg.format === "match_play" ? Math.min(a, b) : a > 0 && b > 0 ? 1 : 0;
+                        return (
+                          <div key={t.id} className="rounded-xl bg-[#f7f6f1] p-2.5">
+                            <p className="text-[12px] font-black text-ink">
+                              {t.time} · {t.playerIds.map((id) => roster.find((p) => p.id === id)?.name ?? "").join(", ") || "nobody yet"}
+                            </p>
+                            <GameEditor
+                              seg={sg}
+                              onChange={(patch) => updateSeg(r.id, t.id, patch)}
+                              matchesInGroup={count}
+                              teamCounts={{ a, b }}
+                              teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
+                              holeByHole={holeByHole}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="mt-3">
+                    <p className="text-[11px] font-black uppercase text-slate-500">Bonus games</p>
+                    <p className="mb-1.5 text-[11px] leading-4 text-slate-500">Played alongside the main game by everyone in the round. Optional.</p>
+                    <SideGamesEditor
+                      games={sides}
+                      onChange={(next) => setSideDraft((d) => ({ ...d, [r.id]: next }))}
+                      players={roster.length}
+                      holeByHole={holeByHole}
+                      disabled={Boolean(r.finishedAt)}
+                    />
+                  </div>
+                  <button type="button" disabled={busy || Boolean(r.finishedAt)} onClick={() => void saveGame(r)}
+                    className="mt-3 w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
+                    {busy ? "Saving…" : r.teeTimes.length ? "Save the game" : "Save the game - then build the groups"}
+                  </button>
+                  {r.startedAt && !r.finishedAt ? (
+                    <p className="mt-1 text-[11.5px] font-bold text-amber-800">This round is live - saving changes how it&apos;s scored from now, and the board updates for everyone.</p>
+                  ) : null}
+                </StepCard>
+
+                {/* ---------- 3. Groups and matchups ---------- */}
+                <StepCard
+                  n={3}
+                  title="Groups and matchups"
+                  done={step3Done}
+                  summary={
+                    r.teeTimes.length
+                      ? `${r.teeTimes.length} tee time${r.teeTimes.length === 1 ? "" : "s"} from ${r.teeTimes[0]?.time}${unassigned.length ? ` · ${unassigned.length} not placed` : ""}`
+                      : "Not built yet"
+                  }
+                  open={stepOpen(r.id, 3, step2Done && !step3Done)}
+                  onToggle={() => toggleStep(r.id, 3, step2Done && !step3Done)}
+                >
+                  {!r.startedAt ? (
+                    <GroupBuilder round={r} game={tmpl} roster={roster} tripId={tripId} onDone={refresh} note={note} />
+                  ) : null}
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={!matchupsReady}
+                      onClick={() => setMatchupRound(r.id)}
+                      className="rounded-xl border-[1.5px] border-accent bg-accent/10 px-3 py-2 text-sm font-black text-accent-dark disabled:border-sand-200 disabled:bg-white disabled:text-slate-400"
+                    >
+                      🎲 Fun draw instead
+                    </button>
+                    <span className="text-[11.5px] font-semibold text-slate-500">Hat, wheel, slot machine or captain&apos;s draft - a reveal for the group.</span>
+                  </div>
+                  {!matchupsReady && r.teeTimes.length > 0 ? (
+                    <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">
+                      <b>Before a draw:</b>
+                      {matchupBlockers.map((b) => (
+                        <span key={b} className="mt-0.5 block">• {b}</span>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  <div className="mt-3">
+                    <button
+                      type="button"
+                      onClick={() => setTeeOpen((prev) => ({ ...prev, [r.id]: !prev[r.id] }))}
+                      className="mb-1 flex w-full items-center justify-between text-left"
+                    >
+                      <span className="text-xs font-black uppercase tracking-wide text-slate-500">
+                        Tee times by hand ({r.teeTimes.length})
+                      </span>
+                      <span className="text-xs font-black text-slate-400">{teeOpen[r.id] ? "Hide" : "Show"}</span>
+                    </button>
+                    <p className="text-[11px] leading-4 text-slate-500">Tap a name to move someone in or out of a group. Matchups rebuild from the groups when you save the game.</p>
+                    <div className={`mt-2 space-y-2 ${teeOpen[r.id] ? "" : "hidden"}`}>
+                      {r.teeTimes.map((t) => {
+                        const sg = segFor(r, t.id);
+                        return (
+                          <div key={t.id} className="rounded-xl bg-[#f7f6f1] p-2.5">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                aria-label="Tee time"
+                                className="w-32 rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 text-sm font-black"
+                                defaultValue={toTimeInput(t.time)}
+                                onChange={async (e) => {
+                                  const next = fromTimeInput(e.target.value);
+                                  if (!next) return; // cleared box: keep the old time
+                                  const sb = getSupabaseClient(); if (!sb) return;
+                                  await updateTeeTime(sb, t.id, next); refresh();
+                                }}
+                              />
+                              <span className="text-[12px] text-slate-500">
+                                {t.playerCount} players · {GAME_NAMES[sg.format] ?? sg.format}
+                              </span>
+                              <button type="button" aria-label="Remove tee time" className="ml-auto text-slate-400"
+                                onClick={async () => {
+                                  const sb = getSupabaseClient(); if (!sb) return;
+                                  await deleteTeeTime(sb, t.id); refresh();
+                                }}>
+                                ✕
+                              </button>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-1">
+                              {roster.map((p) => {
+                                const inGroup = t.playerIds.includes(p.id);
+                                return (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={async () => {
+                                      const sb = getSupabaseClient(); if (!sb) return;
+                                      const next = inGroup ? t.playerIds.filter((x) => x !== p.id) : [...t.playerIds, p.id];
+                                      await setTeeTimePlayers(sb, t.id, next); refresh();
+                                    }}
+                                    className={`rounded-full px-2 py-1 text-[12px] font-black ${
+                                      inGroup
+                                        ? teamOf(p.id) === "A" ? "bg-team-north text-white" : "bg-team-south text-white"
+                                        : "bg-white text-slate-500"
+                                    }`}
+                                  >
+                                    {p.name}
+                                    {inGroup && r.netOnly.includes(p.id) ? " · net only" : ""}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div className="flex gap-2">
+                        <input
+                          type="time"
+                          aria-label="New tee time"
+                          className={inputClass}
+                          value={newTime[r.id] ?? ""}
+                          onChange={(e) => setNewTime({ ...newTime, [r.id]: e.target.value })}
+                        />
+                        <button type="button" disabled={!isValidClock(newTime[r.id] ?? "")}
+                          onClick={async () => {
+                            const time = fromTimeInput(newTime[r.id] ?? "");
+                            if (!time) return;
+                            const sb = getSupabaseClient(); if (!sb) return;
+                            await addTeeTime(sb, r.id, time, r.teeTimes.length + 1);
+                            setNewTime({ ...newTime, [r.id]: "" }); refresh();
+                          }}
+                          className="whitespace-nowrap rounded-xl bg-fairway-900 px-3 py-2 text-sm font-black text-white disabled:opacity-50">
+                          Add tee time
+                        </button>
+                      </div>
+                      {r.netOnly.length > 0 ? (
+                        <div className="rounded-xl bg-sky-50 p-2.5">
+                          <p className="text-[12px] font-black text-sky-900">No match this round (net board only)</p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {r.netOnly.map((id) => (
+                              <button key={id} type="button" onClick={async () => {
+                                const sb = getSupabaseClient(); if (!sb) return;
+                                await saveNetOnly(sb, r.id, r.netOnly.filter((x) => x !== id));
+                                if (!r.startedAt) await buildMatchesFromSegments(sb, r.id, roster);
+                                refresh();
+                              }} className="rounded-full bg-white px-2 py-1 text-[12px] font-black text-sky-900">
+                                {roster.find((p) => p.id === id)?.name ?? "Player"} ✕
+                              </button>
+                            ))}
+                          </div>
+                          <p className="mt-1 text-[11px] text-sky-900">Tap ✕ to put them back into their group&apos;s match.</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                </StepCard>
+
+                {/* ---------- 4. Review and start ---------- */}
+                <StepCard
+                  n={4}
+                  title={r.finishedAt ? "Finished" : r.startedAt ? "Live now" : "Review and start"}
+                  done={Boolean(r.startedAt)}
+                  summary={r.finishedAt ? "Scores are in and points are posted" : r.startedAt ? "Scoring is open" : canStart ? "Ready when you are" : "Some setup is missing"}
+                  open={stepOpen(r.id, 4, step3Done)}
+                  onToggle={() => toggleStep(r.id, 4, step3Done)}
+                >
+                  <RoundReview round={r} tripId={tripId} roster={roster} />
+                  {zeroPoint > 0 ? (
+                    <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+                      {zeroPoint} tee time{zeroPoint === 1 ? " plays" : "s play"} for 0 points.
+                    </div>
+                  ) : null}
                   {!r.startedAt && !canStart ? (
                     <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5">
-                      <p className="text-[13px] font-black text-amber-900">
-                        Can&apos;t start this round yet
-                      </p>
+                      <p className="text-[13px] font-black text-amber-900">Can&apos;t start this round yet</p>
                       <p className="mt-0.5 text-[13px] leading-5 text-amber-900">
-                        {startBlockers.join("; ")}. Fix it on the Courses tab and this
-                        will unlock.
+                        {startBlockers.join("; ")}. Fix it in step 1 or on the Courses tab and this will unlock.
                       </p>
                     </div>
+                  ) : null}
+                  {!r.startedAt && canStart ? (
+                    <p className="mt-2 text-[12px] leading-5 text-slate-500">
+                      No need to press start on the day - scoring opens by itself 30 minutes before the first tee time. Start it now only to open scoring early.
+                    </p>
                   ) : null}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {!r.startedAt ? (
@@ -511,7 +961,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                         if (!canStart) return;
                         setConfirmStart(r.id);
                       }} className="rounded-xl bg-fairway-900 px-3 py-2 text-sm font-black text-white disabled:opacity-50">
-                        Start round
+                        Start round now
                       </button>
                     ) : !r.finishedAt ? (
                       <button type="button" onClick={() => setConfirmFinish(r.id)}
@@ -525,268 +975,8 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                         Reopen round
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      disabled={!matchupsReady}
-                      onClick={() => setMatchupRound(r.id)}
-                      className="rounded-xl border-[1.5px] border-accent bg-accent/10 px-3 py-2 text-sm font-black text-accent-dark disabled:border-sand-200 disabled:bg-white disabled:text-slate-400"
-                    >
-                      🎲 Set the Matchups
-                    </button>
                   </div>
-                  {!matchupsReady ? (
-                    <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">
-                      <b>Finish the tee times before drawing matchups.</b>
-                      {matchupBlockers.map((b) => (
-                        <span key={b} className="mt-0.5 block">
-                          • {b}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-
-                {/* --- rebuild matches --- */}
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
-                  <p className="text-xs font-black uppercase tracking-wide text-amber-900">Rebuild matches from one format</p>
-                  <p className="mt-1 text-[12px] leading-5 text-amber-900">
-                    Use this to reset the whole round to one format. It replaces every match in the round and
-                    any scores already entered. To set different formats per tee time, use the tee time cards
-                    above instead.
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {[
-                      { label: "2v2 Best Ball", f: "best_ball", gs: 2 },
-                      { label: "1v1 Singles", f: "match_play", gs: null },
-                      { label: "4v4 Scramble", f: "scramble", gs: 4 },
-                    ].map((o) => (
-                      <button key={o.label} type="button"
-                        onClick={() => setRebuild({ round: r, format: o.f, gs: o.gs })}
-                        className="rounded-full bg-white px-2.5 py-1 text-[12px] font-black text-slate-600">
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* --- details --- */}
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="col-span-2">
-                    <span className={labelClass}>Round title</span>
-                    <input className={inputClass} defaultValue={r.title}
-                      onBlur={(e) => patchRound(r.id, { title: e.target.value })} />
-                  </label>
-                  <label>
-                    <span className={labelClass}>Date</span>
-                    <input className={inputClass} type="date" value={r.roundDate ?? ""}
-                      onChange={(e) => {
-                        const ymd = e.target.value || null;
-                        patchRound(r.id, { round_date: ymd, date_label: dateLabelFor(ymd) }, ymd ? "Date set" : undefined);
-                      }} />
-                    {!r.roundDate ? (
-                      <span className="mt-1 block text-[11px] font-bold leading-4 text-amber-700">
-                        Needed for the round to open, warn and close by itself.
-                      </span>
-                    ) : null}
-                  </label>
-                  <label>
-                    <span className={labelClass}>Arrival time</span>
-                    <input className={inputClass} defaultValue={r.arrivalTime} placeholder="7:30 AM"
-                      onBlur={(e) => patchRound(r.id, { arrival_time: e.target.value })} />
-                  </label>
-                  <label className="col-span-2">
-                    <span className={labelClass}>Course</span>
-                    <select className={inputClass} value={r.courseId ?? ""}
-                      onChange={(e) => patchRound(r.id, { course_id: e.target.value || null, tee_id: null }, "Course set")}>
-                      <option value="">Pick a course</option>
-                      {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                  </label>
-                  <label className="col-span-2">
-                    <span className={labelClass}>Tees for this round</span>
-                    <select className={inputClass} value={r.teeId ?? ""}
-                      onChange={(e) => patchRound(r.id, { tee_id: e.target.value || null }, "Tees set")}>
-                      <option value="">
-                        {tees.length ? "Pick a tee set" : "Add tee sets on the Courses tab"}
-                      </option>
-                      {tees.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name} {t.rating ?? "?"}/{t.slope ?? "?"}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <PlayerTees
-                    roundId={r.id}
-                    tripId={tripId}
-                    roster={roster.map((p) => ({ id: p.id, name: p.name }))}
-                    tees={tees}
-                    roundTeeId={r.teeId}
-                    canEdit={!r.finishedAt}
-                  />
-                </div>
-
-                {/* --- holes --- */}
-                <div>
-                  <p className="mb-1 text-xs font-black uppercase tracking-wide text-slate-500">Holes played</p>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={async () => {
-                      const sb = getSupabaseClient(); if (!sb) return;
-                      await saveRoundHoles(sb, r.id, 18, null); refresh();
-                    }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black ${r.holesCount === 18 ? "border-fairway-900 bg-fairway-900/5 text-ink" : "border-sand-200 text-slate-500"}`}>
-                      18 holes
-                    </button>
-                    <button type="button" onClick={async () => {
-                      const sb = getSupabaseClient(); if (!sb) return;
-                      await saveRoundHoles(sb, r.id, 9, r.nine ?? "front"); refresh();
-                    }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black ${r.holesCount === 9 ? "border-fairway-900 bg-fairway-900/5 text-ink" : "border-sand-200 text-slate-500"}`}>
-                      9 holes
-                    </button>
-                  </div>
-                  {r.holesCount === 9 ? (
-                    <>
-                      <div className="mt-2 flex gap-2">
-                        {(["front", "back"] as const).map((n) => (
-                          <button key={n} type="button" onClick={async () => {
-                            const sb = getSupabaseClient(); if (!sb) return;
-                            await saveRoundHoles(sb, r.id, 9, n); refresh();
-                          }} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-black capitalize ${(r.nine ?? "front") === n ? "border-accent bg-accent/10 text-ink" : "border-sand-200 text-slate-500"}`}>
-                            {n} nine
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-1 text-[12px] leading-5 text-slate-500">
-                        On a 9-hole round everyone gets half their strokes, on the hardest holes within that nine.
-                      </p>
-                    </>
-                  ) : null}
-                </div>
-
-                {/* --- quick setup: the game once, groups + matchups built --- */}
-                {!r.finishedAt ? (
-                  <RoundQuickSetup round={r} rounds={rounds} roster={roster} tripId={tripId} onDone={refresh} note={note} />
-                ) : null}
-
-                {/* --- tee times --- */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setTeeOpen((prev) => ({ ...prev, [r.id]: prev[r.id] === false }))}
-                    className="mb-1 flex w-full items-center justify-between text-left"
-                  >
-                    <span className="text-xs font-black uppercase tracking-wide text-slate-500">
-                      Tee times ({r.teeTimes.length})
-                    </span>
-                    <span className="text-xs font-black text-slate-400">
-                      {teeOpen[r.id] === false ? "Show" : "Hide"}
-                    </span>
-                  </button>
-                  <div className={`space-y-2 ${teeOpen[r.id] === false ? "hidden" : ""}`}>
-                    {r.teeTimes.map((t) => {
-                      const s = segFor(r, t.id);
-                      return (
-                        <div key={t.id} className="rounded-xl bg-[#f7f6f1] p-2.5">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="time"
-                              aria-label="Tee time"
-                              className="w-32 rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 text-sm font-black"
-                              defaultValue={toTimeInput(t.time)}
-                              onChange={async (e) => {
-                                const next = fromTimeInput(e.target.value);
-                                if (!next) return; // cleared box: keep the old time
-                                const sb = getSupabaseClient(); if (!sb) return;
-                                await updateTeeTime(sb, t.id, next); refresh();
-                              }}
-                            />
-                            <span className="text-[12px] text-slate-500">{t.playerCount} players</span>
-                            <button type="button" aria-label="Remove tee time" className="ml-auto text-slate-400"
-                              onClick={async () => {
-                                const sb = getSupabaseClient(); if (!sb) return;
-                                await deleteTeeTime(sb, t.id); refresh();
-                              }}>
-                              ✕
-                            </button>
-                          </div>
-
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {roster.map((p) => {
-                              const inGroup = t.playerIds.includes(p.id);
-                              return (
-                                <button
-                                  key={p.id}
-                                  type="button"
-                                  onClick={async () => {
-                                    const sb = getSupabaseClient(); if (!sb) return;
-                                    const next = inGroup ? t.playerIds.filter((x) => x !== p.id) : [...t.playerIds, p.id];
-                                    await setTeeTimePlayers(sb, t.id, next); refresh();
-                                  }}
-                                  className={`rounded-full px-2 py-1 text-[12px] font-black ${
-                                    inGroup
-                                      ? teamOf(p.id) === "A" ? "bg-team-north text-white" : "bg-team-south text-white"
-                                      : "bg-white text-slate-500"
-                                  }`}
-                                >
-                                  {p.name}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {(() => {
-                            const a = t.playerIds.filter((id) => teamOf(id) === "A").length;
-                            const b = t.playerIds.filter((id) => teamOf(id) === "B").length;
-                            const count = s.format === "match_play" ? Math.min(a, b) : a > 0 && b > 0 ? 1 : 0;
-                            return (
-                              <GameEditor
-                                seg={s}
-                                onChange={(patch) => updateSeg(r.id, t.id, patch)}
-                                matchesInGroup={count}
-                                teamCounts={{ a, b }}
-                                teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
-                                holeByHole={holeByHole}
-                              />
-                            );
-                          })()}
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="time"
-                      aria-label="New tee time"
-                      className={inputClass}
-                      value={newTime[r.id] ?? ""}
-                      onChange={(e) => setNewTime({ ...newTime, [r.id]: e.target.value })}
-                    />
-                    <button type="button" disabled={!isValidClock(newTime[r.id] ?? "")}
-                      onClick={async () => {
-                        const time = fromTimeInput(newTime[r.id] ?? "");
-                        if (!time) return;
-                        const sb = getSupabaseClient(); if (!sb) return;
-                        await addTeeTime(sb, r.id, time, r.teeTimes.length + 1);
-                        setNewTime({ ...newTime, [r.id]: "" }); refresh();
-                      }}
-                      className="whitespace-nowrap rounded-xl bg-fairway-900 px-3 py-2 text-sm font-black text-white disabled:opacity-50">
-                      Add tee time
-                    </button>
-                  </div>
-                </div>
-
-                <RoundReview round={r} tripId={tripId} roster={roster} />
-                {zeroPoint > 0 ? (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-                    {zeroPoint} tee time{zeroPoint === 1 ? " has" : "s have"} 0 points.
-                  </div>
-                ) : null}
-
-                <button type="button" disabled={busy || r.teeTimes.length === 0} onClick={() => persistSegments(r)}
-                  className="w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
-                  {busy ? "Saving…" : "Save tee time formats"}
-                </button>
-
+                </StepCard>
 
                 <button type="button"
                   onClick={async () => {
@@ -844,29 +1034,6 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         </div>
       ) : null}
 
-      {/* rebuild confirm */}
-      {rebuild ? (
-        <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/70 p-5">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-5">
-            <h3 className="font-anton text-2xl tracking-tight text-ink">This deletes scores</h3>
-            <p className="mt-2 text-[14px] leading-6 text-slate-600">
-              Rebuilding <b>{rebuild.round.title}</b> replaces every match in the round with fresh ones built
-              from the roster order. Any scores already entered for this round go with them.
-            </p>
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setRebuild(null)}
-                className="flex-1 rounded-2xl border-[1.5px] border-slate-300 px-4 py-3 font-black text-slate-600">
-                Go back
-              </button>
-              <button type="button" onClick={doRebuild} disabled={busy}
-                className="flex-1 rounded-2xl bg-red-600 px-4 py-3 font-black text-white disabled:opacity-50">
-                {busy ? "Working…" : "Rebuild"}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       {/* matchups - reuses the in-tournament screen inside its own data provider */}
       {matchupRound && joinCode ? (
         <TripStateProvider initialJoinCode={joinCode}>
@@ -901,6 +1068,45 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** One step of a round's setup: a numbered header that folds, with its status. */
+function StepCard({
+  n,
+  title,
+  done,
+  summary,
+  open,
+  onToggle,
+  children,
+}: {
+  n: number;
+  title: string;
+  done: boolean;
+  summary: string;
+  open: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`rounded-2xl border-[1.5px] ${open ? "border-fairway-900/25" : "border-sand-200"} bg-white`}>
+      <button type="button" onClick={onToggle} className="flex w-full items-center gap-3 p-3 text-left">
+        <span
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-black ${
+            done ? "bg-emerald-500 text-white" : "bg-sand-200 text-slate-600"
+          }`}
+        >
+          {done ? "✓" : n}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[14px] font-black text-ink">{title}</span>
+          {!open ? <span className="block truncate text-[12px] font-semibold text-slate-500">{summary}</span> : null}
+        </span>
+        <span className="font-black text-slate-300">{open ? "▾" : "›"}</span>
+      </button>
+      {open ? <div className="border-t border-slate-100 p-3">{children}</div> : null}
     </div>
   );
 }

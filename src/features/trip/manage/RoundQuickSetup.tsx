@@ -8,12 +8,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { saveSegments, type RoundSetup, type Segment } from "@/lib/supabase/roundSegments";
+import { saveNetOnly, saveRoundGame, saveSegments, type RoundSetup, type Segment } from "@/lib/supabase/roundSegments";
 import { buildMatchesFromSegments, saveFieldGroups, type RosterPlayerLite } from "@/lib/supabase/roundsAdmin";
 import { loadRoundInput } from "@/lib/supabase/roundInput";
-import { GameEditor } from "@/features/trip/manage/GameEditor";
-import { computeRound, defaultStyle, matchStrokes, officialAllowance, scrambleStrokes, strokesSentence, type RoundResult, type RoundInput } from "@/features/trip/scoring/engine";
-import { gameSummary } from "@/features/trip/scoring/howItWorks";
+import { computeRound, matchStrokes, strokesSentence, teamBallStrokes, type RoundResult, type RoundInput } from "@/features/trip/scoring/engine";
+import { gameSummary, sideGameSummary } from "@/features/trip/scoring/howItWorks";
 
 function addMinutes(clock: string, mins: number): string {
   const m = clock.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
@@ -39,12 +38,14 @@ function toClock(input: string): string | null {
 export function planGroups(
   a: { id: string; hcp: number }[],
   b: { id: string; hcp: number }[],
-  format: string
+  format: string,
+  /** A lone leftover player: join the last group ("fold") or tee off on their own ("solo"). */
+  odd: "fold" | "solo" = "fold"
 ): string[][] {
   const A = [...a].sort((x, y) => x.hcp - y.hcp).map((x) => x.id);
   const B = [...b].sort((x, y) => x.hcp - y.hcp).map((x) => x.id);
   const groups: string[][] = [];
-  if (format === "net_score" || format === "casual") {
+  if (format === "net_score" || format === "stableford" || format === "casual") {
     // Mix the teams in fours.
     const all: string[] = [];
     for (let i = 0; i < Math.max(A.length, B.length); i++) {
@@ -54,8 +55,8 @@ export function planGroups(
     for (let i = 0; i < all.length; i += 4) groups.push(all.slice(i, i + 4));
     return groups;
   }
-  // Pairs of each team per group: best ball / scramble = one 2v2 match,
-  // singles = two 1v1 matches (A1 v B1, A2 v B2) in the same group.
+  // Pairs of each team per group: best ball / scramble / alternate shot = one
+  // 2v2 match, singles = two 1v1 matches (A1 v B1, A2 v B2) in the same group.
   let i = 0;
   while (i < Math.max(A.length, B.length)) {
     const g = [...A.slice(i, i + 2), ...B.slice(i, i + 2)];
@@ -63,45 +64,61 @@ export function planGroups(
     i += 2;
   }
   // A lone leftover player joins the previous group rather than playing alone.
-  if (groups.length > 1 && groups[groups.length - 1].length === 1) {
+  if (odd === "fold" && groups.length > 1 && groups[groups.length - 1].length === 1) {
     const last = groups.pop()!;
     groups[groups.length - 1].push(...last);
   }
   return groups;
 }
 
-export function RoundQuickSetup({
+/** Who would be left on their own by planGroups, if anyone. */
+export function loneLeftover(a: number, b: number, format: string): boolean {
+  if (format === "net_score" || format === "stableford" || format === "casual") return false;
+  const groups = Math.ceil(Math.max(a, b) / 2);
+  const lastA = a - (groups - 1) * 2;
+  const lastB = b - (groups - 1) * 2;
+  return groups > 1 && Math.max(0, lastA) + Math.max(0, lastB) === 1;
+}
+
+/**
+ * Step 3: the app builds the groups and matchups from the two team rosters,
+ * balanced by handicap, with tee times from a first time and a gap. Uses the
+ * round's game from step 2.
+ */
+export function GroupBuilder({
   round,
-  rounds,
+  game,
   roster,
   tripId,
   onDone,
   note,
 }: {
   round: RoundSetup;
-  rounds: RoundSetup[];
+  game: Segment;
   roster: RosterPlayerLite[];
   tripId: string;
   onDone: () => void;
   note: (m: string) => void;
 }) {
-  const fmt0 = (round.segments[0]?.format ?? round.format ?? "best_ball") as Segment["format"];
-  const [open, setOpen] = useState(round.teeTimes.length === 0);
-  const [seg, setSeg] = useState<Segment>({
-    teeTimeId: null,
-    format: fmt0,
-    style: defaultStyle(fmt0),
-    allowancePct: officialAllowance(fmt0, defaultStyle(fmt0)),
-    points: 1,
-    minUses: 0,
-    partnerPick: "team",
+  const [start, setStart] = useState(() => {
+    const t = round.teeTimes[0]?.time;
+    const m = t?.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!m) return "08:00";
+    let h = Number(m[1]) % 12;
+    if (m[3].toUpperCase() === "PM") h += 12;
+    return `${String(h).padStart(2, "0")}:${m[2]}`;
   });
-  const [start, setStart] = useState("08:00");
   const [gap, setGap] = useState(10);
+  const [odd, setOdd] = useState<"fold" | "solo">("fold");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const others = rounds.filter((r) => r.id !== round.id && r.segments.length > 0);
+  const teamCounts = useMemo(
+    () => ({ a: roster.filter((p) => p.team === "A").length, b: roster.filter((p) => p.team === "B").length }),
+    [roster]
+  );
+  const unteamed = roster.filter((p) => p.team !== "A" && p.team !== "B");
+  const hasLeftover = loneLeftover(teamCounts.a, teamCounts.b, game.format);
+  const singlesExtra = game.format === "match_play" ? Math.abs(teamCounts.a - teamCounts.b) : 0;
 
   async function build() {
     const sb = getSupabaseClient();
@@ -114,7 +131,9 @@ export function RoundQuickSetup({
     const hcp = new Map(((hp ?? []) as { id: string; handicap_index: number | null }[]).map((p) => [p.id, Number(p.handicap_index ?? 54)]));
     const a = roster.filter((p) => p.team === "A").map((p) => ({ id: p.id, hcp: hcp.get(p.id) ?? 54 }));
     const b = roster.filter((p) => p.team === "B").map((p) => ({ id: p.id, hcp: hcp.get(p.id) ?? 54 }));
-    const plan = planGroups(a, b, seg.format);
+    const plan = planGroups(a, b, game.format, odd);
+    // The player teeing off alone plays the net board only.
+    const solo = odd === "solo" ? plan.filter((g) => g.length === 1).flat() : [];
     const first = toClock(start) ?? "8:00 AM";
     const res = await saveFieldGroups(
       sb,
@@ -125,6 +144,7 @@ export function RoundQuickSetup({
       setBusy(false);
       return setError(res.error ?? "Couldn't build the groups.");
     }
+    await saveNetOnly(sb, round.id, solo);
     // The new tee times, then the game on every one of them.
     const { data: tts } = await sb
       .from("tee_times")
@@ -132,95 +152,81 @@ export function RoundQuickSetup({
       .eq("round_id", round.id)
       .order("sort_order");
     const teamOf = new Map(roster.map((p) => [p.id, p.team]));
+    const field = game.format === "net_score" || game.format === "stableford" || game.format === "casual";
     const segs: Segment[] = ((tts ?? []) as { id: string; tee_time_players: { player_id: string }[] }[]).map((t) => {
-      const ids = t.tee_time_players.map((x) => x.player_id);
+      const ids = t.tee_time_players.map((x) => x.player_id).filter((id) => !solo.includes(id));
       const na = ids.filter((id) => teamOf.get(id) === "A").length;
       const nb = ids.filter((id) => teamOf.get(id) === "B").length;
-      const matches = seg.format === "match_play" ? Math.min(na, nb) : seg.format === "net_score" || seg.format === "casual" ? 0 : na && nb ? 1 : 0;
-      return { ...seg, teeTimeId: t.id, points: seg.format === "net_score" || seg.format === "casual" ? 0 : seg.points * Math.max(1, matches) };
+      const matches = game.format === "match_play" ? Math.min(na, nb) : field ? 0 : na && nb ? 1 : 0;
+      return { ...game, teeTimeId: t.id, points: field ? 0 : game.points * Math.max(1, matches) };
     });
     const s2 = await saveSegments(sb, round.id, segs);
     if (!s2.ok) {
       setBusy(false);
       return setError(s2.error ?? "Couldn't save the games.");
     }
-    await sb.from("rounds").update({ format: seg.format }).eq("id", round.id);
+    await saveRoundGame(sb, round.id, game);
     const m = await buildMatchesFromSegments(sb, round.id, roster);
     setBusy(false);
     if (!m.ok) return setError(m.error ?? "Couldn't make the matchups.");
     note(`${round.title}: ${plan.length} groups, ${m.built} match${m.built === 1 ? "" : "es"}`);
-    setOpen(false);
     onDone();
   }
-
-  async function copyFrom(src: RoundSetup) {
-    const sb = getSupabaseClient();
-    if (!sb) return;
-    if (round.teeTimes.length === 0) return setError("Add tee times first (or build them above), then copy the games.");
-    const segs = round.teeTimes.map((t, i) => {
-      const from = src.segments.at(Math.min(i, src.segments.length - 1));
-      return { ...(from as Segment), teeTimeId: t.id };
-    });
-    const res = await saveSegments(sb, round.id, segs);
-    if (!res.ok) return setError(res.error ?? "Couldn't copy.");
-    note(`Copied the games from ${src.title}`);
-    onDone();
-  }
-
-  const teamCounts = useMemo(
-    () => ({ a: roster.filter((p) => p.team === "A").length, b: roster.filter((p) => p.team === "B").length }),
-    [roster]
-  );
 
   return (
-    <div className="rounded-2xl border-2 border-fairway-900/15 bg-white p-3">
-      <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left">
-        <span>
-          <span className="block text-xs font-black uppercase tracking-wide text-fairway-900">Quick setup</span>
-          <span className="block text-[13px] font-semibold text-slate-600">Pick the game once - the app builds the groups and matchups.</span>
-        </span>
-        <span className="text-[13px] font-black text-fairway-900">{open ? "Hide" : "Open"}</span>
-      </button>
-      {open ? (
-        <div className="mt-2 space-y-3">
-          <GameEditor
-            seg={seg}
-            onChange={(p) => setSeg((s) => ({ ...s, ...p }))}
-            matchesInGroup={seg.format === "match_play" ? 2 : 1}
-            teamCounts={{ a: Math.min(2, teamCounts.a), b: Math.min(2, teamCounts.b) }}
-            teamNames={{ a: "Team A", b: "Team B" }}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <label className="block">
-              <span className="text-[11px] font-black uppercase text-slate-500">First tee time</span>
-              <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
-            </label>
-            <label className="block">
-              <span className="text-[11px] font-black uppercase text-slate-500">Minutes between groups</span>
-              <input inputMode="numeric" value={String(gap)} onChange={(e) => setGap(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
-            </label>
-          </div>
-          <p className="text-[11.5px] leading-4 text-slate-500">
-            Players are paired by handicap: the two best on each team together, then the next two, and so on. Swap anyone afterwards with Set the Matchups.
+    <div className="space-y-2.5">
+      {unteamed.length > 0 ? (
+        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[12px] font-bold text-amber-900">
+          Not on a team yet: {unteamed.map((p) => p.name).join(", ")}. Put them on a side in Teams first, or they won&apos;t be placed.
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="text-[11px] font-black uppercase text-slate-500">First tee time</span>
+          <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
+        </label>
+        <label className="block">
+          <span className="text-[11px] font-black uppercase text-slate-500">Minutes between groups</span>
+          <input inputMode="numeric" value={String(gap)} onChange={(e) => setGap(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
+        </label>
+      </div>
+      {hasLeftover ? (
+        <div className="rounded-xl border-[1.5px] border-amber-200 bg-amber-50/60 p-2.5">
+          <p className="text-[12px] font-black text-amber-900">
+            {teamCounts.a} v {teamCounts.b} - one player is left over. What should they do?
           </p>
-          <button type="button" disabled={busy} onClick={() => void build()} className="w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
-            {busy ? "Building…" : round.teeTimes.length ? "Rebuild groups and matchups" : "Build groups and matchups"}
-          </button>
-          {others.length > 0 ? (
-            <div>
-              <p className="text-[11px] font-black uppercase text-slate-500">Or copy the games from</p>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {others.map((o) => (
-                  <button key={o.id} type="button" onClick={() => void copyFrom(o)} className="rounded-full border-[1.5px] border-sand-200 bg-white px-3 py-1 text-[12px] font-black text-slate-600">
-                    {o.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          {error ? <p className="text-[12px] font-bold text-red-700">{error}</p> : null}
+          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+            {(
+              [
+                ["fold", "Join the last group", game.format === "match_play" ? "Plays net only, alongside a match" : "Makes it a 3 v 2 - their side's best score counts"],
+                ["solo", "Net only, own tee time", "No match - they play for the net board"],
+              ] as const
+            ).map(([v, t, d]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setOdd(v)}
+                className={`rounded-lg border-[1.5px] px-2 py-1.5 text-left ${odd === v ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"}`}
+              >
+                <span className="block text-[12px] font-black">{t}</span>
+                <span className={`block text-[10.5px] font-semibold ${odd === v ? "text-white/80" : "text-slate-500"}`}>{d}</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
+      {singlesExtra > 0 ? (
+        <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-900">
+          {teamCounts.a} v {teamCounts.b} in singles: {singlesExtra} player{singlesExtra === 1 ? "" : "s"} won&apos;t have an opponent and play for the net board only. Add a bonus net game in step 2 to give them points to play for.
+        </p>
+      ) : null}
+      <p className="text-[11.5px] leading-4 text-slate-500">
+        Players are paired by handicap: the two best on each team together, then the next two, and so on - so every match is even. Swap anyone afterwards by tapping names below, or run a fun draw.
+      </p>
+      <button type="button" disabled={busy || round.startedAt != null} onClick={() => void build()} className="w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
+        {busy ? "Building…" : round.teeTimes.length ? "Rebuild groups and matchups" : "Build groups and matchups"}
+      </button>
+      {error ? <p className="text-[12px] font-bold text-red-700">{error}</p> : null}
     </div>
   );
 }
@@ -278,18 +284,28 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
           <p className="text-[13px] font-black text-ink">
             {data.result.available} point{data.result.available === 1 ? "" : "s"} in play this round
           </p>
+          {round.sideGames.map((sg) => (
+            <p key={sg.kind} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] leading-5 text-emerald-900">
+              {sideGameSummary(sg, round.teeTimes.reduce((n, t) => n + t.playerIds.length, 0))}
+            </p>
+          ))}
+          {round.netOnly.length > 0 ? (
+            <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[12px] font-bold text-sky-900">
+              No match this round (net board only): {round.netOnly.map(name).join(", ")}
+            </p>
+          ) : null}
           {data.input.groups.map((g, gi) => {
             const ms = data.input.matches.filter((m) => [...m.aPlayers, ...m.bPlayers].some((id) => g.playerIds.includes(id)));
             return (
               <div key={g.teeTimeId ?? gi} className="rounded-xl bg-[#f7f6f1] p-2.5">
                 <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points)}</p>
-                {ms.length === 0 && g.format !== "net_score" && g.format !== "casual" ? (
-                  <p className="mt-1 text-[12px] font-bold text-amber-800">No matchups yet - tap Set the Matchups.</p>
+                {ms.length === 0 && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual" ? (
+                  <p className="mt-1 text-[12px] font-bold text-amber-800">No matchups yet - build them in step 3.</p>
                 ) : null}
                 {ms.map((m) => {
                   const lines =
-                    g.format === "scramble"
-                      ? scrambleStrokes(data.input, m).map((s) => strokesSentence((s.side === "A" ? m.aPlayers : m.bPlayers).map(name).join(" & "), s.byHole))
+                    g.format === "scramble" || g.format === "alternate_shot"
+                      ? teamBallStrokes(data.input, m).map((s) => strokesSentence((s.side === "A" ? m.aPlayers : m.bPlayers).map(name).join(" & "), s.byHole))
                       : matchStrokes(data.input, m).map((s) => strokesSentence(name(s.playerId), s.byHole));
                   return (
                     <div key={m.id} className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5">

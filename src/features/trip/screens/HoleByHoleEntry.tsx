@@ -22,15 +22,19 @@ import { authedPost, notify } from "@/lib/notify";
 import { dequeueScore, enqueueScore } from "@/lib/offlineScores";
 import { useOfflineScores } from "@/features/trip/scoring/useOfflineScores";
 import { LiveLeaderboard } from "@/features/trip/screens/LiveLeaderboard";
+import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
 import { holesInPlay } from "@/features/trip/scoring/strokeIndex";
 import {
   cardStrokes,
   computeRound,
   fullStrokes,
   gameFor,
+  alternateTeeOff,
   matchHeadline,
   matchState,
+  nassauLine,
   pickUpScore,
+  stablefordPoints,
   strokesSentence,
   type HolePick,
   type RoundInput,
@@ -223,6 +227,11 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     else liveRound.refresh();
   }
   const isScramble = game?.format === "scramble";
+  const isAlt = game?.format === "alternate_shot";
+  /** One ball per side: one score row per side. */
+  const isSideBall = isScramble || isAlt;
+  const isStableford = game?.format === "stableford";
+  const firstHole = playable[0]?.hole ?? 1;
 
   const scoreFor = (pid: string, hole: number) =>
     scores.find((s) => s.playerId === pid && s.hole === hole)?.strokes ?? null;
@@ -261,7 +270,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     setHold(false);
   }, [draft]);
   useEffect(() => {
-    const ruleOn = Boolean(game && game.minUses > 0);
+    const ruleOn = Boolean(game && game.minUses > 0) || (isAlt && current === firstHole);
     const all = groupPlayers.length > 0 && groupPlayers.every((p) => (draft[p.id] ?? scoreFor(p.id, current)) != null);
     const changed = groupPlayers.some((p) => draft[p.id] != null && draft[p.id] !== scoreFor(p.id, current));
     if (ruleOn || hold || confirming || !all || !changed) {
@@ -602,7 +611,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     if (changed.length > 0) {
       // A scramble side shares one score - announce it once per side, not
       // once per player.
-      const effects = isScramble
+      const effects = isSideBall
         ? changed.filter((e) => myMatches.some((m) => m.aPlayers[0] === e.pid || m.bPlayers[0] === e.pid))
         : changed;
       await runHoleEffects(hole, effects.length ? effects : changed, listAfter);
@@ -793,15 +802,17 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           myPlayerId={myPlayer?.id ?? null}
           bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
           matches={myMatches}
+          sideGames={localInput?.sideGames ?? []}
+          fieldSize={localInput ? new Set(localInput.groups.flatMap((g) => g.playerIds)).size : undefined}
         />
       ) : null}
 
       {/* strokes explainer */}
       <div className="rounded-2xl bg-[#f7f6f1] p-3">
         <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-          {isScramble ? "Team strokes this round" : "Strokes this round"}
+          {isSideBall ? "Team strokes this round" : "Strokes this round"}
         </p>
-        {isScramble
+        {isSideBall
           ? myMatches.flatMap((m) =>
               (["A", "B"] as const).map((side) => {
                 const ids = side === "A" ? m.aPlayers : m.bPlayers;
@@ -823,6 +834,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       <div className="rounded-2xl bg-[#f7f6f1] p-3">
         <LiveLeaderboard roundId={roundId} />
       </div>
+
+      <RoundGameBoards roundId={roundId} />
 
       <div>
         <input
@@ -917,8 +930,13 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                         <span className="font-bold text-slate-500"> · thru {st.thru}</span>
                       ) : null}
                     </p>
+                    {st.nassau ? <p className="text-[11.5px] font-bold text-slate-600">{nassauLine(st, a, b)}</p> : null}
                     {st.status === "won" || st.status === "final" ? (
-                      <p className="text-[11px] font-bold text-amber-800">Match decided - keep scoring every hole for the net board and awards.</p>
+                      <p className="text-[11px] font-bold text-amber-800">
+                        {st.nassau && st.nassau.back.status !== "won" && st.nassau.back.status !== "halved"
+                          ? "Overall decided - the back nine is still on. Keep scoring every hole."
+                          : "Match decided - keep scoring every hole for the net board and awards."}
+                      </p>
                     ) : null}
                     {game && game.minUses > 0 && needs.length > 0 ? (
                       <p className="mt-0.5 text-[11px] font-bold text-slate-600">
@@ -934,16 +952,19 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           ) : null}
 
           <div className="space-y-2">
-            {(isScramble
+            {(isSideBall
               ? myMatches.flatMap((m) => [
-                  { key: `${m.id}-A`, ids: m.aPlayers.filter((id) => groupIds.includes(id)) },
-                  { key: `${m.id}-B`, ids: m.bPlayers.filter((id) => groupIds.includes(id)) },
+                  { key: `${m.id}-A`, ids: m.aPlayers.filter((id) => groupIds.includes(id)), m, side: "A" as const },
+                  { key: `${m.id}-B`, ids: m.bPlayers.filter((id) => groupIds.includes(id)), m, side: "B" as const },
                 ]).filter((r) => r.ids.length > 0)
-              : groupPlayers.map((p) => ({ key: p.id, ids: [p.id] }))
+              : groupPlayers.map((p) => ({ key: p.id, ids: [p.id], m: null, side: null }))
             ).map((row) => {
               const lead = groupPlayers.find((x) => x.id === row.ids[0]);
               if (!lead) return null;
               const label = row.ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
+              // Alternate shot: whose turn it is on the tee.
+              const teeOff =
+                isAlt && row.m && row.side && localInput ? alternateTeeOff(localInput, row.m, row.side, holeInfo.hole) : null;
               const saved = scoreFor(lead.id, holeInfo.hole);
               const val = draft[lead.id] ?? saved;
               const gets = strokesOn(lead.id, holeInfo.hole);
@@ -971,11 +992,26 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                     {val != null ? (
                       <span className="text-[12px] font-bold text-slate-500">
                         {pickUp != null && val === pickUp ? "picked up · " : ""}net {val - gets}
+                        {isStableford ? ` · ${stablefordPoints(val - gets, holeInfo.par)} pts` : ""}
                       </span>
                     ) : (
                       <span className="text-[12px] font-bold text-slate-400">tap a score</span>
                     )}
                   </div>
+
+                  {teeOff ? (
+                    <p className="mt-1 text-[11.5px] font-bold text-fairway-900">
+                      ⛳ {players.find((x) => x.id === teeOff)?.name ?? "Player"} tees off
+                    </p>
+                  ) : null}
+                  {isStableford ? (
+                    <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                      {(() => {
+                        const zeroAt = holeInfo.par + 2 + gets; // net double bogey: no points
+                        return `Stableford: ${holeInfo.par + gets} is 2 pts here. ${zeroAt} or worse scores 0 - pick up.`;
+                      })()}
+                    </p>
+                  ) : null}
 
                   {/* Buttons are built from the par of THIS hole, so the same
                       tap means Par on a 3 and on a 5. The number is what gets
@@ -1032,6 +1068,42 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               );
             })}
           </div>
+
+          {/* Alternate shot: who tees off on the first hole sets the order. */}
+          {isAlt && holeInfo.hole === firstHole && localInput ? (
+            <div className="mt-3 space-y-2">
+              {myMatches.flatMap((m) =>
+                (["A", "B"] as const).map((side) => {
+                  const ids = (side === "A" ? m.aPlayers : m.bPlayers).filter((id) => groupIds.includes(id));
+                  if (ids.length < 2) return null;
+                  const nm = (id: string) => players.find((x) => x.id === id)?.name ?? "";
+                  const chosen =
+                    pickOverrides[`${m.id}|${side}|${firstHole}|drive`] ??
+                    (localInput.picks ?? []).find((pk) => pk.matchId === m.id && pk.side === side && pk.hole === firstHole && pk.kind === "drive")?.playerId;
+                  return (
+                    <div key={`tee-${m.id}-${side}`} className="rounded-xl border-[1.5px] border-sand-200 p-2.5">
+                      <p className="text-[12px] font-black text-slate-600">Who tees off on hole {firstHole}? ({ids.map(nm).join(" & ")})</p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        {ids.map((id) => (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => void savePick(m.id, side, firstHole, id, "drive")}
+                            className={`flex-1 rounded-lg border-[1.5px] py-1.5 text-[13px] font-black ${
+                              chosen === id ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                            }`}
+                          >
+                            {nm(id)}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[11px] font-semibold text-slate-500">They drive the odd holes, the partner the even ones. The card reminds you each hole.</p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
 
           {/* Partner rule: whose score counts. Drive rule: whose drive. Only
               shown when it matters for this hole. */}
@@ -1173,7 +1245,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             </button>
           ) : (
             <p className="mt-2 text-center text-[12px] leading-5 text-slate-500">
-              {game && game.minUses > 0
+              {isAlt && holeInfo.hole === firstHole
+                ? "Pick who tees off, then save the hole."
+                : game && game.minUses > 0
                 ? "Pick whose score counts, then save the hole."
                 : "Once every score is in, the hole saves and the card moves on. Callouts go out after it saves."}
             </p>

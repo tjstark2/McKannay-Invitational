@@ -21,6 +21,7 @@ import type { Screen, TeamId } from "@/types";
 import { focusRound } from "@/features/trip/scoring/roundPhase";
 import { matchHeadline, recordedHeadline } from "@/features/trip/scoring/engine";
 import { NetBoard } from "@/features/trip/screens/LiveLeaderboard";
+import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
 
 function MatchStatusPill({
   status,
@@ -235,6 +236,8 @@ export function MatchCenterScreen({
           })()}
         </Card>
       ) : null}
+
+      {selectedRound?.holeByHole ? <RoundGameBoards roundId={selectedRound.id} /> : null}
 
       {selectedRound?.format === "net_score" && !selectedRound.holeByHole ? (
         <Card className="p-4">

@@ -9,7 +9,8 @@ import { loadTripRules, type TripRule } from "@/lib/supabase/tripRules";
 import { ANSWER_LABELS, presetByKey } from "@/features/trip/rules/presetRules";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { groupsFor } from "@/lib/supabase/roundInput";
-import { gameSummary, maxScoreLine } from "@/features/trip/scoring/howItWorks";
+import { gameSummary, maxScoreLine, sideGameSummary } from "@/features/trip/scoring/howItWorks";
+import { openTripHowItWorks } from "@/features/trip/guide/TripHowItWorks";
 
 type RuleTab = "overview" | "formats" | "handicaps" | "local" | "admin";
 
@@ -64,6 +65,18 @@ export function RulesScreen() {
           className="pointer-events-none -mt-1 h-24 w-auto shrink-0 drop-shadow-[0_10px_14px_rgba(11,36,24,0.35)]"
         />
       </div>
+
+      <button
+        type="button"
+        onClick={openTripHowItWorks}
+        className="flex w-full items-center justify-between rounded-2xl border-[1.5px] border-fairway-900/20 bg-white px-4 py-3 text-left"
+      >
+        <span>
+          <span className="block text-xs font-black uppercase tracking-wide text-slate-500">New here?</span>
+          <span className="block text-[14px] font-black text-ink">How this tournament works</span>
+        </span>
+        <span className="text-[13px] font-black text-fairway-900">Open</span>
+      </button>
 
       <div className="grid grid-cols-3 gap-2">
         {tabs.map((tab) => (
@@ -152,6 +165,11 @@ export function RulesScreen() {
                     {unique.map((g, i) => (
                       <p key={i} className="rounded-xl bg-[#f3efe6] p-3 text-[13px] leading-5 text-slate-700">
                         {gameSummary(g, ptsFor(g))}
+                      </p>
+                    ))}
+                    {r.sideGames.map((sg) => (
+                      <p key={sg.kind} className="rounded-xl bg-emerald-50 p-3 text-[13px] leading-5 text-emerald-900">
+                        {sideGameSummary(sg, games.reduce((n, g) => n + g.playerIds.length, 0))}
                       </p>
                     ))}
                   </div>

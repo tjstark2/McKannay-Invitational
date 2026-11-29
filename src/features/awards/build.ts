@@ -142,7 +142,7 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
       if (!isMatchFormat(st.format)) return null;
       // A side's shots, averaged so a pair isn't counted as twice the underdog.
       const shots = (side: "A" | "B", ids: string[]) => {
-        if (st.format === "scramble") return st.sideStrokes.find((x) => x.side === side)?.strokes ?? 0;
+        if (st.format === "scramble" || st.format === "alternate_shot") return st.sideStrokes.find((x) => x.side === side)?.strokes ?? 0;
         const own = st.playerStrokes.filter((x) => ids.includes(x.playerId));
         return own.length ? Math.round(own.reduce((sum, x) => sum + x.strokes, 0) / own.length) : 0;
       };
