@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { FloatingNote } from "@/components/ui/FloatingNote";
 import { authedPost } from "@/lib/notify";
+import { TeeStrokeIndex } from "@/features/trip/manage/TeeStrokeIndex";
 import {
   loadCoursesWithHoleStatus,
   loadCourseHoles,
@@ -417,7 +418,8 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
 
         <div className="mt-2 space-y-1.5">
           {tees.map((t) => (
-            <div key={t.id} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2">
+            <div key={t.id} className="rounded-xl bg-white">
+            <div className="flex items-center gap-2 px-3 py-2">
               <span className="flex-1 text-[13px]">
                 <span className="font-black text-ink">{t.name}</span>{" "}
                 <span className="text-slate-500">
@@ -448,6 +450,15 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
               >
                 ×
               </button>
+            </div>
+            <TeeStrokeIndex
+              tee={t}
+              mainSi={rows.map((r) => (r.si ? Number(r.si) : null))}
+              onSaved={async () => {
+                const supabase = getSupabaseClient();
+                if (supabase && active) setTees(await loadCourseTees(supabase, active.id));
+              }}
+            />
             </div>
           ))}
           {tees.length === 0 ? (

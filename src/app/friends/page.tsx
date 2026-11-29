@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useCallback, useEffect, useState } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useRouter } from "next/navigation";
@@ -272,12 +274,13 @@ function PersonRow({
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fairway-900 font-black text-white">
           {initial}
         </span>
-        <div className="min-w-0">
+        <Link href={`/u/${p.id}`} className="min-w-0">
           <p className="truncate font-black text-ink">{displayName(p)}</p>
           <p className="truncate text-sm text-slate-500">
             {handleAndLocation(p)}
+            <span className="ml-1 font-black text-fairway-900">· Profile ›</span>
           </p>
-        </div>
+        </Link>
       </div>
       <div className="shrink-0 pl-3">{children}</div>
     </div>

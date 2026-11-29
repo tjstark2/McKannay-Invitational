@@ -25,6 +25,7 @@ function AllowanceTable() {
   const rows: [string, string, string][] = [
     ["Singles", `${officialAllowance("match_play", "match")}%`, `${officialAllowance("match_play", "stroke")}%`],
     ["Best ball", `${officialAllowance("best_ball", "match")}%`, `${officialAllowance("best_ball", "stroke")}%`],
+    ["Shamble", `${officialAllowance("shamble", "match")}%`, `${officialAllowance("shamble", "stroke")}%`],
     ["Alternate shot", `${officialAllowance("alternate_shot", "match")}% of the pair's total`, `${officialAllowance("alternate_shot", "stroke")}% of the pair's total`],
     ["Scramble", "35% low + 15% high (2s)", "25/20/15/10% (4s)"],
     ["Individual net / Stableford", "-", `${officialAllowance("net_score")}%`],
@@ -117,6 +118,7 @@ const SECTIONS: Section[] = [
           "Copy par and stroke index for every hole from the real scorecard. If one is off, strokes land on the wrong holes.",
           "Add each set of tees with its rating and slope - they change everyone's course handicap.",
           "A round uses one set of tees, and you can move a player to different tees in step 1 of the round.",
+          "If the scorecard ranks the holes differently for a set of tees, open that tee set and change its stroke index - strokes for anyone on those tees follow it.",
         ]}
       />
     ),
@@ -146,11 +148,12 @@ const SECTIONS: Section[] = [
         items={[
           <><b>Singles</b> - 1 v 1. Match play (win more holes), stroke play (lower net total) or Nassau.</>,
           <><b>Best ball</b> - 2 v 2, everyone plays their own ball, the better net on each hole counts. Optional partner rule: each partner&apos;s score must count at least N holes; the team taps whose score counts and the app locks it in when someone runs out of holes.</>,
+          <><b>Shamble</b> - 2 v 2, everyone tees off, pick the best drive, then everyone plays their own ball in; the better net counts, like best ball. Optional drive rule.</>,
           <><b>Alternate shot</b> - 2 v 2, one ball per pair, taking turns. The pair picks who tees off on hole 1, then alternates tee shots. One score per pair.</>,
           <><b>Scramble</b> - everyone hits, play the best shot. One score per side. Optional drive rule: each player&apos;s drive used at least N times.</>,
           <><b>Individual net</b> - everyone ranked on their own net total. The top half score a point for their team.</>,
           <><b>Stableford</b> - points per hole from net score (par 2, birdie 3, eagle 4, bogey 1, worse 0). Most points wins; the top half score for their team.</>,
-          <><b>Nassau</b> - a way to win any match play game: the front 9, back 9 and full 18 are three separate results, each a third of the match&apos;s points.</>,
+          <><b>Nassau</b> - a way to win any match play game: the front 9, back 9 and full 18 are three separate results, each a third of the match&apos;s points. Turn on automatic presses and a new bet starts whenever a side goes 2 down, running to the end of that nine.</>,
           <><b>Casual</b> - just track scores, no points.</>,
         ]}
       />
@@ -238,7 +241,9 @@ const SECTIONS: Section[] = [
     body: (
       <P>
         Pro unlocks hole-by-hole scoring (which match play, Nassau, Stableford, skins, alternate shot and the partner rules need), awards and voting,
-        Trip Wrapped, custom backgrounds and the Clubhouse. Handicaps and basic scoring are always free.
+        Trip Wrapped, custom backgrounds and the Clubhouse. Handicaps and basic scoring are always free. In basic scoring
+        (one total per player), games are played on net totals with the same handicap maths: singles compare net totals,
+        best ball takes each pair&apos;s better net total, and a side entering one total gets a team handicap.
       </P>
     ),
   },

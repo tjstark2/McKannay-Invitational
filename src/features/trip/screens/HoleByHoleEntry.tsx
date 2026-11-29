@@ -227,6 +227,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     else liveRound.refresh();
   }
   const isScramble = game?.format === "scramble";
+  /** Formats with "whose drive" picks: scramble and shamble. */
+  const hasDrivePick = isScramble || game?.format === "shamble";
   const isAlt = game?.format === "alternate_shot";
   /** One ball per side: one score row per side. */
   const isSideBall = isScramble || isAlt;
@@ -908,7 +910,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           <div className="mb-3 text-center">
             <p className="font-anton text-3xl tracking-tight text-ink">Hole {holeInfo.hole}</p>
             <p className="text-[13px] font-bold text-slate-500">
-              Par {holeInfo.par} · Course Hcp #{holeInfo.si}
+              Par {holeInfo.par} · Course Hcp #{localInput?.tee.si?.[holeInfo.hole] ?? holeInfo.si}
             </p>
           </div>
 
@@ -940,7 +942,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                     ) : null}
                     {game && game.minUses > 0 && needs.length > 0 ? (
                       <p className="mt-0.5 text-[11px] font-bold text-slate-600">
-                        {isScramble ? "Drives still needed: " : "Holes still needed: "}
+                        {hasDrivePick ? "Drives still needed: " : "Holes still needed: "}
                         {needs.map((n) => `${nm(n.playerId)} ${n.needed === 0 ? "done" : `${n.needed} more`}`).join(" · ")}
                         {` · ${left} hole${left === 1 ? "" : "s"} left`}
                       </p>
@@ -1115,7 +1117,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                   if (ids.length < 2) return null;
                   const hole = holeInfo.hole;
                   const nm = (id: string) => players.find((x) => x.id === id)?.name ?? "";
-                  if (isScramble) {
+                  if (hasDrivePick) {
                     const chosen =
                       pickOverrides[`${m.id}|${side}|${hole}|drive`] ??
                       (draftInput.picks ?? []).find((pk) => pk.matchId === m.id && pk.side === side && pk.hole === hole && pk.kind === "drive")?.playerId;
@@ -1248,7 +1250,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               {isAlt && holeInfo.hole === firstHole
                 ? "Pick who tees off, then save the hole."
                 : game && game.minUses > 0
-                ? "Pick whose score counts, then save the hole."
+                ? hasDrivePick
+                  ? "Pick whose drive you used, then save the hole."
+                  : "Pick whose score counts, then save the hole."
                 : "Once every score is in, the hole saves and the card moves on. Callouts go out after it saves."}
             </p>
           )}

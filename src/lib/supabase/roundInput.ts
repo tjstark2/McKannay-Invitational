@@ -8,7 +8,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RoundSetup } from "@/lib/supabase/roundSegments";
-import { loadCourseHoles, loadCourseTees } from "@/lib/supabase/courseHoles";
+import { loadCourseHoles, loadCourseTees, teeSiMap } from "@/lib/supabase/courseHoles";
 import type { HoleScoreLite } from "@/features/trip/scoring/liveStandings";
 import {
   defaultStyle,
@@ -45,6 +45,7 @@ export function groupsFor(setup: RoundSetup): EngineGroup[] {
       minUses: seg?.minUses ?? 0,
       partnerPick: seg?.partnerPick ?? "team",
       teamSplit: seg?.teamSplit ?? null,
+      presses: seg?.presses ?? false,
     };
   });
 }
@@ -132,8 +133,10 @@ export async function loadRoundInput(
     }
   }
 
-  const teeById = new Map(tees.map((t) => [t.id, { rating: t.rating, slope: t.slope } as Tee]));
-  const roundTee = (setup.teeId ? teeById.get(setup.teeId) : undefined) ?? (tees[0] ? { rating: tees[0].rating, slope: tees[0].slope } : { rating: null, slope: null });
+  const teeById = new Map(tees.map((t) => [t.id, { rating: t.rating, slope: t.slope, si: teeSiMap(t) } as Tee]));
+  const roundTee =
+    (setup.teeId ? teeById.get(setup.teeId) : undefined) ??
+    (tees[0] ? { rating: tees[0].rating, slope: tees[0].slope, si: teeSiMap(tees[0]) } : { rating: null, slope: null });
   const playerTees: Record<string, Tee> = {};
   if (!teesRes.error) {
     for (const r of (teesRes.data ?? []) as { player_id: string; tee_id: string }[]) {

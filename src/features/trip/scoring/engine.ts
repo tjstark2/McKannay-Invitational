@@ -18,7 +18,12 @@ import { compareLiveRows, netPointShares, type HoleScoreLite, type LiveRow } fro
 // ---------------------------------------------------------------- types
 
 export type Hole = { hole: number; par: number; si: number };
-export type Tee = { rating: number | null; slope: number | null };
+export type Tee = {
+  rating: number | null;
+  slope: number | null;
+  /** This tee's own stroke index per hole, when the card differs by tee. */
+  si?: Record<number, number> | null;
+};
 export type MaxScore = "none" | "double_par" | "net_double_bogey";
 /** Team shape of a game. */
 export type GameShape =
@@ -26,6 +31,7 @@ export type GameShape =
   | "best_ball"
   | "scramble"
   | "alternate_shot"
+  | "shamble"
   | "net_score"
   | "stableford"
   | "casual";
@@ -73,6 +79,8 @@ export type EngineGroup = {
   partnerPick: PartnerPick;
   /** Scramble team-handicap split, low to high, as fractions. Null = official. */
   teamSplit?: number[] | null;
+  /** Nassau: start a new bet automatically whenever a side goes 2 down. */
+  presses?: boolean;
 };
 
 export type EngineMatch = {
@@ -121,7 +129,7 @@ export type RoundInput = {
 export function officialAllowance(format: string, style: ScoringStyle = "match"): number {
   const match = style !== "stroke"; // Nassau is match play
   if (format === "match_play") return match ? 100 : 95;
-  if (format === "best_ball") return match ? 90 : 85;
+  if (format === "best_ball" || format === "shamble") return match ? 90 : 85;
   if (format === "net_score" || format === "stableford") return 95;
   if (format === "scramble") return 100; // the team split carries the reduction
   if (format === "alternate_shot") return 50; // of the pair's combined handicaps
@@ -157,7 +165,7 @@ export function officialTeamSplit(size: number): number[] {
 }
 
 export function isMatchFormat(f: string): boolean {
-  return f === "match_play" || f === "best_ball" || f === "scramble" || f === "alternate_shot";
+  return f === "match_play" || f === "best_ball" || f === "scramble" || f === "alternate_shot" || f === "shamble";
 }
 
 /** Stableford points for a net score on a hole: net double bogey or worse 0, bogey 1, par 2, birdie 3... */
@@ -227,7 +235,10 @@ export function pickUpScore(par: number, strokesOnHole: number, mode: MaxScore):
 
 type Ctx = {
   input: RoundInput;
+  /** Holes in play, with the round tee's stroke index. */
   playable: Hole[];
+  /** Holes in play with a player's own tee's stroke index (when it differs). */
+  playableFor: (playerId: string) => Hole[];
   parOf: Map<number, number>;
   gross: Map<string, Map<number, number>>; // player -> hole -> raw strokes
   ch: Map<string, number>; // course handicap per player
@@ -242,8 +253,26 @@ function coursePar(input: RoundInput): number {
   return input.holes.reduce((s, h) => s + h.par, 0) || 72;
 }
 
+/** Holes with a tee's own stroke index swapped in. */
+function withTeeSi(holes: Hole[], tee: Tee | undefined): Hole[] {
+  const si = tee?.si;
+  if (!si) return holes;
+  return holes.map((h) => (si[h.hole] ? { ...h, si: si[h.hole] } : h));
+}
+
 function context(input: RoundInput): Ctx {
-  const playable = holesInPlay(input.holes, input.holesCount, input.nine);
+  const playable = withTeeSi(holesInPlay(input.holes, input.holesCount, input.nine), input.tee);
+  const byPlayer = new Map<string, Hole[]>();
+  const playableFor = (pid: string) => {
+    const t = input.playerTees?.[pid];
+    if (!t?.si) return playable;
+    let h = byPlayer.get(pid);
+    if (!h) {
+      h = withTeeSi(playable, t);
+      byPlayer.set(pid, h);
+    }
+    return h;
+  };
   const parOf = new Map(playable.map((h) => [h.hole, h.par]));
   const gross = new Map<string, Map<number, number>>();
   for (const s of input.holeScores) {
@@ -258,9 +287,9 @@ function context(input: RoundInput): Ctx {
   for (const p of input.players) {
     const c = courseHandicap(p.handicapIndex, teeFor(input, p.id), par);
     ch.set(p.id, c);
-    full.set(p.id, allocate(playable, playingHandicap(c, 100, input.holesCount)));
+    full.set(p.id, allocate(playableFor(p.id), playingHandicap(c, 100, input.holesCount)));
   }
-  return { input, playable, parOf, gross, ch, full };
+  return { input, playable, playableFor, parOf, gross, ch, full };
 }
 
 /** Capped gross for a player on a hole, or null if not entered. */
@@ -304,7 +333,7 @@ export function matchStrokes(input: RoundInput, m: EngineMatch, ctx = context(in
   const low = Math.min(...ph.map((x) => x.ph));
   return ph.map((x) => {
     const strokes = x.ph - low;
-    return { playerId: x.id, courseHandicap: x.ch, playingHandicap: x.ph, strokes, byHole: allocate(ctx.playable, strokes) };
+    return { playerId: x.id, courseHandicap: x.ch, playingHandicap: x.ph, strokes, byHole: allocate(ctx.playableFor(x.id), strokes) };
   });
 }
 
@@ -417,8 +446,36 @@ export type MatchState = {
   aNet: number;
   bNet: number;
   /** Nassau: the three matches inside the one. */
-  nassau?: { front: MatchPart; back: MatchPart; overall: MatchPart } | null;
+  nassau?: { front: MatchPart; back: MatchPart; overall: MatchPart; presses: Press[] } | null;
 };
+
+/** An automatic Nassau press: a new bet from `startHole` to the end of its nine. */
+export type Press = MatchPart & { startHole: number; nine: "front" | "back" };
+
+/**
+ * Automatic 2-down presses within one nine. Whenever a side is 2 down in the
+ * newest bet on that nine (the original or the last press), a new bet starts
+ * on the next hole and runs to the end of the nine.
+ */
+export function nassauPresses(results: { hole: number; winner: "A" | "B" | "T" }[], nineHoles: number[], nine: "front" | "back"): Press[] {
+  const presses: Press[] = [];
+  let starts: number[] = [nineHoles[0]];
+  // Walk the nine; check the newest bet after each hole.
+  for (let i = 0; i < nineHoles.length - 1; i++) {
+    const upTo = nineHoles[i];
+    const newest = starts[starts.length - 1];
+    const run = results.filter((r) => r.hole >= newest && r.hole <= upTo && nineHoles.includes(r.hole));
+    if (run.length === 0 || !results.some((r) => r.hole === upTo)) continue;
+    const standing = run.reduce((s, r) => s + (r.winner === "A" ? 1 : r.winner === "B" ? -1 : 0), 0);
+    if (Math.abs(standing) >= 2) starts = [...starts, nineHoles[i + 1]];
+  }
+  for (const start of starts.slice(1)) {
+    const holes = nineHoles.filter((h) => h >= start);
+    const part = walkMatchPlay(results.filter((r) => holes.includes(r.hole)), holes.length);
+    presses.push({ ...part, startHole: start, nine });
+  }
+  return presses;
+}
 
 /** One leg of a match (Nassau front, back or overall). */
 export type MatchPart = {
@@ -594,7 +651,7 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
   }
   const thru = holes.length;
 
-  if (format === "scramble") {
+  if (format === "scramble" || format === "shamble") {
     const done = Math.max(countedA.size, countedB.size);
     needsA = driveNeeds(ctx, m.aPlayers, min, picks.filter((p) => p.side === "A"), done);
     needsB = driveNeeds(ctx, m.bPlayers, min, picks.filter((p) => p.side === "B"), done);
@@ -614,10 +671,13 @@ export function matchState(input: RoundInput, m: EngineMatch, ctx = context(inpu
       .filter((x): x is MatchState["holes"][number] => !!x);
     const overall = walkMatchPlay(ordered, total);
     if (style === "nassau" && total === 18) {
-      const frontHoles = new Set(ctx.playable.slice(0, 9).map((h) => h.hole));
+      const frontList = ctx.playable.slice(0, 9).map((h) => h.hole);
+      const backList = ctx.playable.slice(9).map((h) => h.hole);
+      const frontHoles = new Set(frontList);
       const front = walkMatchPlay(ordered.filter((r) => frontHoles.has(r.hole)), 9);
       const back = walkMatchPlay(ordered.filter((r) => !frontHoles.has(r.hole)), 9);
-      nassau = { front, back, overall };
+      const presses = g?.presses ? [...nassauPresses(ordered, frontList, "front"), ...nassauPresses(ordered, backList, "back")] : [];
+      nassau = { front, back, overall, presses };
     }
     standing = overall.standing;
     status = overall.status;
@@ -691,7 +751,7 @@ function individualRow(ctx: Ctx, p: EnginePlayer, pct: number): FieldRow | null 
   const input = ctx.input;
   const c = ctx.ch.get(p.id) ?? 0;
   const ph = playingHandicap(c, pct, input.holesCount);
-  const byHole = allocate(ctx.playable, ph);
+  const byHole = allocate(ctx.playableFor(p.id), ph);
   let gross = 0;
   let rawGross = 0;
   let parPlayed = 0;
@@ -804,7 +864,7 @@ export function skinsFor(input: RoundInput, sg: SideGame, ctx = context(input)):
   for (const pool of pools) {
     const ph = pool.ids.map((id) => ({ id, ph: playingHandicap(ctx.ch.get(id) ?? 0, sg.allowancePct, input.holesCount) }));
     const low = ph.length ? Math.min(...ph.map((x) => x.ph)) : 0;
-    const strokes = new Map(ph.map((x) => [x.id, allocate(ctx.playable, x.ph - low)]));
+    const strokes = new Map(ph.map((x) => [x.id, allocate(ctx.playableFor(x.id), x.ph - low)]));
     let carry = 0;
     let stopped = false;
     const holes: SkinHole[] = [];
@@ -951,7 +1011,7 @@ export function matchPoints(st: MatchState, points: number): { closing: { a: num
   };
   if (st.nassau) {
     const third = points / 3;
-    for (const part of [st.nassau.front, st.nassau.back, st.nassau.overall]) {
+    for (const part of [st.nassau.front, st.nassau.back, st.nassau.overall, ...(st.nassau.presses ?? [])]) {
       const close = part.winner ?? (part.thru === 0 ? null : part.standing > 0 ? "A" : part.standing < 0 ? "B" : "T");
       add(closing, close, third);
       add(settled, part.winner, third);
@@ -981,7 +1041,7 @@ export function computeRound(input: RoundInput): RoundResult {
   let available = 0;
   for (const st of matches) {
     const m = input.matches.find((x) => x.id === st.matchId)!;
-    available += m.points;
+    available += m.points + (st.nassau?.presses.length ?? 0) * (m.points / 3);
     const mp = matchPoints(st, m.points);
     points.a += mp.closing.a;
     points.b += mp.closing.b;
@@ -1048,7 +1108,7 @@ export function cardStrokes(input: RoundInput, playerIds: string[]): Record<stri
     if (out[id]) continue;
     const g = groupForPlayer(input, id);
     const pct = g && isFieldFormat(g.format) ? g.allowancePct : 100;
-    out[id] = allocate(ctx.playable, playingHandicap(ctx.ch.get(id) ?? 0, pct, input.holesCount));
+    out[id] = allocate(ctx.playableFor(id), playingHandicap(ctx.ch.get(id) ?? 0, pct, input.holesCount));
   }
   return out;
 }
@@ -1090,16 +1150,17 @@ export function matchHeadline(st: Pick<MatchState, "status" | "style" | "standin
 /** A Nassau result as stored: "Nassau|F:A:Won 2&1|B:B:Won 3&2|O:B:Won 1 up". */
 export function nassauLabel(n: NonNullable<MatchState["nassau"]>): string {
   const part = (k: string, p: MatchPart) => `${k}:${p.winner ?? (p.thru === 0 ? "-" : p.standing > 0 ? "A" : p.standing < 0 ? "B" : "T")}:${p.label}`;
-  return `Nassau|${part("F", n.front)}|${part("B", n.back)}|${part("O", n.overall)}`;
+  return [`Nassau`, part("F", n.front), part("B", n.back), part("O", n.overall), ...(n.presses ?? []).map((p) => part(`P${p.startHole}`, p))].join("|");
 }
 
 /** "Front: Jake won 2&1 · Back: Sam won 3&2 · Overall: Sam won 1 up". */
 export function nassauHeadline(parts: { key: string; who: string; label: string }[], aName: string, bName: string): string {
   const names: Record<string, string> = { F: "Front", B: "Back", O: "Overall" };
+  const legName = (k: string) => names[k] ?? (k.startsWith("P") ? `Press from ${k.slice(1)}` : k);
   const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
   return parts
     .map((p) => {
-      const leg = names[p.key] ?? p.key;
+      const leg = legName(p.key);
       if (p.who === "-") return `${leg}: not started`;
       if (p.who === "T") return /Halved/.test(p.label) ? `${leg}: halved` : `${leg}: all square`;
       const n = p.who === "A" ? aName : bName;
@@ -1117,6 +1178,7 @@ export function nassauLine(st: Pick<MatchState, "nassau">, aName: string, bName:
       { key: "F", who: who(st.nassau.front), label: st.nassau.front.label },
       { key: "B", who: who(st.nassau.back), label: st.nassau.back.label },
       { key: "O", who: who(st.nassau.overall), label: st.nassau.overall.label },
+      ...(st.nassau.presses ?? []).map((p) => ({ key: `P${p.startHole}`, who: who(p), label: p.label })),
     ],
     aName,
     bName

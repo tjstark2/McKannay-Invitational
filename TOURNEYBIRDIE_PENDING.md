@@ -103,6 +103,37 @@ These are the things that stop you inviting people who are not you.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle L - scoring gaps, shamble, presses, profiles (needs bundleL.sql first)
+
+Built 29 Nov 2026, on top of K.
+
+- Tee-specific stroke index: a tee set can rank the holes differently
+  (course_tees.stroke_index). Strokes for anyone on that tee follow it; the
+  scorecard shows that tee's index. Editor under each tee set in Courses.
+- Basic (totals) scoring uses the engine's handicap maths: each player's own
+  tees, their tee time's allowance, locked handicaps, nine holes halved.
+  Best ball on totals resolves itself (the pair's better net total) instead
+  of needing an organizer's call; a side entering one total gets a team
+  handicap (scramble split, alternate shot 50% combined, best ball the
+  average of the pair). Rounds finished before 29 Nov 2026 keep the maths
+  they were scored with (the 2026 trip).
+- Matchup draws (auto-balance and the fairness chips) use playing handicaps
+  from the same maths.
+- Shamble (best drive, then own ball, better net counts; best ball
+  allowances; optional drive rule).
+- Nassau automatic presses (round_segments.presses): 2 down in the newest
+  bet starts a new one to the end of that nine, worth a leg.
+- Profiles: /profile shows "Your golf"; /u/[id] shows anyone's - record,
+  win %, points, trophies, scoring (average, best, net best, score mix, par
+  3/4/5, birdies per 18, aces, snowmen, skins), best partner, nemesis,
+  favorite opponent, head to head (with "You v them"), awards shelf, every
+  tournament and recent rounds. Visible to the person, friends and anyone
+  who's shared a tournament with them; everyone else sees name and avatar
+  only. Server-computed (/api/profile/[id]) with that check first. Friend
+  requests from the profile; friends list and trip player cards link to it.
+
+Still open after L: Wolf, Vegas, Bingo Bango Bongo.
+
 ## Bundle K - round setup in four steps, guides, new formats (needs bundleK.sql first)
 
 Shipped 29 Nov 2026, on top of J (deployed the same day as the catch-up).

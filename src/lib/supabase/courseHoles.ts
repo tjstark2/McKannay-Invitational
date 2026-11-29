@@ -162,21 +162,60 @@ export type CourseTee = {
   yardage: number | null;
   rating: number | null;
   slope: number | null;
+  /** This tee's stroke index for holes 1-18, when it differs from the main card. */
+  strokeIndex: number[] | null;
 };
 
 export async function loadCourseTees(supabase: SupabaseClient, courseId: string): Promise<CourseTee[]> {
-  const { data } = await supabase
+  // stroke_index arrives with bundleL.sql; until it runs, read without it.
+  let res = await supabase
     .from("course_tees")
-    .select("id,name,yardage,rating,slope")
+    .select("id,name,yardage,rating,slope,stroke_index")
     .eq("course_id", courseId)
     .order("sort_order");
-  return ((data ?? []) as Record<string, unknown>[]).map((t) => ({
+  if (res.error) {
+    res = (await supabase.from("course_tees").select("id,name,yardage,rating,slope").eq("course_id", courseId).order("sort_order")) as typeof res;
+  }
+  return ((res.data ?? []) as Record<string, unknown>[]).map((t) => ({
     id: t.id as string,
     name: (t.name as string) ?? "",
     yardage: (t.yardage as number) ?? null,
     rating: (t.rating as number) ?? null,
     slope: (t.slope as number) ?? null,
+    strokeIndex: Array.isArray(t.stroke_index) && (t.stroke_index as unknown[]).length >= 9 ? (t.stroke_index as number[]).map(Number) : null,
   }));
+}
+
+/** A tee's stroke index as hole -> index, for the engine. */
+export function teeSiMap(t: Pick<CourseTee, "strokeIndex">): Record<number, number> | null {
+  if (!t.strokeIndex) return null;
+  const out: Record<number, number> = {};
+  t.strokeIndex.forEach((v, i) => {
+    if (v > 0) out[i + 1] = v;
+  });
+  return out;
+}
+
+/** Check a tee's stroke index: 18 numbers, 1 to 18, each once. */
+export function checkStrokeIndex(values: number[]): string | null {
+  if (values.length !== 18 || values.some((v) => !Number.isInteger(v) || v < 1 || v > 18)) return "Every hole needs a number from 1 to 18.";
+  const seen = new Set(values);
+  if (seen.size !== 18) {
+    const dup = values.find((v, i) => values.indexOf(v) !== i);
+    return `${dup} is used twice - each number from 1 to 18 goes on exactly one hole.`;
+  }
+  return null;
+}
+
+export async function saveTeeStrokeIndex(
+  supabase: SupabaseClient,
+  teeId: string,
+  values: number[] | null
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.from("course_tees").update({ stroke_index: values }).eq("id", teeId).select("id");
+  if (error) return { ok: false, error: /stroke_index/.test(error.message) ? "Run bundleL.sql in Supabase first." : error.message };
+  if (!data || data.length === 0) return { ok: false, error: "That didn't save - you may not have permission on this tournament." };
+  return { ok: true };
 }
 
 export async function addCourseTee(

@@ -89,6 +89,9 @@ export function courseHandicap(
   round: Round,
   courses: Course[]
 ): number {
+  // The engine's number when the round has one: the player's own tees, locked at tee-off.
+  const h = round.handicaps?.[player.id];
+  if (h) return h.ch;
   const course = getCourseForRound(round, courses);
 
   return Math.round(
@@ -102,6 +105,9 @@ export function allowedCourseHandicap(
   courses: Course[],
   scoringSettings: ScoringSettings
 ): number {
+  // The engine's number when the round has one: their tee time's allowance, nine holes halved.
+  const h = round.handicaps?.[player.id];
+  if (h) return h.ph;
   const allowance = getAllowanceForRound(round, scoringSettings);
   return Math.round(courseHandicap(player, round, courses) * (allowance / 100));
 }
@@ -296,7 +302,7 @@ export function resolveMatch(
             .slice(1)
             .map((x) => {
               const [k, who] = x.split(":");
-              const leg = k === "F" ? "Front" : k === "B" ? "Back" : "Overall";
+              const leg = k === "F" ? "Front" : k === "B" ? "Back" : k === "O" ? "Overall" : `Press ${k.slice(1)}`;
               return `${leg} ${who === "T" ? "halved" : who === "-" ? "-" : who}`;
             })
             .join(" · ")
@@ -341,7 +347,9 @@ export function resolveMatch(
     };
   }
 
-  if (round.format === "best_ball") {
+  // Best ball on totals: before Bundle L it needed an organizer's call. With
+  // round handicaps it's the pair's better net total, worked out below.
+  if (round.format === "best_ball" && !round.handicaps) {
     if (match.manualResult) {
       return {
         status: "final",

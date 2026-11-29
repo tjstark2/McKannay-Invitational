@@ -28,7 +28,8 @@ export type RoundFormat =
   | "casual"
   | "scramble"
   | "alternate_shot"
-  | "stableford";
+  | "stableford"
+  | "shamble";
 
 export type Trip = {
   id: string;
@@ -116,6 +117,16 @@ export type Round = {
   recorded?: { a: number; b: number } | null;
   /** The tournament scores hole by hole (so the engine owns this round's result). */
   holeByHole?: boolean;
+  /**
+   * Each player's handicap for this round, from their own tees and their tee
+   * time's game - the engine's maths. Used by totals-only (basic) scoring and
+   * the matchup draws.
+   */
+  handicaps?: Record<string, { ch: number; pct: number; ph: number }>;
+  /** Each tee time's game, by player: format and allowance. */
+  gameOf?: Record<string, { format: string; pct: number }>;
+  /** 18, or 9 for a nine-hole round. */
+  holesCount?: 9 | 18;
 };
 
 export type ManualMatchResult = Winner;

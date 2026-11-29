@@ -5,7 +5,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SideGame } from "@/features/trip/scoring/engine";
 
-export type SegmentFormat = "best_ball" | "match_play" | "net_score" | "scramble" | "casual" | "alternate_shot" | "stableford";
+export type SegmentFormat = "best_ball" | "match_play" | "net_score" | "scramble" | "casual" | "alternate_shot" | "stableford" | "shamble";
 
 export const FORMAT_LABELS: Record<SegmentFormat, string> = {
   best_ball: "2v2 Best Ball",
@@ -15,9 +15,10 @@ export const FORMAT_LABELS: Record<SegmentFormat, string> = {
   casual: "Casual",
   alternate_shot: "Alternate Shot",
   stableford: "Stableford",
+  shamble: "Shamble",
 };
 
-const SEGMENT_FORMATS: SegmentFormat[] = ["best_ball", "match_play", "net_score", "scramble", "casual", "alternate_shot", "stableford"];
+const SEGMENT_FORMATS: SegmentFormat[] = ["best_ball", "match_play", "net_score", "scramble", "casual", "alternate_shot", "stableford", "shamble"];
 
 /** Read a stored round game template. */
 export function parseGame(raw: unknown): Segment | null {
@@ -33,6 +34,7 @@ export function parseGame(raw: unknown): Segment | null {
     minUses: Number(g.minUses ?? 0),
     partnerPick: g.partnerPick === "auto" ? "auto" : "team",
     teamSplit: Array.isArray(g.teamSplit) ? (g.teamSplit as number[]) : null,
+    presses: g.presses === true,
   };
 }
 
@@ -79,6 +81,8 @@ export type Segment = {
   partnerPick?: "team" | "auto";
   /** Custom scramble team-handicap split (fractions, low to high). */
   teamSplit?: number[] | null;
+  /** Nassau: automatic 2-down presses. */
+  presses?: boolean;
 };
 
 export type RoundSetup = {
@@ -136,9 +140,17 @@ export async function loadRoundSetups(
   // The Bundle J columns arrive with bundleJ.sql; until it runs, read the old set.
   let segRes = await supabase
     .from("round_segments")
-    .select("id,round_id,tee_time_id,format,points,allowance_pct,style,min_uses,partner_pick,team_split")
+    .select("id,round_id,tee_time_id,format,points,allowance_pct,style,min_uses,partner_pick,team_split,presses")
     .in("round_id", ids)
     .order("sort_order");
+  if (segRes.error) {
+    // presses arrives with bundleL.sql.
+    segRes = (await supabase
+      .from("round_segments")
+      .select("id,round_id,tee_time_id,format,points,allowance_pct,style,min_uses,partner_pick,team_split")
+      .in("round_id", ids)
+      .order("sort_order")) as typeof segRes;
+  }
   if (segRes.error) {
     segRes = (await supabase
       .from("round_segments")
@@ -160,6 +172,7 @@ export async function loadRoundSetups(
       minUses: Number(s.min_uses ?? 0),
       partnerPick: s.partner_pick === "auto" ? "auto" : "team",
       teamSplit: Array.isArray(s.team_split) ? (s.team_split as number[]) : null,
+      presses: s.presses === true,
     });
     byRound.set(s.round_id as string, arr);
   });
@@ -236,8 +249,13 @@ export async function saveSegments(
     min_uses: s.minUses ?? 0,
     partner_pick: s.partnerPick ?? "team",
     team_split: s.teamSplit ?? null,
+    presses: s.presses ?? false,
   }));
   let { error } = await supabase.from("round_segments").insert(rows);
+  if (error && /presses/.test(error.message)) {
+    // bundleL.sql not run yet.
+    ({ error } = await supabase.from("round_segments").insert(rows.map(({ presses: _p, ...rest }) => rest)));
+  }
   if (error && /style|min_uses|partner_pick|team_split/.test(error.message)) {
     // bundleJ.sql not run yet: save what the old columns hold.
     ({ error } = await supabase.from("round_segments").insert(

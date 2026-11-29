@@ -1,5 +1,6 @@
 "use client";
 
+import { sideStrokesForTotals } from "@/lib/basicHandicaps";
 import {
   createContext,
   useCallback,
@@ -370,7 +371,20 @@ export function TripStateProvider({
         (g) => g.matchId === m.id && g.side === "B"
       )?.grossScore;
       if (a == null || b == null) return m;
-      const winner: Winner = a < b ? "A" : b < a ? "B" : "T";
+      // Net of each side's team handicap (the engine's maths, off the lower
+      // side). Rounds without handicaps (closed before Bundle L) stay gross.
+      let sa = 0;
+      let sb = 0;
+      if (round.handicaps) {
+        const hc = (ids: string[]) => ids.map((id) => round.handicaps?.[id]).filter((x): x is NonNullable<typeof x> => !!x);
+        const g = round.gameOf?.[m.aPlayers[0] ?? ""] ?? { format: round.format, pct: 100 };
+        const st = sideStrokesForTotals(g.format, hc(m.aPlayers), hc(m.bPlayers), round.holesCount ?? 18, g.pct);
+        sa = st.a;
+        sb = st.b;
+      }
+      const na = a - sa;
+      const nb = b - sb;
+      const winner: Winner = na < nb ? "A" : nb < na ? "B" : "T";
       return { ...m, manualResult: winner };
     });
 

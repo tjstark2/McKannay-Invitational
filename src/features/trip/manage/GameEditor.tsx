@@ -15,6 +15,7 @@ const GAMES: { id: SegmentFormat; name: string; line: string; holes?: boolean }[
   { id: "match_play", name: "Singles", line: "1 v 1, head to head" },
   { id: "scramble", name: "Scramble", line: "Pick the best shot, one ball per side" },
   { id: "alternate_shot", name: "Alternate shot", line: "2 v 2, one ball, take turns" },
+  { id: "shamble", name: "Shamble", line: "Best drive, then own ball; better net counts", holes: true },
   { id: "net_score", name: "Individual net", line: "Everyone ranked by net total" },
   { id: "stableford", name: "Stableford", line: "Points per hole, most wins", holes: true },
   { id: "casual", name: "Casual", line: "Just track scores" },
@@ -42,7 +43,7 @@ export function GameEditor({
   const [customPct, setCustomPct] = useState(false);
   const format = seg.format;
   const style = seg.style ?? defaultStyle(format);
-  const isMatch = format === "match_play" || format === "best_ball" || format === "scramble" || format === "alternate_shot";
+  const isMatch = format === "match_play" || format === "best_ball" || format === "scramble" || format === "alternate_shot" || format === "shamble";
   const isField = format === "net_score" || format === "stableford";
   const perMatch = matchesInGroup > 0 ? seg.points / matchesInGroup : seg.points;
   const chip = allowanceChip(format, style, seg.allowancePct);
@@ -102,8 +103,9 @@ export function GameEditor({
 
       {isMatch && !holeByHole ? (
         <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11.5px] font-bold text-sky-900">
-          Basic scoring enters one total per player, so this is played as stroke play. Match play, the partner rule and the
-          drive rule need hole-by-hole scoring (Pro).
+          Basic scoring enters totals, so this is played as stroke play on net totals: singles compare net totals, best
+          ball takes each pair&apos;s better net total, and a side entering one total gets a team handicap. Match play, Nassau,
+          the partner rule and the drive rule need hole-by-hole scoring (Pro).
         </p>
       ) : null}
 
@@ -128,9 +130,25 @@ export function GameEditor({
             ))}
           </div>
           {style === "nassau" ? (
-            <p className="mt-1 text-[11px] leading-4 text-slate-500">
-              Three matches in one: the front 9, the back 9 and the full 18, each worth a third of the points. On a 9-hole round it&apos;s plain match play.
-            </p>
+            <>
+              <p className="mt-1 text-[11px] leading-4 text-slate-500">
+                Three matches in one: the front 9, the back 9 and the full 18, each worth a third of the points. On a 9-hole round it&apos;s plain match play.
+              </p>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(seg.presses)}
+                onClick={() => onChange({ presses: !seg.presses })}
+                className={`mt-1.5 w-full rounded-lg border-[1.5px] px-2.5 py-1.5 text-left ${
+                  seg.presses ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                }`}
+              >
+                <span className="block text-[12px] font-black">{seg.presses ? "✓ Automatic presses on" : "Automatic presses off"}</span>
+                <span className={`block text-[10.5px] font-semibold ${seg.presses ? "text-white/80" : "text-slate-500"}`}>
+                  When a side goes 2 down, a new bet starts on the next hole to the end of that nine - worth the same as a leg.
+                </span>
+              </button>
+            </>
           ) : null}
         </div>
       ) : null}
@@ -226,7 +244,7 @@ export function GameEditor({
         </label>
       ) : null}
 
-      {(format === "best_ball" || format === "scramble") && holeByHole ? (
+      {(format === "best_ball" || format === "scramble" || format === "shamble") && holeByHole ? (
         <div className="rounded-xl border-[1.5px] border-sand-200 bg-white p-2.5">
           <div className="flex items-center justify-between gap-2">
             <span>
@@ -243,7 +261,7 @@ export function GameEditor({
               type="button"
               role="switch"
               aria-checked={(seg.minUses ?? 0) > 0}
-              onClick={() => onChange({ minUses: (seg.minUses ?? 0) > 0 ? 0 : format === "best_ball" ? 4 : 3 })}
+              onClick={() => onChange({ minUses: (seg.minUses ?? 0) > 0 ? 0 : format === "best_ball" ? 4 : format === "shamble" ? 4 : 3 })}
               className={`relative h-7 w-12 shrink-0 rounded-full transition ${(seg.minUses ?? 0) > 0 ? "bg-fairway-900" : "bg-slate-300"}`}
             >
               <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition ${(seg.minUses ?? 0) > 0 ? "left-6" : "left-1"}`} />
@@ -299,6 +317,7 @@ export function GameEditor({
               minUses: seg.minUses ?? 0,
               partnerPick: seg.partnerPick ?? "team",
               teamSplit: seg.teamSplit ?? null,
+              presses: seg.presses ?? false,
             },
             isMatch ? Math.round(perMatch * 100) / 100 : undefined
           )}

@@ -181,12 +181,14 @@ export function SetMatchupsScreen({
   const teamAName = teams.find((t) => t.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((t) => t.id === "B")?.name ?? "Team B";
 
-  // Course handicaps for the round (drives Auto-Balance + the Δ chips).
+  // Playing handicaps for the round (drives Auto-Balance + the Δ chips): the
+  // engine's numbers - each player's own tees and their game's allowance - so
+  // a "fair" draw is fair in the strokes actually given.
   const hcp = useMemo(() => {
     const map: Record<string, number> = {};
     if (round) {
       players.forEach((p) => {
-        map[p.id] = courseHandicap(p, round, courses);
+        map[p.id] = round.handicaps?.[p.id]?.ph ?? courseHandicap(p, round, courses);
       });
     }
     return map;

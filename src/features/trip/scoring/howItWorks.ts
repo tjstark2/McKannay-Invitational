@@ -18,6 +18,7 @@ export const GAME_NAMES: Record<string, string> = {
   best_ball: "Best ball",
   scramble: "Scramble",
   alternate_shot: "Alternate shot",
+  shamble: "Shamble",
   net_score: "Individual net",
   stableford: "Stableford",
   casual: "Casual round",
@@ -68,7 +69,10 @@ function winLine(style: ScoringStyle, matchText: string, strokeText: string): st
 }
 
 /** One paragraph describing a group's game. */
-export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit">, points?: number): string {
+export function gameSummary(
+  g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit"> & { presses?: boolean },
+  points?: number
+): string {
   const parts: string[] = [];
   const style = g.style;
   if (g.format === "match_play") {
@@ -102,6 +106,15 @@ export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowance
         "Alternate shot, stroke play: you and your partner play one ball, taking turns to hit it, and alternate tee shots. One score per pair. Lowest total wins."
       )
     );
+  } else if (g.format === "shamble") {
+    parts.push(
+      winLine(
+        style,
+        `Shamble, ${styleName(style)}: everyone on your side tees off, you pick the best drive, then each of you plays your own ball from there into the hole. Your better net on each hole counts. Win more holes.`,
+        "Shamble, stroke play: everyone tees off, you pick the best drive, then each plays their own ball in. Your better net on each hole adds up to your score. Lowest total wins."
+      )
+    );
+    if (g.minUses > 0) parts.push(`Each player's drive must be used at least ${g.minUses} times - tap whose drive you used on each hole.`);
   } else if (g.format === "scramble") {
     parts.push(
       winLine(
@@ -139,6 +152,7 @@ export function gameSummary(g: Pick<EngineGroup, "format" | "style" | "allowance
   } else if (g.format !== "casual") {
     parts.push(g.allowancePct === 0 ? "No handicaps - gross scores." : `Handicaps at ${g.allowancePct}%${g.allowancePct === officialAllowance(g.format, style) ? " (official)" : ""}.`);
   }
+  if (style === "nassau" && g.presses) parts.push("Automatic presses: when a side goes 2 down, a new bet starts on the next hole and runs to the end of that nine, worth the same as a leg.");
   if (points != null && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual") {
     parts.push(
       style === "nassau"

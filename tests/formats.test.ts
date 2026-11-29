@@ -207,3 +207,64 @@ test("points in play include side games", () => {
     1
   );
 });
+
+test("a tee with its own stroke index puts strokes on that tee's hardest holes", () => {
+  const players = [P("a", 0, "A"), P("b", 2, "B")];
+  const m = { id: "m", aPlayers: ["a"], bPlayers: ["b"], points: 1, teeTimeId: "t1" };
+  // Forward tees rank the holes in reverse: hole 18 is the hardest.
+  const reverse: Record<number, number> = {};
+  for (let h = 1; h <= 18; h++) reverse[h] = 19 - h;
+  const input = base({
+    players,
+    groups: [group(["a", "b"])],
+    matches: [m],
+    playerTees: { b: { rating: 72, slope: 113, si: reverse } },
+  });
+  const st = matchState(input, m);
+  const b = st.playerStrokes.find((x) => x.playerId === "b")!;
+  assert.deepEqual(b.byHole, { 18: 1, 17: 1 });
+});
+
+test("shamble: best ball scoring at the best ball allowance, with the drive rule tracked", () => {
+  const players = [P("a1", 0, "A"), P("a2", 0, "A"), P("b1", 0, "B"), P("b2", 0, "B")];
+  const m = { id: "m", aPlayers: ["a1", "a2"], bPlayers: ["b1", "b2"], points: 1, teeTimeId: "t1" };
+  const input = base({
+    players,
+    groups: [group(["a1", "a2", "b1", "b2"], { format: "shamble", allowancePct: 90, minUses: 3 })],
+    matches: [m],
+    holeScores: [...scores("a1", [4, 5]), ...scores("a2", [3, 5]), ...scores("b1", [4, 4]), ...scores("b2", [4, 4])],
+    picks: [{ matchId: "m", side: "A", hole: 1, playerId: "a2", kind: "drive" }],
+  });
+  assert.equal(officialAllowance("shamble"), 90);
+  const st = matchState(input, m);
+  assert.equal(st.label, "All square"); // A wins 1 with a 3, B wins 2
+  assert.equal(st.needs.A.find((n) => n.playerId === "a2")?.needed, 2);
+});
+
+test("nassau presses: 2 down starts a new bet to the end of that nine", () => {
+  const players = [P("a", 0, "A"), P("b", 0, "B")];
+  const m = { id: "m", aPlayers: ["a"], bPlayers: ["b"], points: 3, teeTimeId: "t1" };
+  const a = fours(); const b = fours();
+  b[0] = 3; b[1] = 3; // B 2 up after 2 -> A presses from hole 3
+  a[2] = 3; a[3] = 3; a[4] = 3; // A wins 3, 4, 5
+  const input = base({ players, groups: [group(["a", "b"], { style: "nassau", presses: true })], matches: [m], holeScores: [...scores("a", a), ...scores("b", b)] });
+  const st = matchState(input, m);
+  // A presses from 3; A then goes 2 up in that press, so B presses from 5.
+  assert.deepEqual(st.nassau!.presses.map((p) => p.startHole), [3, 5]);
+  assert.equal(st.nassau!.presses[0].winner, "A"); // 3 up on holes 3-9
+  assert.equal(st.nassau!.presses[1].winner, "A"); // 1 up on holes 5-9
+  assert.equal(st.nassau!.front.winner, "A"); // 1 up on the front
+  const res = computeRound(input);
+  assert.equal(res.available, 5); // 3 legs + 2 presses, a point each
+  // Front A, both presses A, back halved, overall A 1 up.
+  assert.equal(res.points.a, 4.5);
+  assert.equal(res.points.b, 0.5);
+});
+
+test("nassau presses off: no presses", () => {
+  const players = [P("a", 0, "A"), P("b", 0, "B")];
+  const m = { id: "m", aPlayers: ["a"], bPlayers: ["b"], points: 3, teeTimeId: "t1" };
+  const b = fours(); b[0] = 3; b[1] = 3;
+  const input = base({ players, groups: [group(["a", "b"], { style: "nassau" })], matches: [m], holeScores: [...scores("a", fours()), ...scores("b", b)] });
+  assert.equal(matchState(input, m).nassau!.presses.length, 0);
+});

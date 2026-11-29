@@ -17,6 +17,8 @@ import type {
 } from "@/types";
 import { roundPointsAvailable, type GameShape } from "@/features/trip/scoring/engine";
 import { parseSideGames } from "@/lib/supabase/roundSegments";
+import { defaultPctFor, roundHandicapFor } from "@/lib/basicHandicaps";
+import type { Tee as EngineTee } from "@/features/trip/scoring/engine";
 import {
   mapCourse,
   mapMatch,
@@ -36,6 +38,9 @@ import {
   type TeamRow,
   type TripRow,
 } from "@/lib/supabase/mappers";
+
+/** Rounds finished before this date keep the handicap maths they were scored with. */
+const LEGACY_HANDICAP_CUTOFF = "2026-11-29T00:00:00Z";
 
 function throwIf(error: { message: string } | null, context: string) {
   if (error) {
@@ -420,11 +425,11 @@ export async function loadTripState(
 
   // Each tee time's game, and the recorded results (Bundle J). Both are
   // optional: before bundleJ.sql or on an empty trip they're just absent.
-  let segRows: { round_id: string; tee_time_id: string | null; format: string }[] = [];
+  let segRows: { round_id: string; tee_time_id: string | null; format: string; allowance_pct?: number | null; style?: string | null }[] = [];
   let roundResults: RoundResultRow[] = [];
   if (roundIds.length > 0) {
     const [segRes, rrRes] = await Promise.all([
-      supabase.from("round_segments").select("round_id,tee_time_id,format").in("round_id", roundIds),
+      supabase.from("round_segments").select("*").in("round_id", roundIds),
       supabase.from("round_results").select("*").in("round_id", roundIds),
     ]);
     if (!segRes.error) segRows = (segRes.data ?? []) as typeof segRows;
@@ -480,6 +485,59 @@ export async function loadTripState(
       holesCount: raw?.holes_count === 9 ? 9 : 18,
     });
     if (worked > 0) r.pointsAvailable = worked;
+  }
+
+  // Each player's handicap per round, with the engine's maths: their own
+  // tees, their tee time's allowance, locked handicaps once a round starts.
+  // Optional tables (tees, locks) are simply skipped if missing.
+  if (roundIds.length > 0) {
+    const courseIds = [...new Set(courses.map((c) => c.id))];
+    const [teeRes, ptRes, lockRes] = await Promise.all([
+      courseIds.length ? supabase.from("course_tees").select("*").in("course_id", courseIds) : Promise.resolve({ data: [], error: null }),
+      supabase.from("round_player_tees").select("round_id,player_id,tee_id").in("round_id", roundIds),
+      supabase.from("round_handicaps").select("round_id,player_id,handicap_index").in("round_id", roundIds),
+    ]);
+    const teeById = new Map(
+      (((teeRes.error ? [] : teeRes.data) ?? []) as { id: string; rating: number | null; slope: number | null; stroke_index?: number[] | null }[]).map((t) => [
+        t.id,
+        { rating: t.rating, slope: t.slope } as EngineTee,
+      ])
+    );
+    const playerTee = new Map<string, string>();
+    for (const r of ((ptRes.error ? [] : ptRes.data) ?? []) as { round_id: string; player_id: string; tee_id: string }[]) playerTee.set(`${r.round_id}|${r.player_id}`, r.tee_id);
+    const locked = new Map<string, number>();
+    for (const r of ((lockRes.error ? [] : lockRes.data) ?? []) as { round_id: string; player_id: string; handicap_index: number }[]) locked.set(`${r.round_id}|${r.player_id}`, Number(r.handicap_index));
+    const scoringRow = (scoringResult.data ?? null) as { best_ball_handicap_allowance?: number | null; singles_handicap_allowance?: number | null; net_score_handicap_allowance?: number | null } | null;
+    for (const r of rounds) {
+      // Rounds closed before this maths existed (the 2026 trip) keep the
+      // numbers they were played and scored on.
+      if (r.finishedAt && r.finishedAt < LEGACY_HANDICAP_CUTOFF && !r.recorded) continue;
+      const row = roundRows.find((x) => x.id === r.id) as unknown as { tee_id?: string | null; holes_count?: number | null; tee_times?: { id: string; tee_time_players?: { player_id: string }[] }[] } | undefined;
+      const course = courses.find((c) => c.id === r.courseId);
+      if (!course) continue;
+      const roundTee: EngineTee = (row?.tee_id ? teeById.get(row.tee_id) : undefined) ?? { rating: course.rating, slope: course.slope };
+      const holesCount = row?.holes_count === 9 ? 9 : 18;
+      const handicaps: NonNullable<Round["handicaps"]> = {};
+      const gameOf: NonNullable<Round["gameOf"]> = {};
+      const ttOf = new Map<string, string>();
+      for (const tt of row?.tee_times ?? []) for (const tp of tt.tee_time_players ?? []) ttOf.set(tp.player_id, tt.id);
+      for (const p of players) {
+        const tt = ttOf.get(p.id);
+        const seg = segRows.find((sg) => sg.round_id === r.id && sg.tee_time_id === tt);
+        const format = seg?.format ?? r.format;
+        // Basic tournaments before Bundle J kept their allowances on Scoring; use those when a tee time has none.
+        const legacy =
+          format === "best_ball" ? scoringRow?.best_ball_handicap_allowance : format === "match_play" ? scoringRow?.singles_handicap_allowance : format === "net_score" ? scoringRow?.net_score_handicap_allowance : null;
+        const pct = seg?.allowance_pct != null ? Number(seg.allowance_pct) : legacy != null ? Number(legacy) : defaultPctFor(format, seg?.style as "match" | "stroke" | "nassau" | null);
+        const tee = teeById.get(playerTee.get(`${r.id}|${p.id}`) ?? "") ?? roundTee;
+        const index = locked.get(`${r.id}|${p.id}`) ?? p.handicapIndex;
+        handicaps[p.id] = roundHandicapFor(index, tee, course.par || 72, pct, holesCount);
+        gameOf[p.id] = { format, pct };
+      }
+      r.handicaps = handicaps;
+      r.gameOf = gameOf;
+      r.holesCount = holesCount;
+    }
   }
 
   const matches: Match[] = roundRows.flatMap((roundRow) =>

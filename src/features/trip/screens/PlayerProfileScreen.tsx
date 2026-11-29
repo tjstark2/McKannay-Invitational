@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Nameplate } from "@/features/cosmetics/Nameplate";
 import { taglineForClass } from "@/features/cosmetics/taglines";
@@ -96,6 +97,15 @@ export function PlayerProfileScreen({
             Index {player.handicapIndex}
           </Pill>
         </div>
+        {player.accountId ? (
+          <Link
+            href={`/u/${player.accountId}`}
+            className="mt-3 flex items-center justify-between rounded-xl border-[1.5px] border-fairway-900/20 px-3 py-2 text-[13px] font-black text-fairway-900"
+          >
+            <span>Career, head to head and every tournament</span>
+            <span>Full profile ›</span>
+          </Link>
+        ) : null}
 
         <div className="mt-5 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-[#f3efe6] p-3">

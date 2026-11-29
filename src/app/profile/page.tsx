@@ -18,6 +18,9 @@ import { PurchaseHistory } from "@/features/account/PurchaseHistory";
 import { AccountDangerZone } from "@/features/account/AccountDangerZone";
 import { priceNote, useBillingConfig } from "@/lib/billing";
 import { BOSS_FEATURES } from "@/features/account/birdieBoss";
+import Link from "next/link";
+import { useProfile } from "@/features/profile/useProfile";
+import { ProfileStatsView } from "@/features/profile/ProfileStatsView";
 
 type Profile = {
   first_name: string | null;
@@ -162,6 +165,9 @@ export default function ProfilePage() {
           </button>
         </div>
 
+        {/* Their golf: record, scoring, partners and rivals, every tournament. */}
+        <MyGolf userId={user.id} />
+
         {/* Birdie Boss */}
         <Section title="Membership">
           {isBoss ? (
@@ -286,6 +292,35 @@ export default function ProfilePage() {
         </Section>
       </main>
     </div>
+  );
+}
+
+function MyGolf({ userId }: { userId: string }) {
+  const prof = useProfile(userId);
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h2 className="text-xs font-black uppercase tracking-wide text-slate-400">Your golf</h2>
+        <Link href="/friends" className="text-xs font-black text-fairway-900">
+          Friends ›
+        </Link>
+      </div>
+      {prof.loading && !prof.data ? (
+        <div className="space-y-3" aria-busy="true">
+          <div className="h-28 animate-pulse rounded-3xl bg-white" />
+          <div className="h-40 animate-pulse rounded-3xl bg-white" />
+        </div>
+      ) : prof.data && prof.data.access === "full" ? (
+        <ProfileStatsView stats={prof.data.stats} self viewerId={prof.data.viewerId} subjectName={prof.data.identity.name} />
+      ) : (
+        <div className="rounded-3xl border border-sand-200 bg-white p-4">
+          <p className="text-[13px] font-bold text-slate-500">{prof.error ?? "Your stats couldn't load."}</p>
+          <button type="button" onClick={prof.reload} className="mt-2 text-[13px] font-black text-fairway-900">
+            Try again
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 
