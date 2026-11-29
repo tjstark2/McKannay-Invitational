@@ -35,8 +35,8 @@ const FORMATS: FmtOpt[] = [
   { id: "bestball_2", label: "Best Ball · 2 v 2", format: "best_ball", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs; one combined score per pair." },
   { id: "bestball_4", label: "Best Ball · 4 v 4", format: "best_ball", groupSize: 4, teePer: 8, increment: 8, desc: "Foursomes; one combined score per group." },
   { id: "match_play", label: "Singles Match Play", format: "match_play", groupSize: null, teePer: 4, increment: 1, desc: "Head-to-head pairings for points." },
-  { id: "alternate_shot", label: "Alternate Shot · 2 v 2", format: "alternate_shot", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs play one ball, taking turns. Needs hole-by-hole scoring (Pro)." },
-  { id: "shamble", label: "Shamble · 2 v 2", format: "shamble", groupSize: null, teePer: 4, increment: 4, desc: "Best drive, then everyone plays their own ball in; better net counts. Needs hole-by-hole scoring (Pro)." },
+  { id: "alternate_shot", label: "Alternate Shot · 2 v 2", format: "alternate_shot", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs play one ball, taking turns; one score per pair." },
+  { id: "shamble", label: "Shamble · 2 v 2", format: "shamble", groupSize: null, teePer: 4, increment: 4, desc: "Best drive, then everyone plays their own ball in; better net counts." },
   { id: "net_score", label: "Net Stroke Play", format: "net_score", groupSize: null, teePer: 4, increment: 1, desc: "Individual net leaderboard." },
   { id: "stableford", label: "Stableford", format: "stableford", groupSize: null, teePer: 4, increment: 1, desc: "Points per hole from net score; most points wins. Needs hole-by-hole scoring (Pro)." },
 ];
@@ -252,8 +252,9 @@ export default function CreatePage() {
   const roster = Number(rosterSize) || 12;
   const realCourses = useMemo(() => courses.filter((c) => c.name.trim()), [courses]);
   const availableFormats = useMemo(
-    () => FORMATS.filter((f) => f.increment <= 1 || roster % f.increment === 0),
-    [roster]
+    // Stableford and shamble score every hole, so they need hole-by-hole scoring (Pro).
+    () => FORMATS.filter((f) => (f.increment <= 1 || roster % f.increment === 0) && (wantsPro || (f.format !== "stableford" && f.format !== "shamble"))),
+    [roster, wantsPro]
   );
 
   function presetById(id: string): FmtOpt {

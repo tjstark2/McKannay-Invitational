@@ -165,7 +165,7 @@ export function ProfileStatsView({
       {stats.bestPartner || stats.nemesis || stats.favoriteVictim ? (
         <Card title="Partners and rivals">
           <div className="space-y-2">
-            <PersonCard label="Best partner" emoji="🤝" p={stats.bestPartner} line={(p) => `${p.meetings} together · ${rec(p)}`} />
+            <PersonCard label="Best partner" emoji="🤝" p={stats.bestPartner} line={(p) => `${p.meetings} match${p.meetings === 1 ? "" : "es"} together · ${rec(p)}`} />
             <PersonCard label="Has their number" emoji="😤" p={stats.nemesis} line={(p) => `${rec(p)} against them`} />
             <PersonCard label="Favorite opponent" emoji="😎" p={stats.favoriteVictim} line={(p) => `${rec(p)} against them`} />
           </div>

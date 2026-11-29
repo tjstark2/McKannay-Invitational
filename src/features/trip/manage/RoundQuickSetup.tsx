@@ -283,6 +283,7 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
         <div className="mt-2 space-y-2">
           <p className="text-[13px] font-black text-ink">
             {data.result.available} point{data.result.available === 1 ? "" : "s"} in play this round
+            {data.input.groups.some((g) => g.style === "nassau" && g.presses) ? <span className="font-bold text-slate-500"> - plus any Nassau presses</span> : null}
           </p>
           {round.sideGames.map((sg) => (
             <p key={sg.kind} className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] leading-5 text-emerald-900">

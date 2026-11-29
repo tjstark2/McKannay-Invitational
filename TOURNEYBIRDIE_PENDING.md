@@ -103,6 +103,27 @@ These are the things that stop you inviting people who are not you.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle M - front page, guides, scoring checks (no SQL)
+
+Built 29 Nov 2026, on top of L. error_log was clean.
+
+- Scoring: 7 new invariant tests over thousands of random rounds of every
+  format and setting (points in play vs handed out, settled, labels, strokes,
+  partner rule, skins accounting, determinism). Found and fixed: skins worth
+  a point each counted skins that could no longer be won as "in play".
+- Stableford is a field game everywhere (draw shape, Match Center, setup
+  defaults); Stableford gets a Pick up button even with no max score.
+- Front page rebuilt: accurate claims only - 9 games, official handicaps,
+  live scorecard mock, games grid, handicaps explainer, real award names,
+  Clubhouse (live, not "coming soon"), profiles, live link, Free vs Pro, FAQ.
+  Checked at phone and desktop widths.
+- Pro feature list adds "Every game format"; About page updated.
+- Tours: player tour hands off to "How this tournament works"; copy says
+  Manage (not Admin) everywhere; course and profile mentions refreshed.
+- Trip guide adapts to basic (totals) tournaments.
+- Setup review notes Nassau presses; bonus skins warns when 1 point per skin.
+- Create: Stableford and shamble only offered with Pro.
+
 ## Bundle L - scoring gaps, shamble, presses, profiles (needs bundleL.sql first)
 
 Built 29 Nov 2026, on top of K.

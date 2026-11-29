@@ -48,9 +48,9 @@ export default function AboutPage() {
 
       <h2>We’re just getting started</h2>
       <p>
-        We’re actively building new features including richer statistics,
-        historical records, additional tournament formats, season-long rankings,
-        and more ways to bring golf groups together.
+        Career profiles, head-to-head records, multi-year series and nine game
+        formats are already here. Next up: more side games, season-long
+        rankings, and more ways to bring golf groups together.
       </p>
 
       <p className="font-bold text-ink">

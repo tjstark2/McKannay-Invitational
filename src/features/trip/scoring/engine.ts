@@ -959,7 +959,14 @@ export function fieldGames(input: RoundInput, ctx = context(input)): FieldGameRe
       const sk = skinsFor(input, sg, ctx);
       const shares = new Map<string, number>();
       if (sg.points === "per_skin") for (const [id, n] of sk.won) shares.set(id, n);
-      const totalSkins = sk.pots.reduce((s) => s + ctx.playable.length, 0);
+      // Skins on offer: every hole of every pot, less any that can no longer
+      // be won - a tie when ties don't carry, or a carry left after the last hole.
+      const totalSkins = sk.pots.reduce((n, pot) => {
+        const lost =
+          pot.holes.filter((h) => !h.winner && !h.carried).reduce((x, h) => x + h.value, 0) +
+          (pot.holes.length === ctx.playable.length ? pot.carry : 0);
+        return n + ctx.playable.length - lost;
+      }, 0);
       out.push({
         key: `side-${i}`,
         kind: "skins",

@@ -42,7 +42,7 @@ export type DraftLogEntry = {
 
 /** Field formats have no head-to-head opponent; they produce tee-time groups. */
 export function roundShape(round: Pick<Round, "format" | "groupSize">): RoundShape {
-  if (round.format === "net_score" || round.format === "casual") return "field";
+  if (round.format === "net_score" || round.format === "stableford" || round.format === "casual") return "field";
   const gs =
     round.groupSize ?? (round.format === "match_play" ? 1 : 2);
   return gs >= 2 ? "pairs" : "singles";

@@ -36,6 +36,9 @@ export function MarketingNav() {
           <a href="/#features" className="hidden text-sm font-bold text-fairway-900 sm:block">
             Features
           </a>
+          <a href="/#pricing" className="hidden text-sm font-bold text-fairway-900 md:block">
+            Free and Pro
+          </a>
           <a href="/signin" className="whitespace-nowrap text-sm font-extrabold text-fairway-900">
             Sign in
           </a>
@@ -70,6 +73,7 @@ export function MarketingFooter() {
           <h5 className="mb-3 font-extrabold text-white">Product</h5>
           <a href="/#how" className="mb-2 block text-sm">How it works</a>
           <a href="/#features" className="mb-2 block text-sm">Features</a>
+          <a href="/#pricing" className="mb-2 block text-sm">Free and Pro</a>
           <a href="/signup" className="mb-2 block text-sm">Create account</a>
           <a href="/signin" className="mb-2 block text-sm">Sign in</a>
         </div>

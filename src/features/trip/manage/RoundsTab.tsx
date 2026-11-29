@@ -192,7 +192,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       r.segments.find((s) => s.teeTimeId === teeTimeId) ?? {
         teeTimeId,
         format: fmt,
-        points: fmt === "net_score" || fmt === "casual" ? 0 : 1,
+        points: fmt === "net_score" || fmt === "stableford" || fmt === "casual" ? 0 : 1,
         // A new group starts at the official allowance for its game.
         allowancePct: officialAllowance(fmt, defaultStyle(fmt)),
         style: defaultStyle(fmt),
@@ -505,7 +505,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         // A field round's whole job is to CREATE the tee times, so it must not
         // be blocked for not having them yet. Only head-to-head rounds need a
         // finished tee sheet before matchups can be drawn.
-        const isField = r.format === "net_score" || r.format === "casual";
+        const isField = r.format === "net_score" || r.format === "stableford" || r.format === "casual";
         const matchupBlockers: string[] = [];
         if (roster.length === 0) matchupBlockers.push("Add players first.");
         else if (isField) {

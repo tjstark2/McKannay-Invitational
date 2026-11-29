@@ -55,7 +55,7 @@ export function GroupedRoundEntry({ round }: { round: Round }) {
       <EmptyState
         img="/brand/no-matches.png"
         title="No Matchups Yet"
-        message={`This is a ${round.groupSize === 4 ? "4 v 4" : "2 v 2"} group round. An organizer sets up the sides in Admin, then groups log their combined scores here.`}
+        message={`This is a ${round.groupSize === 4 ? "4 v 4" : "2 v 2"} group round. An organizer sets up the sides in Manage, then groups log their combined scores here.`}
       />
     );
   }

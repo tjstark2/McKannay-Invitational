@@ -360,6 +360,7 @@ export function MatchCenterScreen({
       ) : null}
 
       {selectedRound?.format !== "net_score" &&
+        selectedRound?.format !== "stableford" &&
         visibleMatches.map((match) => {
           const result = resolveMatch(
             match,
@@ -501,11 +502,11 @@ export function MatchCenterScreen({
           );
         })}
 
-      {selectedRound?.format !== "net_score" && visibleMatches.length === 0 ? (
+      {selectedRound && !["net_score", "stableford", "casual"].includes(selectedRound.format) && visibleMatches.length === 0 ? (
         <EmptyState
           img="/brand/no-matches.png"
           title="No Matchups Yet"
-          message="An organizer can set up sides in Admin to start match play for this round."
+          message="An organizer builds them in Manage > Rounds > step 3."
         />
       ) : null}
     </div>

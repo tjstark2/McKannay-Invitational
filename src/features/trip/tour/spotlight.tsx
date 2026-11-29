@@ -55,13 +55,18 @@ export function buildMemberSpotlight(code: string, isPro: boolean): SpotStep[] {
     { path: p, title: "You're in", body: "Four tabs run the whole trip. Twenty seconds and you'll know where everything is." },
     { path: p, appScreen: "overview", anchor: "nav-overview", title: "Home becomes your round", body: "Between rounds this is your next tee time and your matchup. Once your round starts it turns into the scorecard - your match at the top, then the hole you're on." },
     { path: p, appScreen: "tournament", anchor: "nav-tournament", title: "Standings", body: "Team score, the individual leaderboard, and every match, all on one screen." },
-    { path: p, appScreen: "trip", anchor: "nav-trip", title: "Trip", body: "Everyone's tee times, the teams, the players and the rules. Tap any name to see their card." },
+    { path: p, appScreen: "trip", anchor: "nav-trip", title: "Trip", body: "Everyone's tee times, the teams, the players and the rules. Tap any name for their card and full profile - record, scoring and your head to head." },
     { path: p, anchor: "nav-clubhouse", title: "Clubhouse", body: "Chat, photos, and a feed of the best and worst moments as they happen." },
   ];
   if (isPro) {
     steps.push({ path: p, title: "After every round", body: "When your group finishes you'll get a nudge to check your card and vote on four quick awards. The scores hand out the rest - revealed one at a time once the round closes." });
   }
-  steps.push({ path: p, appScreen: "overview", title: "That's it", body: "Good luck out there." });
+  steps.push({
+    path: p,
+    appScreen: "overview",
+    title: "That's the tour",
+    body: "Next, a one-page rundown of this tournament - the games, the points and how your strokes work. It's always in Trip > Rules if you want it again.",
+  });
   return steps;
 }
 
@@ -72,7 +77,7 @@ export function buildAdminSpotlight(code: string, isPro: boolean): SpotStep[] {
   steps.push({
     path: `/t/${code}`,
     title: "What's yours to run",
-    body: "Rounds open on their own 30 minutes before the first tee and close themselves once everyone's done. You'll be told if a round isn't ready - usually matchups not drawn - and exactly what's missing. Everything else is in Manage.",
+    body: "Rounds open on their own 30 minutes before the first tee and close themselves once everyone's done. You'll be told if a round isn't ready - usually matchups not built - and exactly what's missing. Everything else is in Manage.",
   });
   steps.push(last);
   return steps;
@@ -100,7 +105,7 @@ export function buildOrganizerSetup(code: string, name: string, opts: { fromCrea
     { path: mng, adminTab: "players", anchor: "mng-invite", title: "Get your players in", body: `Invite people by username, or send them the code ${code} - they request in and you approve them right below.` },
     { path: mng, adminTab: "players", anchor: "mng-requests", title: "Approve who joins", body: "Join requests land here. One tap to let them in. Each player sets their handicap when they join." },
     { path: mng, adminTab: "teams", anchor: "mng-panel-teams", title: "Pick the teams", body: "Put everyone on a side yourself, or name two captains and run a Captain's Draft. Teams lock once the first round starts." },
-    { path: mng, adminTab: "courses", anchor: "mng-panel-courses", title: "Add each course", body: "Par and stroke index for every hole, from the scorecard you'll actually play. Check them against the real card - strokes land on the wrong holes if one is off." },
+    { path: mng, adminTab: "courses", anchor: "mng-panel-courses", title: "Add each course", body: "Par and stroke index for every hole, and each set of tees with its rating and slope. Snap the scorecard to fill in the holes, then check them against the real card: strokes land on the wrong holes if one is off." },
     { path: mng, adminTab: "rounds", anchor: "mng-panel-rounds", title: "Build each round in four steps", body: "1. When and where. 2. The game - pick it once; the official handicap share is set for you, and bonus games like skins or Stableford are a switch. 3. Groups and matchups - one tap builds fair matchups from the two teams. 4. Review exactly what players will get." },
     { path: mng, adminTab: "scoring", anchor: "mng-panel-scoring", title: "Scoring", body: "Max score per hole (double par unless you change it) and the number of points to win - worked out from your rounds, with an override." },
     { path: mng, adminTab: "rounds", anchor: "mng-guide", title: "Stuck? Every tab has a guide", body: "It explains every setting in plain English - the games, handicap allowances, bonus games, odd numbers and what happens on the day." },

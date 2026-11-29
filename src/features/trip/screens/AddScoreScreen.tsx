@@ -87,8 +87,8 @@ export function AddScoreScreen() {
       <Card className="p-4">
         <h2 className="font-black">Log Round</h2>
         <p className="mt-2 text-sm text-slate-600">
-          No rounds have been set up yet. An organizer can add rounds in Admin
-          Setup.
+          No rounds have been set up yet. An organizer can add rounds in Manage
+          &gt; Rounds.
         </p>
       </Card>
     );

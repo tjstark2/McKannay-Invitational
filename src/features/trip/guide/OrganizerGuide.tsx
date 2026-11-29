@@ -240,9 +240,9 @@ const SECTIONS: Section[] = [
     title: "Pro",
     body: (
       <P>
-        Pro unlocks hole-by-hole scoring (which match play, Nassau, Stableford, skins, alternate shot and the partner rules need), awards and voting,
+        Pro unlocks hole-by-hole scoring (which match play, Nassau, Stableford, skins, shamble and the partner and drive rules need), awards and voting,
         Trip Wrapped, custom backgrounds and the Clubhouse. Handicaps and basic scoring are always free. In basic scoring
-        (one total per player), games are played on net totals with the same handicap maths: singles compare net totals,
+        (one total per player), games are played on net totals with the same handicap math: singles compare net totals,
         best ball takes each pair&apos;s better net total, and a side entering one total gets a team handicap.
       </P>
     ),

@@ -78,7 +78,7 @@ export function OverviewScreen({
         <Card className="p-5">
           <p className="font-black">No Rounds Yet</p>
           <p className="mt-1 text-sm text-slate-500">
-            Add a round in Admin to get the tournament started.
+            Add a round in Manage to get the tournament started.
           </p>
         </Card>
       </div>

@@ -92,6 +92,7 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
   const teamName = (code: "A" | "B") => teams.find((t) => t.id === code)?.name ?? `Team ${code}`;
   const total = rounds.reduce((n, r) => n + (r.pointsAvailable || 0), 0);
   const max = maxScoreLine(scoringSettings?.maxScore);
+  const holeByHole = rounds.some((r) => r.holeByHole);
 
   return (
     <div className="fixed inset-0 z-[175] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => setOpen(false)}>
@@ -179,13 +180,21 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
 
         <section className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">On the day</p>
-          <ul className="mt-1 space-y-1 text-[13px] leading-5 text-slate-700">
-            <li>• Scoring opens by itself 30 minutes before your tee time. Home turns into your scorecard.</li>
-            <li>• One person per group enters everyone&apos;s gross score, hole by hole. The app works out the net, the matches and the points.</li>
-            {max ? <li>• {max}</li> : null}
-            <li>• Keep scoring every hole, even after your match is decided - the boards and awards use every hole.</li>
-            <li>• Each round has its own &quot;How it works&quot; card with your match and your strokes.</li>
-          </ul>
+          {holeByHole ? (
+            <ul className="mt-1 space-y-1 text-[13px] leading-5 text-slate-700">
+              <li>• Scoring opens by itself 30 minutes before your tee time. Home turns into your scorecard.</li>
+              <li>• One person per group enters everyone&apos;s gross score, hole by hole. The app works out the net, the matches and the points.</li>
+              {max ? <li>• {max}</li> : null}
+              <li>• Keep scoring every hole, even after your match is decided - the boards and awards use every hole.</li>
+              <li>• Each round has its own &quot;How it works&quot; card with your match and your strokes.</li>
+            </ul>
+          ) : (
+            <ul className="mt-1 space-y-1 text-[13px] leading-5 text-slate-700">
+              <li>• After the round, enter your gross total (and your front nine if you like) from Home.</li>
+              <li>• The app takes off your strokes, settles the matches and updates the points.</li>
+              <li>• Matches are decided on net totals - the lower net score wins.</li>
+            </ul>
+          )}
         </section>
 
         <button type="button" onClick={() => setOpen(false)} className="mt-4 w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white">

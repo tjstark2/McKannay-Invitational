@@ -971,7 +971,10 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               const val = draft[lead.id] ?? saved;
               const gets = strokesOn(lead.id, holeInfo.hole);
               const opts = scoreOptions(holeInfo.par);
-              const pickUp = pickUpScore(holeInfo.par, fullMap[lead.id]?.[holeInfo.hole] ?? 0, maxScore);
+              // Stableford: once you can't score a point (net double bogey), pick up - even with no max score set.
+              const pickUp =
+                pickUpScore(holeInfo.par, fullMap[lead.id]?.[holeInfo.hole] ?? 0, maxScore) ??
+                (isStableford ? holeInfo.par + 2 + Math.max(0, gets) : null);
               const setVal = (n: number) =>
                 setDraft((d) => {
                   const next = { ...d };
