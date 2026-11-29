@@ -4,7 +4,7 @@ Running log. Newest session at the top of each section. When something ships,
 move it to "Recently shipped" with the date, don't delete it - the history is
 what stops us rebuilding something twice.
 
-Last updated: 13 November 2026
+Last updated: 29 November 2026
 
 ---
 
@@ -16,12 +16,12 @@ These are the things that stop you inviting people who are not you.
   and lands in spam. Invites are how people join a tournament, so this gates
   any group larger than the test accounts. About 30 minutes with Resend or
   Postmark, plus DNS records on the tourneybirdie.com domain.
-- **Error monitoring (Sentry).** With real testers you get "it broke" and no
-  stack trace. Needs one npm dependency and a DSN from the Sentry dashboard.
+- ~~Error monitoring~~ - DONE in Bundle I without Sentry: crashes land in the
+  `error_log` table (Supabase, Table Editor). Sentry stays optional later.
 - **Database backups / point-in-time recovery.** Supabase dashboard, paid
   tier. One bad migration currently has no undo.
-- **Pro billing - built (Bundle F), not switched on.** Needs Stripe keys in
-  Vercel; see "Turning on payments".
+- **Pro billing - built (Bundles F and I), not switched on.** Needs Stripe
+  keys in Vercel; see "Turning on payments". Kept off on purpose for now.
 
 ## Needs a design decision before it can be built
 
@@ -44,9 +44,9 @@ These are the things that stop you inviting people who are not you.
 - **Automated tests STARTED 23 Aug.** `npm test` runs 10 tests over the draw
   engine, the field grouping, the snake draft and the score labels, using
   Node's built-in runner through tsx - no new dependency. Verified they catch
-  the historical dropped-player bug. Still to cover: `scoring.ts` (the two
-  handicap implementations that disagreed), the match-state moments, and the
-  offline queue.
+  the historical dropped-player bug. Bundle J adds 15 scoring-engine tests
+  (100 total) - the two handicap implementations that disagreed are now one
+  engine. Still to cover: the offline queue.
 - **Audit every query against its mapper.** `loadRoundSetups` mapped
   `started_at` without selecting it, which made a working Start round button
   look dead across two sessions. A crude scan found that one; only two others
@@ -54,7 +54,7 @@ These are the things that stop you inviting people who are not you.
 - **Four files over 900 lines** - `scoring.ts`, `queries.ts`,
   `manage/[code]/page.tsx`, `SetMatchupsScreen.tsx`. Not urgent, but that is
   where bugs hide.
-- **Stale README.** Actively misleading; either rewrite or delete it.
+- ~~Stale README~~ - rewritten in Bundle I.
 - **Test data cannot cover roster-add flows.** Seeding an approved member who
   is not yet on the roster needs a real `auth.users` row, which SQL cannot
   fabricate. Requires signing up Gmail +alias accounts once, after which the
@@ -78,9 +78,9 @@ These are the things that stop you inviting people who are not you.
   a round starting, and an organizer changing your score. The test was "could
   you have acted differently if you had known at 2am" - for a tee time yes, for
   a birdie no.
-- NOTIFICATION CENTRE on Profile: everything you were sent, newest first, with
-  unread marks, mark-all-read, and tapping through to where it happened. Plus a
-  plain-English guide to what each category covers.
+- NOTIFICATION CENTRE on Profile (lost in Bundle 1, restored as "Recent" in
+  Bundle H): everything you were sent, newest first, with unread marks,
+  mark-all-read, and tapping through to where it happened.
 - New triggers: comments on a feed moment, a nudge to whoever is holding up a
   round (and to the organizers who cannot close it), and a handicap-missing
   reminder to the player rather than only the organizer.
@@ -102,6 +102,135 @@ These are the things that stop you inviting people who are not you.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle J - one scoring engine (needs bundleI2.sql then bundleJ.sql first)
+
+Shipped 29 Nov 2026. Cumulative: contains H2, I and I2.
+
+- ONE engine (`src/features/trip/scoring/engine.ts`) now drives the scorecard,
+  live leaderboard, match pages, watch link, awards and round close. The two
+  old handicap maths that disagreed are retired (kept only for rounds closed
+  before J, e.g. MCK2026, which are never recalculated).
+- Handicaps: course handicap rounds to nearest (was round-down), per-player
+  tees, plus handicaps. Match strokes come off the lowest in the MATCH, not the
+  tee-time group. Field games use their own.
+- Official allowances by default and always visible to the organizer
+  (singles match 100, stroke 95, best ball 90/85, net 95, scramble team split),
+  any custom % allowed. Handicaps stay free.
+- Match play or stroke play for singles, best ball and scramble.
+- Best ball partner rule (each partner counts at least N holes; team picks
+  whose score with a needs strip, app locks it when forced). Scramble drive
+  rule. Saved in the new `hole_picks` table, live.
+- Max score per tournament: double par (default), net double bogey or none,
+  with a Pick up button on the card.
+- Net games: points to the top half of those playing (override possible).
+- Results are recorded when a round closes (rounds.points_a/b, match labels
+  like 'Won 4&3', round_results) and handicaps lock at tee-off.
+- New: Manage > Scoring tab (max score, points race, win/retain auto),
+  per-tee-time game editor with plain-English preview, Quick setup and Review
+  on Rounds, per-player tees, 'How it works' popup per round, hole-by-hole
+  match page, dynamic Rules > Formats.
+- Scorecard: auto-advance after the last score (tap to hold), 'Save hole N'.
+
+Not in J (next formats wave, after the test pass): trip templates on Create,
+the full four-step round screen redesign, best-ball handicaps in basic
+(no hole-by-hole) mode, matchup draw balancing on the new maths, per-tee
+stroke index.
+
+## Bundle I2 - deploy and setup check (needs bundleI2.sql first)
+
+Replaces Bundle I (contains it, and H2). bundleI2.sql is safe to run even if
+bundleI.sql already ran.
+
+- **tourneybirdie.com/setup.** Paste CRON_SECRET, get a live green/red list of
+  every job outside the code: Vercel settings, every SQL file, whether the
+  cron ran in the last 15 minutes, the AI key and model, and Stripe (mode,
+  all three prices and their type, the webhook endpoint and its 4 events,
+  the customer portal). Shows yes/no and labels only, never a key. The cron
+  now leaves a heartbeat in `system_status` for it.
+- **Boss price label** reads "$3.99 today, then $0.99/mo" (joining price +
+  first month). Set the joining price to $3.00 for $3.99 on day one.
+- **AI model default** is now claude-sonnet-5-5 (was claude-sonnet-5).
+- **Back from Stripe:** Profile says "You're a Birdie Boss"; paying for Pro
+  straight from Create starts the setup tour on Manage (the finish screen's
+  steps were being skipped).
+- Test sheet: sections 0, 0B (every outside job, click by click, checked on
+  /setup) and 0C; sections 5, 20 and 21 now use real Stripe test checkouts,
+  a refund, a TESTCOMP comp code, the billing portal and a cancellation.
+
+## Bundle I - before the big test (needs bundleI.sql first)
+
+Includes everything in Bundle H2 (never pushed), so H2 is not deployed
+separately.
+
+- **Net-score tiebreak.** Level net scores split on the back nine, then last
+  6, last 3, last hole (net, per hole). A true dead heat across the cut shares
+  the point (two tied for the last point get 0.5 each). The server's final
+  points and the live board use the same code, so they can't disagree.
+- **"In the points" on the live board.** Net-score rounds shade the scoring
+  places green, draw a dashed "Points cut" line, and note "split on
+  countback". The board now uses the shared engine maths instead of its own.
+  Points counted = half the whole field (or the override), same as the
+  Rules screen - previously the server used half of the finished cards.
+- **Feed unread badge.** The Feed tab gets its own count. The Chat badge was
+  also counting automatic moments and Feed comments - fixed. Moments only tick
+  the badge (no pop-up banner mid-round); a comment under a moment pops the
+  banner and opens the Feed.
+- **Payments finished (still off).** Birdie Boss can be "$3.99, then
+  $0.99/mo": a one-time joining price added to the first subscription
+  invoice (STRIPE_PRICE_BOSS_SETUP, optional). One Stripe customer per person,
+  reused on every checkout. Profile > Membership now lists purchases (paid,
+  free preview, comped, refunded) and, once billing is live, "Manage billing
+  and receipts" opens Stripe's own page (card, receipts, cancel). A full
+  refund in Stripe takes Pro back off that tournament automatically.
+- **Crash reports.** Any screen crash shows a friendly "went in the water"
+  page with Try again, and the crash is written to `error_log`. Unhandled
+  errors, cron step failures, round-close failures and Stripe webhook failures
+  go there too. Reports older than 30 days are tidied by the cron.
+- **Live link for people at home.** Manage > Basics > "Live link for people at
+  home" (off by default). On = a read-only page at /watch/<code>: team points
+  banked, the current round's matches and net-to-par board, refreshing every
+  30 seconds. No sign-in, no chat, photos, emails or handicaps. Switching off
+  kills the link; switching on again makes a new one.
+- **Basic scoring waits for the save.** Entering a 9/18 score for someone else
+  used to send them "your score is in" even if the save failed. Now the push
+  only goes after the save lands, and a failed save shows a red message.
+- **Branded auth emails.** supabase/email-templates/ has HTML for confirm
+  signup, reset password, magic link, change email and invite.
+- **README rewritten.**
+
+Not done in this bundle: the full query-vs-mapper audit (still in
+Engineering debt).
+
+## Bundle H - fixes found writing and checking the full test pass
+
+No SQL.
+
+- **Award stats in whole shots.** With an even number of players the field's
+  middle lands on a half, so Sandbagger and No-Show read "20.5 shots better
+  than the field". Now whole shots.
+- **The Pro tab still said locked after upgrading** until you reloaded - the
+  settings loaded once and never again. It now refreshes on upgrade.
+- **Finish round on the Schedule** listed every player as "Haven't entered a
+  full score yet" on hole-by-hole trips (it counted published totals, which
+  only exist once a round closes), and let you finish anyway. It now counts
+  the holes actually entered, and blocks finishing until every card is full -
+  the same rule as Manage.
+- **No way into Manage from inside a tournament.** The "Manage My Tournament"
+  button lived on the old Locker screen, which folded into the Trip tab in
+  Bundle 2 - the button didn't come along, so organizers had to back out to
+  Home. It's back at the top of the Trip tab.
+- **The card-confirm screen mixed "confirm" and "sign"** ("Sign the card",
+  "Signing locks your scores") and said the vote opens once the whole group
+  has confirmed - it opens as soon as you do. All "confirm" now, and accurate.
+- **The create flow's finish screen** said "start Round 1 on the course" -
+  rounds open by themselves now. Reworded.
+- **Notification history is back.** The August notification centre was lost
+  when Bundle 1 rebuilt notifications: the server kept recording everything,
+  but no screen showed it. Profile, Notifications now has "Recent" - what you
+  were sent, newest first, unread marked, "Mark all as read", tap to go there,
+  and "held until quiet hours end" on anything waiting for morning.
+- 1 more test, 80 total.
 
 ## Bundle G - rounds that run themselves for everyone, setup tour, Feed edits
 
@@ -172,21 +301,33 @@ To switch on: see "Turning on payments" below.
 
 ### Turning on payments
 
-1. Stripe dashboard (start in Test mode), Product catalog: add "TourneyBirdie
-   Pro" with a one-off price, and "Birdie Boss" with a monthly or one-off
-   price. Copy each price id (starts price_).
-2. Developers, API keys: copy the secret key (starts sk_).
-3. Developers, Webhooks, Add endpoint:
+Kept off for now. When you are ready (Stripe takes a cut per payment; no
+monthly fee):
+
+1. Stripe dashboard (start in Test mode), Product catalog:
+   - "TourneyBirdie Pro" with a One-off price. Copy its price id (price_...).
+   - "Birdie Boss" with a Recurring monthly price of $0.99. Copy its id.
+   - On the same Birdie Boss product, Add another price: One-off, $3.99,
+     description "Joining fee". Copy its id.
+2. Developers > API keys: copy the Secret key (sk_...).
+3. Developers > Webhooks > Add endpoint:
    https://www.tourneybirdie.com/api/billing/webhook with events
    checkout.session.completed, checkout.session.async_payment_succeeded,
-   customer.subscription.deleted. Copy the signing secret (starts whsec_).
-4. Vercel, Settings, Environment Variables: STRIPE_SECRET_KEY,
-   STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BOSS, and
-   BILLING_MODE = live. Redeploy.
-5. Test with card 4242 4242 4242 4242, any future date, any CVC. Then repeat
-   1-4 with live keys.
-6. To comp a group: Product catalog, Coupons, 100% off, then add a promotion
-   code (e.g. DEC2026).
+   customer.subscription.deleted, charge.refunded. Copy the Signing secret
+   (whsec_...).
+4. Settings > Billing > Customer portal: click Activate. Tick "Customers can
+   cancel subscriptions" and "Customers can update payment methods". Save.
+5. Vercel > Settings > Environment Variables: STRIPE_SECRET_KEY,
+   STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_BOSS (the $0.99
+   monthly one), STRIPE_PRICE_BOSS_SETUP (the $3.99 one-off), and
+   BILLING_MODE = live. Then Deployments > latest > Redeploy.
+6. Test with card 4242 4242 4242 4242, any future date, any CVC. Then repeat
+   1-5 with Live mode keys.
+7. To comp a group: Product catalog > Coupons, 100% off, then add a
+   promotion code (e.g. DEC2026).
+8. Refunds: refunding a Pro payment in full in Stripe switches Pro off that
+   tournament by itself. To end someone's Boss, cancel their subscription in
+   Stripe; Boss goes when the subscription ends.
 
 ## Bundle E - polish (needs bundleE_polish.sql first)
 
@@ -477,12 +618,10 @@ hand in SQL during the McKannay Invitational.
   manual_result for any round with a group_size, and nothing fills it in unless
   the match came through the draw tool. Cost about an hour on Thursday. It
   should fall back to computing the result from the hole scores.
-- **Net score rounds have no tiebreak.** The top five are taken with a plain
-  slice, so players tied at the cut are separated by arbitrary sort order.
-  Needs a countback (back nine, last six, last three, 18th) or an explicit
-  half-point split.
-- **No top-five marker on a net score round.** The Leaders tab sorts by net but
-  nothing shows which places are actually scoring points, or the cut line.
+- ~~Net score rounds have no tiebreak~~ - FIXED in Bundle I (countback, then
+  a shared point for a true dead heat).
+- ~~No top-five marker on a net score round~~ - FIXED in Bundle I (green rows
+  and a "Points cut" line on the live board).
 - **Stroke indexes came from a web source and were wrong.** Harbour Town's were
   completely different from the physical card and had to be corrected on the
   morning of the round. Course setup should make hole data easy to verify

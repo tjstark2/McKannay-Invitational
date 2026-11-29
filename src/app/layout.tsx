@@ -12,6 +12,7 @@ import "@fontsource/inter/800.css";
 import "./globals.css";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { BirdGate } from "@/features/avatar/BirdGate";
+import { ErrorListener } from "@/features/system/ErrorListener";
 
 export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <AuthProvider>
+          <ErrorListener />
           <BirdGate />
           {children}
         </AuthProvider>

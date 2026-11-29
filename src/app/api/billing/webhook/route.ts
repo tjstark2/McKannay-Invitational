@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/server/push";
 import { billingEnv, verifyStripeSignature, type StripeSession } from "@/lib/server/stripe";
-import { completeSession, endSubscription } from "@/lib/server/billing";
+import { completeSession, endSubscription, refundPayment } from "@/lib/server/billing";
+import { logServerError } from "@/lib/server/errorLog";
 
 export const runtime = "nodejs";
 
@@ -11,6 +12,7 @@ export const runtime = "nodejs";
  *   checkout.session.completed
  *   checkout.session.async_payment_succeeded
  *   customer.subscription.deleted
+ *   charge.refunded
  */
 export async function POST(req: Request) {
   const env = billingEnv();
@@ -29,8 +31,14 @@ export async function POST(req: Request) {
     } else if (event.type === "customer.subscription.deleted") {
       const id = event.data.object.id;
       if (typeof id === "string") await endSubscription(admin, id);
+    } else if (event.type === "charge.refunded") {
+      // Only a full refund takes an upgrade back; a partial one is a goodwill
+      // gesture and leaves it on.
+      const c = event.data.object as { refunded?: boolean; payment_intent?: unknown };
+      if (c.refunded && typeof c.payment_intent === "string") await refundPayment(admin, c.payment_intent);
     }
-  } catch {
+  } catch (e) {
+    await logServerError(admin, "stripe-webhook", e, { type: event.type });
     // Tell Stripe to retry - it does, for days.
     return NextResponse.json({ ok: false }, { status: 500 });
   }

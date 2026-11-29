@@ -197,7 +197,7 @@ export function RoundConfirm({
     } else if (waiting.length > 1) {
       await notify({
         userIds: waiting.map((p) => p.accountId),
-        title: "Card ready to sign",
+        title: "Card ready to confirm",
         message: "Your round is in. Check your card and vote for the awards.",
         category: "my_card",
       });
@@ -210,7 +210,7 @@ export function RoundConfirm({
     <div className="rounded-2xl border-2 border-fairway-900 bg-white p-4">
       <p className="font-anton text-2xl tracking-tight text-ink">Your round is in</p>
       <p className="mt-1 text-[13px] leading-5 text-slate-600">
-        Everyone in the group confirms their card. Once everyone has, points post and the awards vote opens.
+        Everyone in the group confirms their card, then votes on four quick awards. Points post and the awards come out when the round closes.
       </p>
 
       <div className="mt-3 space-y-1.5">
@@ -236,7 +236,7 @@ export function RoundConfirm({
 
       {allConfirmed ? (
         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] font-bold text-emerald-800">
-          Everyone has confirmed. Points are posting.
+          Everyone has confirmed. The round closes in a few minutes and the points post.
         </div>
       ) : me && !confirmed.includes(me.id) ? (
         <button
@@ -281,7 +281,7 @@ export function RoundConfirm({
             ) : null}
 
             <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900">
-              Signing locks your scores for this round. Only an admin can change them after.
+              Confirming locks your scores for this round. Only an organizer can change them after.
             </div>
 
             <div className="mt-4 flex gap-2">
@@ -298,7 +298,7 @@ export function RoundConfirm({
                 disabled={busy}
                 className="flex-1 rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50"
               >
-                {busy ? "Signing…" : "Sign the card"}
+                {busy ? "Confirming…" : "Confirm my card"}
               </button>
             </div>
           </div>

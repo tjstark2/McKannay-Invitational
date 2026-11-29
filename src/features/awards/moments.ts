@@ -381,8 +381,10 @@ export const MOMENTS: Moment[] = [
       .filter((p) => p.vsField >= 5)
       .map((p) => ({
         momentId: "sandbagger", playerIds: [p.playerId], score: 50 + p.vsField * 5,
-        stat: `${p.vsField} shots better than the field`,
-        vars: { name: p.name, vs: p.vsField },
+        // The field's middle can land on a half (an even number of players);
+        // nobody says "20.5 shots", so the words use whole shots.
+        stat: `${Math.round(p.vsField)} shots better than the field`,
+        vars: { name: p.name, vs: Math.round(p.vsField) },
       })),
     lines: {
       default: [
@@ -417,8 +419,8 @@ export const MOMENTS: Moment[] = [
       .filter((p) => p.vsField <= -10)
       .map((p) => ({
         momentId: "no_show", playerIds: [p.playerId], score: 45 + -p.vsField * 3,
-        stat: `${-p.vsField} shots worse than the field`,
-        vars: { name: p.name, vs: -p.vsField },
+        stat: `${Math.round(-p.vsField)} shots worse than the field`,
+        vars: { name: p.name, vs: Math.round(-p.vsField) },
       })),
     lines: {
       default: [

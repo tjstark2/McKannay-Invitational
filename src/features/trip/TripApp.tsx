@@ -49,6 +49,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
   loadUnreadCounts,
+  messageTab,
   type ClubhouseUnread,
 } from "@/lib/supabase/clubhouse";
 import type { Screen, TeamId } from "@/types";
@@ -129,9 +130,9 @@ function TripAppInner() {
   // round - score entry, your match, the standings - instead of a separate tab.
   const activeRound = liveRound(rounds);
   const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("photos");
-  const [unread, setUnread] = useState<ClubhouseUnread>({ photos: 0, chat: 0 });
+  const [unread, setUnread] = useState<ClubhouseUnread>({ photos: 0, chat: 0, feed: 0 });
   const [activityBanner, setActivityBanner] = useState<
-    "photo" | "message" | "comment" | null
+    "photo" | "message" | "comment" | "feed_comment" | null
   >(null);
   const bannerTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -172,12 +173,14 @@ function TripAppInner() {
     const bump = (
       tab: ClubhouseTab,
       fromUser: string,
-      kind: "photo" | "message" | "comment"
+      kind: "photo" | "message" | "comment" | "feed_comment" | "moment"
     ) => {
       if (fromUser === userId) return; // don't count your own
       if (viewing(tab)) return; // they're looking at it; the tab marks it read
       setUnread((u) => ({ ...u, [tab]: (u[tab] ?? 0) + 1 }));
-      if (activeScreenRef.current !== "clubhouse") {
+      // Automatic moments only tick the badge: a banner on every birdie
+      // would nag the people trying to play.
+      if (activeScreenRef.current !== "clubhouse" && kind !== "moment") {
         setActivityBanner(kind);
         if (bannerTimeoutRef.current) clearTimeout(bannerTimeoutRef.current);
         bannerTimeoutRef.current = setTimeout(
@@ -208,8 +211,11 @@ function TripAppInner() {
           table: "trip_messages",
           filter: `trip_id=eq.${tripId}`,
         },
-        (payload) =>
-          bump("chat", (payload.new as { user_id: string }).user_id, "message")
+        (payload) => {
+          const row = payload.new as { user_id: string; kind?: string | null; parent_id?: string | null };
+          const tab = messageTab(row);
+          bump(tab, row.user_id, tab === "feed" ? (row.parent_id ? "feed_comment" : "moment") : "message");
+        }
       )
       .on(
         "postgres_changes",
@@ -502,7 +508,9 @@ function TripAppInner() {
         {activityBanner ? (
           <button
             onClick={() => {
-              setClubhouseTab(activityBanner === "message" ? "chat" : "photos");
+              setClubhouseTab(
+                activityBanner === "message" ? "chat" : activityBanner === "feed_comment" ? "feed" : "photos"
+              );
               goToScreen("clubhouse");
             }}
             className="fixed inset-x-0 bottom-[104px] z-40 mx-auto flex w-fit max-w-[92%] items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-sm font-extrabold text-ink shadow-[0_16px_34px_-16px_rgba(11,36,24,.7)]"
@@ -516,7 +524,7 @@ function TripAppInner() {
             </span>
             {activityBanner === "photo"
               ? "New photo in the Clubhouse"
-              : activityBanner === "comment"
+              : activityBanner === "comment" || activityBanner === "feed_comment"
                 ? "New comment in the Clubhouse"
                 : "New message in the Clubhouse"}
             <span className="ml-1 rounded-full bg-fairway-900 px-2 py-0.5 text-xs font-black text-white">
@@ -528,7 +536,7 @@ function TripAppInner() {
         <BottomNav
           activeScreen={activeScreen}
           setActiveScreen={goToScreen}
-          clubhouseUnread={unread.photos + unread.chat}
+          clubhouseUnread={unread.photos + unread.chat + unread.feed}
           roundLive={Boolean(activeRound)}
         />
       </div>

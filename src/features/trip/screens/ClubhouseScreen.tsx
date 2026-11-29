@@ -21,7 +21,7 @@ export function ClubhouseScreen({
 }) {
   // Feed first: during a round it is the thing people actually want.
   const tabs: { id: ClubhouseTab; label: string; count: number }[] = [
-    { id: "feed", label: "Feed", count: 0 },
+    { id: "feed", label: "Feed", count: unread.feed },
     { id: "chat", label: "Chat", count: unread.chat },
     { id: "photos", label: "Photos", count: unread.photos },
   ];

@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
+  RoundResultRow,
   Match,
   Player,
   Round,
@@ -14,6 +15,7 @@ import type {
   TripState,
   Winner,
 } from "@/types";
+import { roundPointsAvailable, type GameShape } from "@/features/trip/scoring/engine";
 import {
   mapCourse,
   mapMatch,
@@ -412,7 +414,62 @@ export async function loadTripState(
     }
   }
   const courses = courseRows.map(mapCourse);
-  const rounds: Round[] = roundRows.map(mapRound);
+  const holeByHole = (tripRow as unknown as { scoring_mode?: string }).scoring_mode === "hole_by_hole";
+  const rounds: Round[] = roundRows.map((r) => ({ ...mapRound(r), holeByHole }));
+
+  // Each tee time's game, and the recorded results (Bundle J). Both are
+  // optional: before bundleJ.sql or on an empty trip they're just absent.
+  let segRows: { round_id: string; tee_time_id: string | null; format: string }[] = [];
+  let roundResults: RoundResultRow[] = [];
+  if (roundIds.length > 0) {
+    const [segRes, rrRes] = await Promise.all([
+      supabase.from("round_segments").select("round_id,tee_time_id,format").in("round_id", roundIds),
+      supabase.from("round_results").select("*").in("round_id", roundIds),
+    ]);
+    if (!segRes.error) segRows = (segRes.data ?? []) as typeof segRows;
+    if (!rrRes.error) {
+      roundResults = ((rrRes.data ?? []) as Record<string, unknown>[]).map((x) => ({
+        roundId: x.round_id as string,
+        playerId: x.player_id as string,
+        gross: (x.gross as number) ?? null,
+        net: (x.net as number) ?? null,
+        netToPar: (x.net_to_par as number) ?? null,
+        courseHandicap: (x.course_handicap as number) ?? null,
+        playingHandicap: (x.playing_handicap as number) ?? null,
+        share: Number(x.share ?? 0),
+        place: (x.place as number) ?? null,
+      }));
+    }
+  }
+
+  // Points in play per round, from what's actually set up: each match's
+  // points, plus the individual net points (top half of those playing). The
+  // per-round "points_available" number is only a fallback - rounds made in
+  // Manage leave it at 0, which made "points remaining" wrong or negative.
+  const netOverride = (scoringResult.data as { net_score_points_override?: number | null } | null)?.net_score_points_override ?? null;
+  for (const r of rounds) {
+    const row = roundRows.find((x) => x.id === r.id);
+    const groups = (row?.tee_times ?? []).map((tt) => {
+      const seg = segRows.find((sg) => sg.round_id === r.id && sg.tee_time_id === tt.id);
+      return {
+        teeTimeId: tt.id,
+        playerIds: (tt.tee_time_players ?? []).map((x) => x.player_id),
+        format: ((seg?.format ?? r.format) || "best_ball") as GameShape,
+        style: "match" as const,
+        allowancePct: 100,
+        minUses: 0,
+        partnerPick: "team" as const,
+      };
+    });
+    const ms = (row?.matches ?? []).map((m) => ({
+      id: m.id,
+      points: Number(m.points ?? 0),
+      aPlayers: (m.match_players ?? []).filter((x) => x.side === "A").map((x) => x.player_id),
+      bPlayers: (m.match_players ?? []).filter((x) => x.side === "B").map((x) => x.player_id),
+    }));
+    const worked = roundPointsAvailable({ matches: ms, groups, format: r.format, netPointOverride: netOverride });
+    if (worked > 0) r.pointsAvailable = worked;
+  }
 
   const matches: Match[] = roundRows.flatMap((roundRow) =>
     (roundRow.matches ?? [])
@@ -455,6 +512,9 @@ export async function loadTripState(
 
   const trip = mapTrip(tripRow);
   trip.totalPoints = derivedTotalPoints;
+  // Win / retain: an organizer's number wins; otherwise just over half / half.
+  if (!(trip.winningNumber > 0)) trip.winningNumber = derivedTotalPoints / 2 + 0.5;
+  if (!(trip.retainNumber > 0)) trip.retainNumber = derivedTotalPoints / 2;
 
   const ac = (awardConfigResult.data ?? null) as
     | { voting_enabled?: boolean }
@@ -488,6 +548,7 @@ export async function loadTripState(
       votingEnabled,
       votes,
       seenRounds,
+      roundResults,
     },
     teamDbIds,
   };
@@ -696,10 +757,15 @@ export async function persistManualResult(
   matchId: string,
   result: Winner
 ) {
-  const { error } = await supabase
+  // An organizer's call: marked 'manual' so closing the round never overrides
+  // it. Clearing it hands the match back to the scores.
+  let { error } = await supabase
     .from("matches")
-    .update({ manual_result: result })
+    .update({ manual_result: result, result_source: result ? "manual" : null, result_label: null })
     .eq("id", matchId);
+  if (error && /result_source|result_label/.test(error.message)) {
+    ({ error } = await supabase.from("matches").update({ manual_result: result }).eq("id", matchId));
+  }
   throwIf(error, "update manual result");
 }
 

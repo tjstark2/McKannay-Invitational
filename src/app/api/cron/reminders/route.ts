@@ -11,6 +11,7 @@ import {
 } from "@/lib/server/push";
 import { runLifecycle } from "@/lib/server/roundEngine";
 import { polishPendingAwards } from "@/lib/server/roundAwards";
+import { logServerError } from "@/lib/server/errorLog";
 
 /**
  * The heartbeat. Run it EVERY 10 MINUTES from cron-job.org - hourly is too
@@ -66,6 +67,27 @@ export async function GET(req: Request) {
     result.awards = await polishPendingAwards(admin, 1);
   } catch (e) {
     result.errors.push(`awards: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Anything that failed goes in the crash log too, so it's seen without
+  // reading cron-job.org's history. Then tidy reports older than 30 days.
+  for (const err of result.errors) await logServerError(admin, "cron", new Error(err));
+  // Heartbeat for tourneybirdie.com/setup: proves the 10-minute job is running.
+  try {
+    await admin.from("system_status").upsert(
+      { key: "cron", value: { errors: result.errors.slice(0, 20) }, updated_at: new Date().toISOString() },
+      { onConflict: "key" }
+    );
+  } catch {
+    /* table not created yet */
+  }
+  try {
+    await admin
+      .from("error_log")
+      .delete()
+      .lt("created_at", new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString());
+  } catch {
+    /* table not created yet - fine */
   }
 
   return NextResponse.json({ ok: result.errors.length === 0, ...result });

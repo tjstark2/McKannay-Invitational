@@ -42,7 +42,8 @@ export function BirdGate() {
 
   useEffect(() => {
     if (loading || !user || settled.current) return;
-    if (EXEMPT.has(pathname)) return;
+    // The public live board is for people at home - never detour them.
+    if (EXEMPT.has(pathname) || pathname.startsWith("/watch/") || pathname === "/setup") return;
     let active = true;
     (async () => {
       const mine = await fetchMyAvatar().catch(() => null);

@@ -99,6 +99,8 @@ export type MatchRow = {
   manual_result: string | null;
   sort_order: number | null;
   match_players: MatchPlayerRow[] | null;
+  result_label?: string | null;
+  result_source?: string | null;
 };
 
 export type RoundRow = {
@@ -117,6 +119,9 @@ export type RoundRow = {
   finished_at?: string | null;
   first_score_at?: string | null;
   last_score_at?: string | null;
+  points_a?: number | null;
+  points_b?: number | null;
+  results_at?: string | null;
   tee_times: TeeTimeRow[] | null;
   matches: MatchRow[] | null;
 };
@@ -165,6 +170,10 @@ export function mapScoringSettings(
     netScoreHandicapAllowance: Number(row?.net_score_handicap_allowance ?? 100),
     netScorePointsOverride:
       row?.net_score_points_override ?? null,
+    maxScore: (() => {
+      const m = (row as unknown as { max_score?: string } | null)?.max_score;
+      return m === "net_double_bogey" || m === "none" || m === "double_par" ? m : undefined;
+    })(),
   };
 }
 
@@ -245,6 +254,11 @@ export function mapRound(row: RoundRow): Round {
     finishedAt: row.finished_at ?? null,
     firstScoreAt: row.first_score_at ?? null,
     lastScoreAt: row.last_score_at ?? null,
+    // Only a closed round's record counts; a reopened round is live again.
+    recorded:
+      row.results_at && row.finished_at
+        ? { a: Number(row.points_a ?? 0), b: Number(row.points_b ?? 0) }
+        : null,
   };
 }
 
@@ -269,6 +283,8 @@ export function mapMatch(
     aPlayers: sideSorted("A"),
     bPlayers: sideSorted("B"),
     manualResult: (row.manual_result as Winner) ?? null,
+    resultLabel: row.result_label ?? null,
+    resultSource: row.result_source === "engine" || row.result_source === "manual" ? row.result_source : null,
   };
 }
 

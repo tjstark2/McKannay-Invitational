@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
 function instruction(names: string[], holes: number[]) {
   return `You are reading a golf scorecard or a screenshot from a golf app (18Birdies, Grint, GolfShot or similar).

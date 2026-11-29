@@ -110,6 +110,10 @@ export type Round = {
   firstScoreAt?: string | null; // first score logged
   /** Latest score entered. Set by the database; the engine closes the round 3h after it. */
   lastScoreAt?: string | null;
+  /** Team points the engine recorded when the round closed (null = not recorded). */
+  recorded?: { a: number; b: number } | null;
+  /** The tournament scores hole by hole (so the engine owns this round's result). */
+  holeByHole?: boolean;
 };
 
 export type ManualMatchResult = Winner;
@@ -122,6 +126,24 @@ export type Match = {
   bPlayers: string[];
   points: number;
   manualResult?: ManualMatchResult;
+  /** "Won 3&2", "Halved", "Won by 2" - recorded when the round closed. */
+  resultLabel?: string | null;
+  /** "engine" (from the scores) or "manual" (an organizer's call). */
+  resultSource?: "engine" | "manual" | null;
+};
+
+/** A player's recorded result for one round. */
+export type RoundResultRow = {
+  roundId: string;
+  playerId: string;
+  gross: number | null;
+  net: number | null;
+  netToPar: number | null;
+  courseHandicap: number | null;
+  playingHandicap: number | null;
+  /** Individual net point share (0-1). */
+  share: number;
+  place: number | null;
 };
 
 export type GroupScore = {
@@ -145,6 +167,8 @@ export type ScoringSettings = {
   singlesHandicapAllowance: number;
   netScoreHandicapAllowance: number;
   netScorePointsOverride?: number | null;
+  /** Max score per hole: "double_par" (default), "net_double_bogey" or "none". */
+  maxScore?: "double_par" | "net_double_bogey" | "none";
 };
 
 export type MatchResult = {
@@ -196,6 +220,8 @@ export type TripState = {
   votingEnabled: boolean; // owner/admin toggle (effective only on Pro trips)
   votes: Vote[];
   seenRounds: string[]; // round ids whose results this user has already seen
+  /** Recorded per-player results for closed rounds (hole by hole). */
+  roundResults?: RoundResultRow[];
 };
 export type TripPhoto = {
   id: string;

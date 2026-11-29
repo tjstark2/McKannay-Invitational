@@ -22,11 +22,22 @@ import { authedPost, notify } from "@/lib/notify";
 import { dequeueScore, enqueueScore } from "@/lib/offlineScores";
 import { useOfflineScores } from "@/features/trip/scoring/useOfflineScores";
 import { LiveLeaderboard } from "@/features/trip/screens/LiveLeaderboard";
+import { holesInPlay } from "@/features/trip/scoring/strokeIndex";
 import {
-  allocateForMatch,
-  holesInPlay,
-  type MatchStrokes,
-} from "@/features/trip/scoring/strokeIndex";
+  cardStrokes,
+  computeRound,
+  fullStrokes,
+  gameFor,
+  matchHeadline,
+  matchState,
+  pickUpScore,
+  strokesSentence,
+  type HolePick,
+  type RoundInput,
+} from "@/features/trip/scoring/engine";
+import { useRoundEngine } from "@/features/trip/scoring/useRoundEngine";
+import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
+import { RoundHowItWorks } from "@/features/trip/screens/RoundHowItWorks";
 
 type HoleScore = { playerId: string; hole: number; strokes: number };
 
@@ -147,19 +158,71 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     [holes, round]
   );
 
-  // Strokes for this group, from the tested engine.
-  const allocation: MatchStrokes[] = useMemo(() => {
-    if (!round || groupPlayers.length === 0 || holes.length === 0) return [];
-    const seg = round.segments.find((s) => s.teeTimeId === myTeeTime?.id);
-    return allocateForMatch({
-      players: groupPlayers.map((p) => ({ playerId: p.id, name: p.name, index: p.handicapIndex })),
-      tee: { rating: tee?.rating ?? null, slope: tee?.slope ?? null, par: coursePar },
-      holes,
-      holesCount: (round.holesCount === 9 ? 9 : 18) as 9 | 18,
-      nine: round.nine,
-      allowancePct: seg?.allowancePct ?? 100,
-    });
-  }, [round, groupPlayers, holes, tee, coursePar, myTeeTime]);
+  // The scoring engine's input for this round (locked handicaps, each group's
+  // game, picks, tees, the max-score cap), with this phone's own scores on top
+  // so the card reacts the moment a number is tapped.
+  const eng = useRoundEngine(roundId);
+  const liveRound = useLiveRound();
+  const [pickOverrides, setPickOverrides] = useState<Record<string, string>>({});
+  const groupIds = useMemo(() => groupPlayers.map((p) => p.id), [groupPlayers]);
+  const withScores = useCallback(
+    (list: HoleScore[]): RoundInput | null => {
+      if (!eng.input) return null;
+      const picks: HolePick[] = (eng.input.picks ?? []).filter(
+        (pk) => !pickOverrides[`${pk.matchId}|${pk.side}|${pk.hole}|${pk.kind}`]
+      );
+      for (const [k, playerId] of Object.entries(pickOverrides)) {
+        const [matchId, side, hole, kind] = k.split("|");
+        picks.push({ matchId, side: side as "A" | "B", hole: Number(hole), kind: kind as "ball" | "drive", playerId });
+      }
+      return {
+        ...eng.input,
+        picks,
+        holeScores: list.map((x) => ({ roundId, playerId: x.playerId, hole: x.hole, strokes: x.strokes })),
+      };
+    },
+    [eng.input, pickOverrides, roundId]
+  );
+  const localInput = useMemo(() => withScores(scores), [withScores, scores]);
+  const game = localInput && groupIds.length ? gameFor(localInput, groupIds[0]) : null;
+  const myMatches = useMemo(
+    () =>
+      localInput
+        ? localInput.matches.filter((m) => [...m.aPlayers, ...m.bPlayers].some((id) => groupIds.includes(id)))
+        : [],
+    [localInput, groupIds]
+  );
+  const strokesMap = useMemo(() => (localInput ? cardStrokes(localInput, groupIds) : {}), [localInput, groupIds]);
+  const fullMap = useMemo(() => (localInput ? fullStrokes(localInput) : {}), [localInput]);
+  const maxScore = localInput?.maxScore ?? "none";
+  const roundRes = useMemo(() => (localInput ? computeRound(localInput) : null), [localInput]);
+  // The card as it would be with the numbers just tapped - for "whose score counts".
+  const draftInput = useMemo(() => {
+    if (!localInput) return null;
+    const ids = Object.keys(draft);
+    if (ids.length === 0) return localInput;
+    return {
+      ...localInput,
+      holeScores: [
+        ...localInput.holeScores.filter((x) => !(x.hole === current && ids.includes(x.playerId))),
+        ...ids.map((pid) => ({ roundId, playerId: pid, hole: current, strokes: draft[pid] })),
+      ],
+    };
+  }, [localInput, draft, current, roundId]);
+
+  /** Save whose ball counted / whose drive was used. Shown at once, synced after. */
+  async function savePick(matchId: string, side: "A" | "B", hole: number, playerId: string, kind: "ball" | "drive") {
+    setPickOverrides((o) => ({ ...o, [`${matchId}|${side}|${hole}|${kind}`]: playerId }));
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const { error: e } = await sb.from("hole_picks").upsert(
+      { match_id: matchId, side, hole, kind, player_id: playerId, round_id: roundId, trip_id: trip.id, updated_at: new Date().toISOString() },
+      { onConflict: "match_id,side,hole,kind" }
+    );
+    if (e) setError("That pick didn't save - check your signal and tap it again.");
+    else liveRound.refresh();
+  }
+  const isScramble = game?.format === "scramble";
 
   const scoreFor = (pid: string, hole: number) =>
     scores.find((s) => s.playerId === pid && s.hole === hole)?.strokes ?? null;
@@ -188,6 +251,32 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
 
   const canAdvance = holeInfo ? allInForHole(holeInfo.hole) : false;
   const completedHoles = playable.filter((h) => allInForHole(h.hole)).length;
+
+  // Auto-advance: once every score on the hole is in, the card saves and moves
+  // on after a moment - no "Confirm hole" tap. Holding (or changing a number)
+  // stops it. Rounds with a partner/drive rule wait for the pick instead.
+  const [hold, setHold] = useState(false);
+  const [autoPending, setAutoPending] = useState(false);
+  useEffect(() => {
+    setHold(false);
+  }, [draft]);
+  useEffect(() => {
+    const ruleOn = Boolean(game && game.minUses > 0);
+    const all = groupPlayers.length > 0 && groupPlayers.every((p) => (draft[p.id] ?? scoreFor(p.id, current)) != null);
+    const changed = groupPlayers.some((p) => draft[p.id] != null && draft[p.id] !== scoreFor(p.id, current));
+    if (ruleOn || hold || confirming || !all || !changed) {
+      setAutoPending(false);
+      return;
+    }
+    setAutoPending(true);
+    const t = setTimeout(() => {
+      setAutoPending(false);
+      void confirmHole(current);
+    }, 1500);
+    return () => clearTimeout(t);
+    // confirmHole reads the latest state when it runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, hold, confirming, current, groupPlayers, scores, game]);
 
   /**
    * Write one score. Deliberately silent: no callouts, no pushes, no clubhouse
@@ -422,70 +511,52 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       setCelebrationQueue(bigMoments.slice(1));
     }
 
-    // Match state, computed once for the hole rather than per keystroke.
-    if (groupPlayers.length >= 2) {
-      const teamOf = (id: string) => players.find((x) => x.id === id)?.team ?? "A";
-      const aSide = groupPlayers.filter((p) => teamOf(p.id) === "A");
-      const bSide = groupPlayers.filter((p) => teamOf(p.id) === "B");
-      if (aSide.length > 0 && bSide.length > 0) {
-        const bestNet = (side: typeof groupPlayers, list: HoleScore[]) => {
-          const out: Record<number, number> = {};
-          for (const h of playable) {
-            const nets = side
-              .map((p) => {
-                const sc = list.find((x) => x.playerId === p.id && x.hole === h.hole);
-                if (!sc) return null;
-                return (
-                  sc.strokes -
-                  (allocation.find((a) => a.playerId === p.id)?.byHole[h.hole] ?? 0)
-                );
-              })
-              .filter((n): n is number => n != null);
-            if (nets.length === side.length && nets.length > 0) out[h.hole] = Math.min(...nets);
+    // Match moments (lead changes, close at the turn), from the engine - per
+    // match, with the match's own strokes and game.
+    const before = withScores(listAfter.filter((x) => x.hole !== hole));
+    const after = withScores(listAfter);
+    if (before && after) {
+      for (const m of myMatches) {
+        const b = matchState(before, m);
+        const a = matchState(after, m);
+        if (a.style !== "match" || a.thru <= b.thru) continue;
+        const nameOf = (id: string) => players.find((x) => x.id === id)?.name ?? "";
+        const teamAName = m.aPlayers.map(nameOf).join(" & ");
+        const teamBName = m.bPlayers.map(nameOf).join(" & ");
+        const moments = [
+          detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole),
+          detectCloseAtTurn(a.thru, a.standing, teamAName, teamBName),
+        ].filter((x): x is NonNullable<typeof x> => Boolean(x));
+        for (const mo of moments) {
+          try {
+            await sendMessage(supabase, {
+              tripId: trip.id,
+              userId: user?.id ?? "",
+              body: mo.text,
+              kind: "callout",
+              roundId,
+              hole,
+            });
+          } catch {
+            /* non-blocking */
           }
-          return out;
-        };
-        const listBefore = listAfter.filter((x) => x.hole !== hole);
-        const before = standingFromHoles(bestNet(aSide, listBefore), bestNet(bSide, listBefore));
-        const after = standingFromHoles(bestNet(aSide, listAfter), bestNet(bSide, listAfter));
-        if (after.holesComplete > before.holesComplete) {
-          const teamAName = aSide.map((p) => p.name).join(" & ");
-          const teamBName = bSide.map((p) => p.name).join(" & ");
-          const moments = [
-            detectLeadChange(before.standing, after.standing, teamAName, teamBName, hole),
-            detectCloseAtTurn(after.holesComplete, after.standing, teamAName, teamBName),
-          ].filter((m): m is NonNullable<typeof m> => Boolean(m));
-          for (const m of moments) {
-            try {
-              await sendMessage(supabase, {
-                tripId: trip.id,
-                userId: user?.id ?? "",
-                body: m.text,
-                kind: "callout",
-                roundId,
-                hole,
+          try {
+            if (others.length > 0) {
+              await fetch("/api/push/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  userIds: others,
+                  title: trip.name,
+                  message: mo.text,
+                  category: "live_action",
+                  kind: mo.key,
+                  url: `/t/${trip.joinCode}`,
+                }),
               });
-            } catch {
-              /* non-blocking */
             }
-            try {
-              if (others.length > 0) {
-                await fetch("/api/push/send", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    userIds: others,
-                    title: trip.name,
-                    message: m.text,
-                    category: "live_action",
-                    kind: m.key,
-                    url: `/t/${trip.joinCode}`,
-                  }),
-                });
-              }
-            } catch {
-              /* non-blocking */
-            }
+          } catch {
+            /* non-blocking */
           }
         }
       }
@@ -529,7 +600,12 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     // untouched hole on the way forward used to re-fire every callout on it,
     // which is where the duplicate eagle and hole-in-one pushes came from.
     if (changed.length > 0) {
-      await runHoleEffects(hole, changed, listAfter);
+      // A scramble side shares one score - announce it once per side, not
+      // once per player.
+      const effects = isScramble
+        ? changed.filter((e) => myMatches.some((m) => m.aPlayers[0] === e.pid || m.bPlayers[0] === e.pid))
+        : changed;
+      await runHoleEffects(hole, effects.length ? effects : changed, listAfter);
     }
     setConfirming(false);
     setConfirmedHoles((prev) => (prev.includes(hole) ? prev : [...prev, hole]));
@@ -641,8 +717,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   ).length;
   const allDrafted = groupPlayers.length > 0 && draftedCount === groupPlayers.length;
 
-  const strokesOn = (pid: string, hole: number) =>
-    allocation.find((a) => a.playerId === pid)?.byHole[hole] ?? 0;
+  const strokesOn = (pid: string, hole: number) => strokesMap[pid]?.[hole] ?? 0;
 
   return (
     <div className="space-y-4">
@@ -704,14 +779,45 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         </div>
       ) : null}
 
+      {/* How it works: this round's game, strokes and rules, written from the
+          real settings. Pops up by itself the first time. */}
+      {localInput && game ? (
+        <RoundHowItWorks
+          roundId={roundId}
+          roundTitle={round?.title ?? "This round"}
+          game={game}
+          points={myMatches[0]?.points}
+          groupPlayers={groupPlayers.map((p) => ({ id: p.id, name: p.name }))}
+          strokes={strokesMap}
+          maxScore={maxScore}
+          myPlayerId={myPlayer?.id ?? null}
+          bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
+          matches={myMatches}
+        />
+      ) : null}
+
       {/* strokes explainer */}
       <div className="rounded-2xl bg-[#f7f6f1] p-3">
-        <p className="text-xs font-black uppercase tracking-wide text-slate-500">Strokes this round</p>
-        {allocation.map((a) => (
-          <p key={a.playerId} className="mt-1 text-[13px] leading-5 text-slate-600">
-            {a.summary}
-          </p>
-        ))}
+        <p className="text-xs font-black uppercase tracking-wide text-slate-500">
+          {isScramble ? "Team strokes this round" : "Strokes this round"}
+        </p>
+        {isScramble
+          ? myMatches.flatMap((m) =>
+              (["A", "B"] as const).map((side) => {
+                const ids = side === "A" ? m.aPlayers : m.bPlayers;
+                const label = ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
+                return (
+                  <p key={`${m.id}-${side}`} className="mt-1 text-[13px] leading-5 text-slate-600">
+                    {strokesSentence(label, strokesMap[ids[0]] ?? {})}
+                  </p>
+                );
+              })
+            )
+          : groupPlayers.map((p) => (
+              <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-600">
+                {strokesSentence(p.name, strokesMap[p.id] ?? {})}
+              </p>
+            ))}
       </div>
 
       <div className="rounded-2xl bg-[#f7f6f1] p-3">
@@ -793,27 +899,78 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             </p>
           </div>
 
+          {/* Where each match in this group stands, and the partner rule. */}
+          {myMatches.length > 0 && localInput ? (
+            <div className="mb-3 space-y-1.5">
+              {myMatches.map((m) => {
+                const st = matchState(localInput, m);
+                const nm = (id: string) => players.find((x) => x.id === id)?.name ?? "";
+                const a = m.aPlayers.map(nm).join(" & ");
+                const b = m.bPlayers.map(nm).join(" & ");
+                const needs = [...st.needs.A, ...st.needs.B].filter((n) => groupIds.includes(n.playerId));
+                const left = playable.length - st.thru;
+                return (
+                  <div key={m.id} className={`rounded-xl px-3 py-2 ${st.status === "won" || st.status === "final" ? "bg-amber-50 ring-1 ring-amber-200" : "bg-[#f3efe6]"}`}>
+                    <p className="text-[13px] font-black text-ink">
+                      {matchHeadline(st, a, b)}
+                      {st.thru > 0 && st.status !== "won" && st.status !== "final" && st.status !== "halved" ? (
+                        <span className="font-bold text-slate-500"> · thru {st.thru}</span>
+                      ) : null}
+                    </p>
+                    {st.status === "won" || st.status === "final" ? (
+                      <p className="text-[11px] font-bold text-amber-800">Match decided - keep scoring every hole for the net board and awards.</p>
+                    ) : null}
+                    {game && game.minUses > 0 && needs.length > 0 ? (
+                      <p className="mt-0.5 text-[11px] font-bold text-slate-600">
+                        {isScramble ? "Drives still needed: " : "Holes still needed: "}
+                        {needs.map((n) => `${nm(n.playerId)} ${n.needed === 0 ? "done" : `${n.needed} more`}`).join(" · ")}
+                        {` · ${left} hole${left === 1 ? "" : "s"} left`}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+
           <div className="space-y-2">
-            {groupPlayers.map((p) => {
-              const saved = scoreFor(p.id, holeInfo.hole);
-              const val = draft[p.id] ?? saved;
-              const gets = strokesOn(p.id, holeInfo.hole);
+            {(isScramble
+              ? myMatches.flatMap((m) => [
+                  { key: `${m.id}-A`, ids: m.aPlayers.filter((id) => groupIds.includes(id)) },
+                  { key: `${m.id}-B`, ids: m.bPlayers.filter((id) => groupIds.includes(id)) },
+                ]).filter((r) => r.ids.length > 0)
+              : groupPlayers.map((p) => ({ key: p.id, ids: [p.id] }))
+            ).map((row) => {
+              const lead = groupPlayers.find((x) => x.id === row.ids[0]);
+              if (!lead) return null;
+              const label = row.ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
+              const saved = scoreFor(lead.id, holeInfo.hole);
+              const val = draft[lead.id] ?? saved;
+              const gets = strokesOn(lead.id, holeInfo.hole);
               const opts = scoreOptions(holeInfo.par);
+              const pickUp = pickUpScore(holeInfo.par, fullMap[lead.id]?.[holeInfo.hole] ?? 0, maxScore);
+              const setVal = (n: number) =>
+                setDraft((d) => {
+                  const next = { ...d };
+                  for (const id of row.ids) next[id] = n;
+                  return next;
+                });
               return (
-                <div key={p.id} className="rounded-xl bg-[#f7f6f1] p-2.5">
+                <div key={row.key} className="rounded-xl bg-[#f7f6f1] p-2.5">
                   <div className="flex items-center gap-2">
-                    <PlayerAvatar avatarId={p.avatarId} emoji={p.avatarEmoji} name={p.name} size={28} playerId={p.id} />
+                    <PlayerAvatar avatarId={lead.avatarId} emoji={lead.avatarEmoji} name={lead.name} size={28} playerId={lead.id} />
                     <span className="flex-1 text-[14px] font-black text-ink">
-                      {p.name}
-                      {gets > 0 ? (
+                      {label}
+                      {gets !== 0 ? (
                         <span className="ml-1 text-[12px] font-bold text-accent-dark">
-                          {gets} stroke{gets === 1 ? "" : "s"} here
+                          {"●".repeat(Math.max(0, gets))}
+                          {gets > 0 ? ` ${gets} stroke${gets === 1 ? "" : "s"} here` : ` gives ${-gets} back`}
                         </span>
                       ) : null}
                     </span>
                     {val != null ? (
                       <span className="text-[12px] font-bold text-slate-500">
-                        net {val - gets}
+                        {pickUp != null && val === pickUp ? "picked up · " : ""}net {val - gets}
                       </span>
                     ) : (
                       <span className="text-[12px] font-bold text-slate-400">tap a score</span>
@@ -831,10 +988,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                           key={o.strokes}
                           type="button"
                           disabled={confirming}
-                          aria-label={`${p.name}: ${o.strokes}, ${o.spoken}`}
-                          onClick={() =>
-                            setDraft((d) => ({ ...d, [p.id]: o.strokes }))
-                          }
+                          aria-label={`${label}: ${o.strokes}, ${o.spoken}`}
+                          onClick={() => setVal(o.strokes)}
                           className={`flex flex-col items-center rounded-lg border-[1.5px] py-1.5 ${
                             on ? "border-fairway-900 bg-fairway-900 text-white" : TONE_CLASS[o.tone]
                           }`}
@@ -848,23 +1003,109 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                     })}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const raw = window.prompt(`${p.name} - how many shots on hole ${holeInfo.hole}?`);
-                      const n = Number((raw ?? "").trim());
-                      if (Number.isFinite(n) && n >= 1 && n <= 20) {
-                        setDraft((d) => ({ ...d, [p.id]: n }));
-                      }
-                    }}
-                    className="mt-1 w-full text-[11px] font-bold text-slate-400"
-                  >
-                    Something worse? Enter it by hand
-                  </button>
+                  <div className="mt-1 flex gap-1.5">
+                    {pickUp != null ? (
+                      <button
+                        type="button"
+                        disabled={confirming}
+                        onClick={() => setVal(pickUp)}
+                        className={`flex-1 rounded-lg border-[1.5px] py-1.5 text-[12px] font-black ${
+                          val === pickUp ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                        }`}
+                      >
+                        Pick up ({pickUp})
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const raw = window.prompt(`${label} - how many shots on hole ${holeInfo.hole}?`);
+                        const n = Number((raw ?? "").trim());
+                        if (Number.isFinite(n) && n >= 1 && n <= 20) setVal(n);
+                      }}
+                      className="flex-1 text-[11px] font-bold text-slate-400"
+                    >
+                      Something else? Type it
+                    </button>
+                  </div>
                 </div>
               );
             })}
           </div>
+
+          {/* Partner rule: whose score counts. Drive rule: whose drive. Only
+              shown when it matters for this hole. */}
+          {game && game.minUses > 0 && draftInput ? (
+            <div className="mt-3 space-y-2">
+              {myMatches.flatMap((m) =>
+                (["A", "B"] as const).map((side) => {
+                  const ids = (side === "A" ? m.aPlayers : m.bPlayers).filter((id) => groupIds.includes(id));
+                  if (ids.length < 2) return null;
+                  const hole = holeInfo.hole;
+                  const nm = (id: string) => players.find((x) => x.id === id)?.name ?? "";
+                  if (isScramble) {
+                    const chosen =
+                      pickOverrides[`${m.id}|${side}|${hole}|drive`] ??
+                      (draftInput.picks ?? []).find((pk) => pk.matchId === m.id && pk.side === side && pk.hole === hole && pk.kind === "drive")?.playerId;
+                    return (
+                      <div key={`${m.id}-${side}`} className="rounded-xl border-[1.5px] border-sand-200 p-2.5">
+                        <p className="text-[12px] font-black text-slate-600">Whose drive? ({ids.map(nm).join(" & ")})</p>
+                        <div className="mt-1.5 flex gap-1.5">
+                          {ids.map((id) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => void savePick(m.id, side, hole, id, "drive")}
+                              className={`flex-1 rounded-lg border-[1.5px] py-1.5 text-[13px] font-black ${
+                                chosen === id ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                              }`}
+                            >
+                              {nm(id)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (game.partnerPick !== "team") return null;
+                  const all = ids.every((id) => (draft[id] ?? scoreFor(id, hole)) != null);
+                  if (!all) return null;
+                  const st = matchState(draftInput, m);
+                  const counted = st.counted[side].find((c) => c.hole === hole);
+                  return (
+                    <div key={`${m.id}-${side}`} className="rounded-xl border-[1.5px] border-sand-200 p-2.5">
+                      <p className="text-[12px] font-black text-slate-600">Whose score counts? ({ids.map(nm).join(" & ")})</p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        {ids.map((id) => {
+                          const g = draft[id] ?? scoreFor(id, hole) ?? 0;
+                          const net = g - strokesOn(id, hole);
+                          const on = counted?.playerId === id;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              disabled={Boolean(counted?.locked)}
+                              onClick={() => void savePick(m.id, side, hole, id, "ball")}
+                              className={`flex-1 rounded-lg border-[1.5px] py-1.5 text-[13px] font-black disabled:opacity-80 ${
+                                on ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-600"
+                              }`}
+                            >
+                              {nm(id)} {g} <span className="text-[11px] font-bold opacity-80">(net {net})</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {counted?.locked ? (
+                        <p className="mt-1 text-[11px] font-bold text-amber-800">🔒 Locked in: {counted.lockReason}</p>
+                      ) : (
+                        <p className="mt-1 text-[11px] font-semibold text-slate-500">The better net is picked for you - tap to use the other score.</p>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : null}
 
           {firstIncomplete && firstIncomplete.hole !== holeInfo.hole ? (
             <button
@@ -901,9 +1142,13 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                 ? "Saving…"
                 : !allDrafted
                 ? `${groupPlayers.length - draftedCount} still to score`
+                : autoPending
+                ? "Saving - next hole…"
+                : allInForHole(holeInfo.hole) && !Object.keys(draft).length
+                ? `Hole ${holeInfo.hole} saved`
                 : allInForHole(holeInfo.hole)
                 ? `Save changes to hole ${holeInfo.hole}`
-                : `Confirm hole ${holeInfo.hole}`}
+                : `Save hole ${holeInfo.hole}`}
             </button>
             <button
               type="button"
@@ -918,10 +1163,21 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             </button>
           </div>
 
-          <p className="mt-2 text-center text-[12px] leading-5 text-slate-500">
-            Nothing is saved or announced until you confirm. Check the numbers
-            first - a confirmed hole sends the callouts.
-          </p>
+          {autoPending ? (
+            <button
+              type="button"
+              onClick={() => setHold(true)}
+              className="mt-2 w-full rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-black text-amber-900"
+            >
+              All in - moving to the next hole. Tap to hold and check.
+            </button>
+          ) : (
+            <p className="mt-2 text-center text-[12px] leading-5 text-slate-500">
+              {game && game.minUses > 0
+                ? "Pick whose score counts, then save the hole."
+                : "Once every score is in, the hole saves and the card moves on. Callouts go out after it saves."}
+            </p>
+          )}
         </div>
       ) : null}
 

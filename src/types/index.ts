@@ -8,6 +8,7 @@ export type {
   PhotoReaction,
   Player,
   Round,
+  RoundResultRow,
   RoundFormat,
   ScoreEntry,
   ScoringSettings,

@@ -13,6 +13,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildRoundAwards } from "@/features/awards/build";
+import { loadRoundInput } from "@/lib/supabase/roundInput";
 import { COPY_SYSTEM, copyPrompt, mergeCopy, parseCopyReply, type AwardWithNames } from "@/features/awards/copy";
 import type { PlayerFacts } from "@/features/awards/detectors";
 import type { Stage } from "@/features/awards/moments";
@@ -23,7 +24,7 @@ import { loadRoundSetups } from "@/lib/supabase/roundSegments";
 import { onceForRound } from "@/lib/server/push";
 import { computeTripResult, type PlayerRow, type Trip } from "@/lib/server/roundEngine";
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 /** Long enough for one call, short enough that a hung model never matters. */
 const AI_TIMEOUT_MS = 25_000;
 
@@ -116,7 +117,20 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
     }
 
     const tee = tees.find((x) => x.id === setup.teeId) ?? tees[0] ?? null;
+    // The same engine input the scorecard and results use: locked handicaps,
+    // each group's game and allowance, per-player tees, the max-score cap.
+    const loaded = await loadRoundInput(
+      admin,
+      tripId,
+      setup,
+      field.map((p) => {
+        const code = p.team_id ? codeOf.get(p.team_id) : null;
+        return { id: p.id, name: p.display_name, handicapIndex: p.handicap_index ?? 0, team: code === "A" || code === "B" ? code : null };
+      }),
+      { holeScores }
+    );
     const built = buildRoundAwards({
+      engineInput: loaded?.input,
       roundId,
       holes,
       holesCount: (setup.holesCount === 9 ? 9 : 18) as 9 | 18,

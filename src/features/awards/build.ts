@@ -14,8 +14,18 @@
 import { computeMatchFacts, computePlayerFacts, median, type MatchFacts, type PlayerFacts } from "@/features/awards/detectors";
 import type { Stage, Standing } from "@/features/awards/moments";
 import { selectAwards, type Award } from "@/features/awards/select";
-import { liveMatchStates, type HoleScoreLite } from "@/features/trip/scoring/liveStandings";
-import { allocateForMatch, holesInPlay } from "@/features/trip/scoring/strokeIndex";
+import type { HoleScoreLite } from "@/features/trip/scoring/liveStandings";
+import {
+  allocate,
+  courseHandicap,
+  defaultStyle,
+  holesInPlay,
+  isMatchFormat,
+  matchState,
+  playingHandicap,
+  type GameShape,
+  type RoundInput,
+} from "@/features/trip/scoring/engine";
 
 export type BuildInput = {
   roundId: string;
@@ -35,6 +45,12 @@ export type BuildInput = {
   /** Team points after this round. */
   points: { a: number; b: number };
   stage: Stage;
+  /**
+   * The full engine input (groups with their games, picks, tees, locked
+   * handicaps, max score). When given, awards use exactly the maths the
+   * scorecard and results use.
+   */
+  engineInput?: RoundInput;
 };
 
 export type BuiltAwards = {
@@ -62,19 +78,40 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
   const inPlay = new Set(playable.map((h) => h.hole));
   const scores = input.holeScores.filter((s) => s.roundId === input.roundId && inPlay.has(s.hole));
 
+  const fmt = (input.format ?? "best_ball") as GameShape;
+  const eng: RoundInput = input.engineInput ?? {
+    roundId: input.roundId,
+    format: fmt,
+    holes: input.holes,
+    holesCount: input.holesCount,
+    nine: input.nine,
+    tee: { rating: input.tee.rating, slope: input.tee.slope },
+    players: input.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      handicapIndex: p.handicapIndex,
+      team: p.team === "A" || p.team === "B" ? p.team : null,
+    })),
+    groups: input.groups.map((g) => ({
+      teeTimeId: null,
+      playerIds: g.playerIds,
+      format: fmt,
+      style: defaultStyle(fmt),
+      allowancePct: g.allowancePct,
+      minUses: 0,
+      partnerPick: "team" as const,
+    })),
+    matches: input.matches.map((m) => ({ ...m, points: 1 })),
+    holeScores: scores,
+  };
+  const par = input.holes.reduce((sum, h) => sum + h.par, 0) || input.tee.par || 72;
+
   // ---- players, off their full course handicap ----------------------------
   const full = new Map<string, Record<number, number>>();
-  for (const p of input.players) {
-    const [a] = allocateForMatch({
-      players: [{ playerId: p.id, name: p.name, index: p.handicapIndex }],
-      tee: input.tee,
-      holes: input.holes,
-      holesCount: input.holesCount,
-      nine: input.nine,
-      allowancePct: 100,
-      basis: "full",
-    });
-    full.set(p.id, a?.byHole ?? {});
+  for (const p of eng.players) {
+    const tee = eng.playerTees?.[p.id] ?? eng.tee;
+    const ph = playingHandicap(courseHandicap(p.handicapIndex, tee, par), 100, input.holesCount);
+    full.set(p.id, allocate(playable, ph));
   }
 
   const cardOf = (id: string) => {
@@ -98,51 +135,24 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
   const facts = raw.map((f) => ({ ...f, vsField: field - f.netToPar }));
 
   // ---- matches, off the match's own strokes -------------------------------
-  const relative = new Map<string, number>();
-  for (const g of input.groups) {
-    const group = g.playerIds
-      .map((id) => input.players.find((p) => p.id === id))
-      .filter((p): p is NonNullable<typeof p> => Boolean(p));
-    if (group.length === 0) continue;
-    allocateForMatch({
-      players: group.map((p) => ({ playerId: p.id, name: p.name, index: p.handicapIndex })),
-      tee: input.tee,
-      holes: input.holes,
-      holesCount: input.holesCount,
-      nine: input.nine,
-      allowancePct: g.allowancePct,
-      basis: "relative",
-    }).forEach((a) => relative.set(a.playerId, Object.values(a.byHole).reduce((s, n) => s + n, 0)));
-  }
-  // A side's shots, averaged so a pair isn't counted as twice the underdog.
-  const sideShots = (ids: string[]) =>
-    ids.length ? Math.round(ids.reduce((s, id) => s + (relative.get(id) ?? 0), 0) / ids.length) : 0;
-
-  const states = liveMatchStates(
-    {
-      roundId: input.roundId,
-      groups: input.groups,
-      holes: input.holes,
-      holesCount: input.holesCount,
-      nine: input.nine,
-      tee: input.tee,
-      players: input.players.map((p) => ({ id: p.id, name: p.name, handicapIndex: p.handicapIndex })),
-      holeScores: scores,
-      format: input.format,
-    },
-    input.matches
-  );
-  const matchFacts = input.matches
+  const engScores = { ...eng, holeScores: scores };
+  const matchFacts = eng.matches
     .map((m) => {
-      const st = states.find((s) => s.matchId === m.id);
-      if (!st) return null;
+      const st = matchState(engScores, m);
+      if (!isMatchFormat(st.format)) return null;
+      // A side's shots, averaged so a pair isn't counted as twice the underdog.
+      const shots = (side: "A" | "B", ids: string[]) => {
+        if (st.format === "scramble") return st.sideStrokes.find((x) => x.side === side)?.strokes ?? 0;
+        const own = st.playerStrokes.filter((x) => ids.includes(x.playerId));
+        return own.length ? Math.round(own.reduce((sum, x) => sum + x.strokes, 0) / own.length) : 0;
+      };
       return computeMatchFacts({
         matchId: m.id,
         aPlayers: m.aPlayers,
         bPlayers: m.bPlayers,
-        holes: st.holes,
-        strokesA: sideShots(m.aPlayers),
-        strokesB: sideShots(m.bPlayers),
+        holes: st.holes.map((h) => ({ hole: h.hole, winner: h.winner })),
+        strokesA: shots("A", m.aPlayers),
+        strokesB: shots("B", m.bPlayers),
       });
     })
     .filter((m): m is MatchFacts => m != null);

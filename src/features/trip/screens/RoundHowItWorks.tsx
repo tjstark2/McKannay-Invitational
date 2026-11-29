@@ -1,0 +1,131 @@
+"use client";
+
+// "How it works" for a round: the game, your match, everyone's strokes and the
+// rules that change scores - written from the round's real settings. It pops
+// up by itself the first time someone opens the round on a phone, then lives
+// behind a button.
+
+import { useEffect, useState } from "react";
+import { gameSummary, GAME_NAMES, maxScoreLine, styleName } from "@/features/trip/scoring/howItWorks";
+import { strokesSentence, type EngineGroup, type EngineMatch, type MaxScore } from "@/features/trip/scoring/engine";
+
+const seenKey = (roundId: string) => `tb-how-it-works-${roundId}`;
+
+export function RoundHowItWorks({
+  roundId,
+  roundTitle,
+  game,
+  points,
+  groupPlayers,
+  strokes,
+  maxScore,
+  myPlayerId,
+  bonusNet,
+  matches,
+}: {
+  roundId: string;
+  roundTitle: string;
+  game: EngineGroup;
+  points?: number;
+  groupPlayers: { id: string; name: string }[];
+  strokes: Record<string, Record<number, number>>;
+  maxScore: MaxScore;
+  myPlayerId: string | null;
+  bonusNet: number;
+  matches: EngineMatch[];
+}) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(seenKey(roundId))) setOpen(true);
+    } catch {
+      /* private mode: just don't auto-open */
+    }
+  }, [roundId]);
+
+  function close() {
+    setOpen(false);
+    try {
+      window.localStorage.setItem(seenKey(roundId), "1");
+    } catch {
+      /* fine */
+    }
+  }
+
+  const nameOf = (id: string) => groupPlayers.find((p) => p.id === id)?.name ?? "";
+  const mine = matches.find((m) => myPlayerId && [...m.aPlayers, ...m.bPlayers].includes(myPlayerId)) ?? matches[0];
+  const title = `${GAME_NAMES[game.format] ?? "Round"}${game.format === "net_score" || game.format === "casual" ? "" : `, ${styleName(game.style)}`}`;
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center justify-between rounded-2xl border-[1.5px] border-fairway-900/20 bg-white px-4 py-3 text-left"
+      >
+        <span>
+          <span className="block text-xs font-black uppercase tracking-wide text-slate-500">How it works</span>
+          <span className="block text-[14px] font-black text-ink">{title}</span>
+        </span>
+        <span className="text-[13px] font-black text-fairway-900">Open</span>
+      </button>
+
+      {open ? (
+        <div className="fixed inset-0 z-[170] flex items-end justify-center bg-black/60 sm:items-center" onClick={close}>
+          <div
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label={`How ${roundTitle} works`}
+          >
+            <p className="text-xs font-black uppercase tracking-wide text-slate-500">How it works</p>
+            <h2 className="mt-1 font-anton text-2xl tracking-tight text-ink">{roundTitle}: {title}</h2>
+
+            <p className="mt-3 text-[14px] leading-6 text-slate-700">{gameSummary(game, points)}</p>
+
+            {mine && mine.aPlayers.length && mine.bPlayers.length ? (
+              <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
+                <p className="text-xs font-black uppercase tracking-wide text-slate-500">Your match</p>
+                <p className="mt-1 text-[14px] font-black text-ink">
+                  {mine.aPlayers.map(nameOf).join(" & ")} vs {mine.bPlayers.map(nameOf).join(" & ")}
+                </p>
+              </div>
+            ) : null}
+
+            <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-slate-500">Strokes</p>
+              {game.format === "scramble"
+                ? matches.flatMap((m) =>
+                    [m.aPlayers, m.bPlayers].map((ids, i) => (
+                      <p key={`${m.id}-${i}`} className="mt-1 text-[13px] leading-5 text-slate-700">
+                        {strokesSentence(ids.map(nameOf).join(" & "), strokes[ids[0]] ?? {})}
+                      </p>
+                    ))
+                  )
+                : groupPlayers.map((p) => (
+                    <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-700">
+                      {strokesSentence(p.id === myPlayerId ? "You" : p.name, strokes[p.id] ?? {}).replace(/^You gets/, "You get").replace(/^You plays/, "You play")}
+                    </p>
+                  ))}
+              <p className="mt-2 text-[11px] font-semibold text-slate-500">A dot on the scorecard marks each hole where a stroke applies.</p>
+            </div>
+
+            <ul className="mt-3 space-y-1.5 text-[13px] leading-5 text-slate-700">
+              {maxScoreLine(maxScore) ? <li>• {maxScoreLine(maxScore)}</li> : null}
+              {bonusNet > 0 ? (
+                <li>• Bonus: individual net runs across everyone today - the lowest {bonusNet} net cards score a point each for their team.</li>
+              ) : null}
+              <li>• Enter your gross on every hole - the app works out the net, the match and the points.</li>
+              <li>• Keep scoring every hole, even once your match is decided. House rules are on the Rules screen.</li>
+            </ul>
+
+            <button type="button" onClick={close} className="mt-4 w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white">
+              Got it - let&apos;s play
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

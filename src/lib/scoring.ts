@@ -1,4 +1,5 @@
 import type {
+  RoundResultRow,
   Course,
   LeaderboardRow,
   Match,
@@ -276,6 +277,34 @@ export function resolveMatch(
       status: "open",
       winner: null,
       label: "Missing round",
+      waitingOn: [],
+    };
+  }
+
+  // A recorded result always wins: the engine's (from the scores, when the
+  // round closed) or an organizer's call. It used to be ignored for singles,
+  // which were then judged on total net strokes - the wrong winner whenever
+  // someone won more holes but posted a higher total.
+  if (match.manualResult) {
+    const isManual = match.resultSource === "manual" || (!match.resultSource && !round.holeByHole);
+    return {
+      status: "final",
+      winner: match.manualResult,
+      label:
+        match.resultLabel ??
+        (match.manualResult === "T" ? "Halved" : `Team ${match.manualResult} wins`),
+      waitingOn: [],
+      isManual,
+    };
+  }
+
+  // Hole-by-hole tournaments: the scoring engine owns the result. Until the
+  // round closes, where the match stands lives on the live screens.
+  if (round.holeByHole) {
+    return {
+      status: "open",
+      winner: null,
+      label: round.finishedAt ? "No result recorded" : round.startedAt ? "In play" : "Not started",
       waitingOn: [],
     };
   }
@@ -615,6 +644,8 @@ export function calculateCurrentRoundConfirmedPoints(
   courses: Course[],
   scoringSettings: ScoringSettings
 ): Record<TeamId, number> {
+  if (round.recorded) return { A: round.recorded.a, B: round.recorded.b };
+  if (round.holeByHole && !round.finishedAt) return { A: 0, B: 0 };
   if (round.format === "net_score") {
     return calculateNetScorePoints(players, round, scores, courses, scoringSettings);
   }
@@ -639,6 +670,8 @@ export function calculateCurrentRoundProjectedPoints(
   courses: Course[],
   scoringSettings: ScoringSettings
 ): Record<TeamId, number> {
+  if (round.recorded) return { A: round.recorded.a, B: round.recorded.b };
+  if (round.holeByHole && !round.finishedAt) return { A: 0, B: 0 };
   if (round.format === "net_score") {
     return calculateProjectedNetScorePoints(
       players,
@@ -760,16 +793,30 @@ export function calculateTeamPoints(
   courses: Course[],
   scoringSettings: ScoringSettings
 ): Record<TeamId, number> {
+  // Rounds the engine recorded count exactly as recorded. A hole-by-hole round
+  // still being played counts nothing here - the "If it ended now" card shows
+  // it. Older rounds (MCK2026) and basic 9/18 rounds keep the original maths.
+  const recorded = rounds.filter((r) => r.recorded);
+  const live = rounds.filter((r) => !r.recorded && r.holeByHole && !r.finishedAt);
+  const legacy = rounds.filter((r) => !recorded.includes(r) && !live.includes(r));
+  const legacyIds = new Set(legacy.map((r) => r.id));
+  const base = recorded.reduce(
+    (acc, r) => ({ A: acc.A + (r.recorded?.a ?? 0), B: acc.B + (r.recorded?.b ?? 0) }),
+    { A: 0, B: 0 } as Record<TeamId, number>
+  );
+
   const matchPoints = calculateMatchPoints(
-    matches,
+    matches.filter((m) => legacyIds.has(m.roundId)),
     players,
-    rounds,
+    legacy,
     scores,
     courses,
     scoringSettings
   );
+  matchPoints.A += base.A;
+  matchPoints.B += base.B;
 
-  const netRounds = rounds.filter((round) => round.format === "net_score");
+  const netRounds = legacy.filter((round) => round.format === "net_score");
 
   const netPoints = netRounds.reduce<Record<TeamId, number>>(
     (acc, round) => {
@@ -801,33 +848,28 @@ export function buildLeaderboard(
   matches: Match[],
   scores: ScoreEntry[],
   courses: Course[],
-  scoringSettings: ScoringSettings
+  scoringSettings: ScoringSettings,
+  /** Recorded results (hole by hole). When a round has one, it's used as is. */
+  roundResults: RoundResultRow[] = []
 ): LeaderboardRow[] {
+  const recordedRounds = new Set(roundResults.map((r) => r.roundId));
   return players
     .map((player) => {
+      const recorded = roundResults.filter((r) => r.playerId === player.id && r.netToPar != null);
       const playerScores = scores.filter(
         (score): score is ScoreEntry & { grossScore: number } =>
-          score.playerId === player.id && hasFinalScore(score)
+          score.playerId === player.id && hasFinalScore(score) && !recordedRounds.has(score.roundId)
       );
 
-      const totalNetToPar = playerScores.reduce((sum, score) => {
-        const round = getRound(rounds, score.roundId);
+      const totalNetToPar =
+        recorded.reduce((sum, r) => sum + (r.netToPar ?? 0), 0) +
+        playerScores.reduce((sum, score) => {
+          const round = getRound(rounds, score.roundId);
+          if (!round) return sum;
+          return sum + playerNetToPar(player, round, score.grossScore, courses, scoringSettings);
+        }, 0);
 
-        if (!round) return sum;
-
-        return (
-          sum +
-          playerNetToPar(
-            player,
-            round,
-            score.grossScore,
-            courses,
-            scoringSettings
-          )
-        );
-      }, 0);
-
-      const pointsWon = matches.reduce((sum, match) => {
+      const matchPts = matches.reduce((sum, match) => {
         const result = resolveMatch(
           match,
           players,
@@ -849,15 +891,16 @@ export function buildLeaderboard(
 
         return sum;
       }, 0);
+      // Individual net points earned in recorded rounds.
+      const pointsWon = matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0);
+      const roundsPlayed = recorded.length + playerScores.length;
 
       return {
         player,
-        roundsPlayed: playerScores.length,
+        roundsPlayed,
         pointsWon,
         totalNetToPar,
-        averageNetToPar: playerScores.length
-          ? totalNetToPar / playerScores.length
-          : null,
+        averageNetToPar: roundsPlayed ? totalNetToPar / roundsPlayed : null,
       };
     })
     .sort((a, b) => {

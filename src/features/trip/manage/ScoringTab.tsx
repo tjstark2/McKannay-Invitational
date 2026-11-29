@@ -1,0 +1,173 @@
+"use client";
+
+// Manage > Scoring: the rules that change scores, in one place. Max score per
+// hole, and the points race (worked out from the rounds, with an override).
+
+import { useCallback, useEffect, useState } from "react";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { loadRoundSetups } from "@/lib/supabase/roundSegments";
+import { groupsFor, loadMaxScore } from "@/lib/supabase/roundInput";
+import { roundPointsAvailable, type MaxScore } from "@/features/trip/scoring/engine";
+import { loadTripSettings, saveTripSettings } from "@/lib/supabase/tripSettings";
+
+const OPTIONS: { id: MaxScore; name: string; line: string }[] = [
+  { id: "double_par", name: "Double par", line: "No hole counts for more than 2 x par (8 on a par 4). The most common trip rule." },
+  { id: "net_double_bogey", name: "Net double bogey", line: "Par + 2 + the strokes you get on the hole. The official cap for posting scores." },
+  { id: "none", name: "No cap", line: "Every stroke counts. Slowest, and one blow-up hole can decide a round." },
+];
+
+export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: boolean }) {
+  const [maxScore, setMaxScore] = useState<MaxScore | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [total, setTotal] = useState<number | null>(null);
+  const [win, setWin] = useState<string>("");
+  const [retain, setRetain] = useState<string>("");
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    const [ms, setups, settings, mres, check] = await Promise.all([
+      loadMaxScore(sb, tripId),
+      loadRoundSetups(sb, tripId),
+      loadTripSettings(sb, tripId),
+      sb.from("matches").select("id,round_id,points,match_players(player_id,side)").in(
+        "round_id",
+        (await sb.from("rounds").select("id").eq("trip_id", tripId)).data?.map((r: { id: string }) => r.id) ?? []
+      ),
+      sb.from("scoring_settings").select("max_score").eq("trip_id", tripId).maybeSingle(),
+    ]);
+    setMissing(Boolean(check.error));
+    setMaxScore(check.error ? null : ms.maxScore);
+    const matches = (mres.data ?? []) as { id: string; round_id: string; points: number | null; match_players: { player_id: string; side: string }[] }[];
+    const t = setups.reduce(
+      (sum, r) =>
+        sum +
+        roundPointsAvailable({
+          format: r.format,
+          groups: groupsFor(r),
+          netPointOverride: ms.netOverride,
+          matches: matches
+            .filter((m) => m.round_id === r.id)
+            .map((m) => ({
+              id: m.id,
+              points: Number(m.points ?? 0),
+              aPlayers: m.match_players.filter((x) => x.side === "A").map((x) => x.player_id),
+              bPlayers: m.match_players.filter((x) => x.side === "B").map((x) => x.player_id),
+            })),
+        }),
+      0
+    );
+    setTotal(t);
+    setWin(settings?.winningNumber ? String(settings.winningNumber) : "");
+    setRetain(settings?.retainNumber ? String(settings.retainNumber) : "");
+  }, [tripId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function pickMax(m: MaxScore) {
+    const sb = getSupabaseClient();
+    if (!sb || !canManage) return;
+    setMaxScore(m);
+    const { data, error } = await sb.from("scoring_settings").update({ max_score: m }).eq("trip_id", tripId).select("trip_id");
+    if (error || !data?.length) {
+      const ins = await sb.from("scoring_settings").upsert({ trip_id: tripId, max_score: m }, { onConflict: "trip_id" });
+      if (ins.error) return setMsg("Couldn't save - only organizers can change this.");
+    }
+    setMsg("Saved");
+    setTimeout(() => setMsg(null), 1800);
+  }
+
+  async function saveRace() {
+    const sb = getSupabaseClient();
+    if (!sb || !canManage) return;
+    const res = await saveTripSettings(sb, tripId, {
+      winningNumber: win === "" ? null : Number(win),
+      retainNumber: retain === "" ? null : Number(retain),
+    });
+    setMsg(res.ok ? "Saved" : res.error || "Couldn't save");
+    setTimeout(() => setMsg(null), 1800);
+  }
+
+  const autoWin = total != null ? total / 2 + 0.5 : null;
+  const autoRetain = total != null ? total / 2 : null;
+
+  return (
+    <div className="mt-4 space-y-4">
+      <div className="rounded-2xl border border-line bg-white p-3">
+        <p className="text-xs font-black uppercase tracking-wide text-slate-500">Max score per hole</p>
+        <p className="mt-1 text-[13px] leading-5 text-slate-600">
+          Applies to every game. With a cap on, the scorecard shows a <b>Pick up</b> button that records the capped score.
+        </p>
+        {missing ? (
+          <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-bold text-amber-900">
+            Run bundleJ.sql in Supabase to switch this on. Until then there is no cap.
+          </p>
+        ) : (
+          <div className="mt-2 space-y-1.5">
+            {OPTIONS.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                disabled={!canManage}
+                onClick={() => void pickMax(o.id)}
+                className={`w-full rounded-xl border-[1.5px] px-3 py-2 text-left ${
+                  maxScore === o.id ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-ink"
+                }`}
+              >
+                <span className="block text-[13px] font-black">
+                  {o.name}
+                  {o.id === "double_par" ? " (default)" : ""}
+                </span>
+                <span className={`block text-[11.5px] font-semibold ${maxScore === o.id ? "text-white/80" : "text-slate-500"}`}>{o.line}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-white p-3">
+        <p className="text-xs font-black uppercase tracking-wide text-slate-500">The points race</p>
+        <p className="mt-1 text-[13px] leading-5 text-slate-600">
+          {total == null ? "Working it out…" : (
+            <>
+              <b>{total} points</b> are in play, worked out from every round&apos;s matches and individual net points. A team needs{" "}
+              <b>{win || autoWin}</b> to win; level on <b>{retain || autoRetain}</b> means last year&apos;s champion keeps it.
+            </>
+          )}
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="text-[11px] font-black uppercase text-slate-500">Points to win</span>
+            <input
+              inputMode="decimal"
+              disabled={!canManage}
+              placeholder={autoWin != null ? `${autoWin} (auto)` : ""}
+              value={win}
+              onChange={(e) => setWin(e.target.value.replace(/[^0-9.]/g, ""))}
+              onBlur={() => void saveRace()}
+              className="w-full rounded-xl border-[1.5px] border-sand-200 px-3 py-2 font-bold"
+            />
+          </label>
+          <label className="block">
+            <span className="text-[11px] font-black uppercase text-slate-500">Level (retain)</span>
+            <input
+              inputMode="decimal"
+              disabled={!canManage}
+              placeholder={autoRetain != null ? `${autoRetain} (auto)` : ""}
+              value={retain}
+              onChange={(e) => setRetain(e.target.value.replace(/[^0-9.]/g, ""))}
+              onBlur={() => void saveRace()}
+              className="w-full rounded-xl border-[1.5px] border-sand-200 px-3 py-2 font-bold"
+            />
+          </label>
+        </div>
+        <p className="mt-1 text-[11px] font-semibold text-slate-400">Leave blank to use the automatic numbers - they follow your rounds.</p>
+      </div>
+
+      {msg ? <p className="text-center text-[12px] font-bold text-emerald-700">{msg}</p> : null}
+    </div>
+  );
+}

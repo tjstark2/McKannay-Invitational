@@ -45,6 +45,11 @@ export type LiveRow = {
   netToPar: number;
   /** True once every playable hole has a score. */
   complete: boolean;
+  /**
+   * Net strokes per hole in playing order (hole-by-hole rounds only). Feeds
+   * the countback that splits tied net scores.
+   */
+  netByHole?: number[];
 };
 
 /**
@@ -131,6 +136,12 @@ export function liveRowsForRound(input: LiveRoundInput): LiveRow[] {
       strokesGiven += byHole[s.hole] ?? 0;
     }
     const net = gross - strokesGiven;
+    const netByHole = playable
+      .map((h) => {
+        const sc = played.find((s) => s.hole === h.hole);
+        return sc ? sc.strokes - (byHole[h.hole] ?? 0) : null;
+      })
+      .filter((n): n is number => n != null);
     out.push({
       playerId: p.id,
       thru: played.length,
@@ -141,9 +152,73 @@ export function liveRowsForRound(input: LiveRoundInput): LiveRow[] {
       net,
       netToPar: net - parPlayed,
       complete: played.length === playable.length,
+      netByHole,
     });
   }
-  return out.sort((a, b) => a.netToPar - b.netToPar || b.thru - a.thru);
+  return out.sort(compareLiveRows);
+}
+
+/**
+ * Countback windows for a finished card: back nine, last six, last three,
+ * last hole - the usual golf club rule. A nine-hole card skips the back nine.
+ */
+function countbackKey(row: LiveRow): number[] {
+  const h = row.netByHole ?? [];
+  if (!row.complete || h.length === 0) return [];
+  const sum = (n: number) => h.slice(-n).reduce((a, b) => a + b, 0);
+  const windows = h.length >= 18 ? [9, 6, 3, 1] : [6, 3, 1];
+  return windows.filter((w) => w <= h.length).map(sum);
+}
+
+/**
+ * Who ranks higher on net. Lower net to par first; for two finished cards
+ * level on net, the countback decides (back nine, last 6, last 3, last hole).
+ * Unfinished cards fall back to "more holes played ranks higher".
+ * Returns 0 only for a genuine dead heat.
+ */
+export function compareLiveRows(a: LiveRow, b: LiveRow): number {
+  if (a.netToPar !== b.netToPar) return a.netToPar - b.netToPar;
+  if (a.complete && b.complete) {
+    const ka = countbackKey(a);
+    const kb = countbackKey(b);
+    for (let i = 0; i < Math.min(ka.length, kb.length); i += 1) {
+      if (ka[i] !== kb[i]) return ka[i] - kb[i];
+    }
+    return 0;
+  }
+  return b.thru - a.thru;
+}
+
+/** True when two rows cannot be split by net or countback. */
+export function deadHeat(a: LiveRow, b: LiveRow): boolean {
+  return a.complete && b.complete && compareLiveRows(a, b) === 0;
+}
+
+/**
+ * How much of a point each player earns in a net-score round where the
+ * lowest `count` cards score. Rows must already be sorted with
+ * compareLiveRows. Countback splits most ties; a true dead heat that
+ * straddles the cut shares the remaining points equally (two players tied
+ * for the last point get half each).
+ */
+export function netPointShares(rows: LiveRow[], count: number): Map<string, number> {
+  const out = new Map<string, number>();
+  let i = 0;
+  while (i < rows.length) {
+    let j = i + 1;
+    while (j < rows.length && deadHeat(rows[i], rows[j])) j += 1;
+    const size = j - i;
+    const slots = Math.max(0, Math.min(count, j) - i);
+    const share = slots / size;
+    for (let k = i; k < j; k += 1) out.set(rows[k].playerId, share);
+    i = j;
+  }
+  return out;
+}
+
+/** Why a tied pair was split, for a small "on countback" note. */
+export function wonOnCountback(a: LiveRow, b: LiveRow): boolean {
+  return a.complete && b.complete && a.netToPar === b.netToPar && compareLiveRows(a, b) !== 0;
 }
 
 /**

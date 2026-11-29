@@ -17,10 +17,13 @@ export type Grant = {
   subscriptionId?: string | null;
   amountCents?: number | null;
   currency?: string | null;
+  customerId?: string | null;
+  paymentIntentId?: string | null;
 };
 
 export async function grant(admin: SupabaseClient, g: Grant): Promise<boolean> {
   if (g.product === "pro" && !g.tripId) return false;
+  if (g.customerId) await saveCustomer(admin, g.userId, g.customerId);
   await admin.from("purchases").upsert(
     {
       user_id: g.userId,
@@ -31,6 +34,8 @@ export async function grant(admin: SupabaseClient, g: Grant): Promise<boolean> {
       stripe_subscription_id: g.subscriptionId ?? null,
       amount_cents: g.amountCents ?? null,
       currency: g.currency ?? null,
+      stripe_customer_id: g.customerId ?? null,
+      stripe_payment_intent: g.paymentIntentId ?? null,
       status: "active",
     },
     g.sessionId ? { onConflict: "stripe_session_id", ignoreDuplicates: true } : undefined
@@ -95,8 +100,58 @@ export async function completeSession(admin: SupabaseClient, s: StripeSession): 
     subscriptionId: s.subscription,
     amountCents: s.amount_total,
     currency: s.currency,
+    customerId: s.customer,
+    paymentIntentId: s.payment_intent,
   });
   return ok ? product : null;
+}
+
+/**
+ * Remember someone's Stripe customer, so later checkouts reuse it and
+ * "Manage billing" can open their page. Server-only table: nobody can point
+ * their account at someone else's customer from the browser.
+ */
+export async function saveCustomer(admin: SupabaseClient, userId: string, customerId: string): Promise<void> {
+  await admin
+    .from("billing_customers")
+    .upsert({ user_id: userId, stripe_customer_id: customerId }, { onConflict: "user_id" });
+}
+
+export async function customerFor(admin: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await admin
+    .from("billing_customers")
+    .select("stripe_customer_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return (data as { stripe_customer_id?: string } | null)?.stripe_customer_id ?? null;
+}
+
+/**
+ * A one-off payment was refunded in full: mark it and take the upgrade back.
+ * Pro goes off that tournament (unless another active purchase covers it).
+ * A Boss subscription is not touched here - cancel it in Stripe and the
+ * subscription-ended event removes Boss when the paid month runs out.
+ */
+export async function refundPayment(admin: SupabaseClient, paymentIntentId: string): Promise<void> {
+  const { data } = await admin
+    .from("purchases")
+    .update({ status: "refunded" })
+    .eq("stripe_payment_intent", paymentIntentId)
+    .eq("status", "active")
+    .select("product,trip_id,user_id");
+  for (const row of (data ?? []) as { product: string; trip_id: string | null; user_id: string | null }[]) {
+    if (row.product === "pro" && row.trip_id) {
+      const { count } = await admin
+        .from("purchases")
+        .select("id", { count: "exact", head: true })
+        .eq("trip_id", row.trip_id)
+        .eq("product", "pro")
+        .eq("status", "active");
+      if ((count ?? 0) === 0) {
+        await admin.from("trips").update({ is_pro: false }).eq("id", row.trip_id);
+      }
+    }
+  }
 }
 
 /**

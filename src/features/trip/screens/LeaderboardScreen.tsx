@@ -94,7 +94,7 @@ function AwardCard({
 }
 
 export function LeaderboardScreen() {
-  const { courses, matches, players, rounds, scores, scoringSettings } =
+  const { courses, matches, players, rounds, scores, scoringSettings, roundResults } =
     useTripState();
   // Live round, for hole-by-hole trips. Empty on a basic 9/18 trip, where a
   // round is a single submitted number and there is nothing "during".
@@ -106,7 +106,8 @@ export function LeaderboardScreen() {
     matches,
     scores,
     courses,
-    scoringSettings
+    scoringSettings,
+    roundResults ?? []
   );
 
   const awards = getTournamentAwards(

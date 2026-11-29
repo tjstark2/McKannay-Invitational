@@ -13,6 +13,7 @@ import {
 import { formatPlusMinus, formatRoundFormat } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { useTripState } from "@/features/trip/state/TripStateContext";
+import { HoleMatchDetail } from "@/features/trip/screens/HoleMatchDetail";
 import type { Screen } from "@/types";
 
 export function MatchDetailScreen({
@@ -27,6 +28,8 @@ export function MatchDetailScreen({
 
   const match = matches.find((item) => item.id === matchId) ?? matches[0];
   const round = rounds.find((item) => item.id === match.roundId) ?? rounds[0];
+  // Hole-by-hole tournaments: the engine's view (strokes, holes, the result).
+  if (round?.holeByHole) return <HoleMatchDetail match={match} setActiveScreen={setActiveScreen} />;
   const course = courses.find((item) => item.id === round.courseId) ?? courses[0];
   const isGrouped = round.groupSize != null;
 

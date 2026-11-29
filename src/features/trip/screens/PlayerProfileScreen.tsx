@@ -10,6 +10,7 @@ import {
   netScore,
   playerNetToPar,
   resolveMatch,
+  buildLeaderboard,
 } from "@/lib/scoring";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
@@ -31,6 +32,7 @@ export function PlayerProfileScreen({
     scores,
     teams,
     scoringSettings,
+    roundResults,
   } = useTripState();
 
   const player = players.find((item) => item.id === playerId) ?? players[0];
@@ -50,43 +52,15 @@ export function PlayerProfileScreen({
   const playerScores = scores.filter((score) => score.playerId === player.id);
   const finalPlayerScores = playerScores.filter(hasFinalScore);
 
-  const pointsWon = matches.reduce((sum, match) => {
-    const result = resolveMatch(
-      match,
-      players,
-      rounds,
-      scores,
-      courses,
-      scoringSettings
-    );
-
-    const side = match.aPlayers.includes(player.id)
-      ? "A"
-      : match.bPlayers.includes(player.id)
-      ? "B"
-      : null;
-
-    if (!side) return sum;
-    if (result.winner === side) return sum + match.points;
-    if (result.winner === "T") return sum + match.points / 2;
-    return sum;
-  }, 0);
-
-  const totalNetToPar = finalPlayerScores.reduce((sum, score) => {
-    const round = rounds.find((item) => item.id === score.roundId);
-    if (!round) return sum;
-
-    return (
-      sum +
-      playerNetToPar(
-        player,
-        round,
-        score.grossScore,
-        courses,
-        scoringSettings
-      )
-    );
-  }, 0);
+  // Same numbers as the Leaderboard: recorded results first, then the old maths.
+  const row = buildLeaderboard(players, rounds, matches, scores, courses, scoringSettings, roundResults ?? []).find(
+    (r) => r.player.id === player.id
+  );
+  const pointsWon = row?.pointsWon ?? 0;
+  const totalNetToPar = row?.totalNetToPar ?? 0;
+  const recordedFor = (roundId: string) =>
+    (roundResults ?? []).find((r) => r.roundId === roundId && r.playerId === player.id) ?? null;
+  void finalPlayerScores;
 
   return (
     <div className="space-y-4">
@@ -166,7 +140,8 @@ export function PlayerProfileScreen({
                   )
                 : null;
 
-              const net = hasFinalScore(score)
+              const rec = recordedFor(round.id);
+              const net = rec?.net != null ? rec.net : hasFinalScore(score)
                 ? netScore(
                     player,
                     round,
@@ -176,7 +151,7 @@ export function PlayerProfileScreen({
                   )
                 : null;
 
-              const netToPar = hasFinalScore(score)
+              const netToPar = rec?.netToPar != null ? rec.netToPar : hasFinalScore(score)
                 ? playerNetToPar(
                     player,
                     round,

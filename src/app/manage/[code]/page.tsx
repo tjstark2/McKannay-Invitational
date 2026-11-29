@@ -1,7 +1,7 @@
 "use client";
 
 import { upgradeOrCheckout } from "@/lib/billing";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useParams, useRouter } from "next/navigation";
 import { Check, X, UserPlus, Pencil } from "lucide-react";
@@ -64,6 +64,7 @@ export default function ManagePage() {
   // Handing the tournament over: who it's going to, and any error.
   const [handOverTo, setHandOverTo] = useState<string | null>(null);
   const [upsellBusy, setUpsellBusy] = useState(false);
+  const [settingsKey, setSettingsKey] = useState(0);
   const [upsellError, setUpsellError] = useState<string | null>(null);
   // Back from Stripe: ?upgraded=pro (done) or ?upgraded=pending (paid, still landing).
   const [upgradedNote, setUpgradedNote] = useState<string | null>(null);
@@ -81,6 +82,16 @@ export default function ManagePage() {
     if (v === "pro") setUpgradedNote("You're Pro. Everyone in this tournament has it now.");
     else if (v === "pending") setUpgradedNote("Payment received - Pro switches on within a minute. Refresh if you don't see it.");
   }, []);
+  // Came back from paying for Pro straight after creating: the finish
+  // screen's invite steps and setup tour were skipped, so run the tour now.
+  const tourStarted = useRef(false);
+  useEffect(() => {
+    if (!trip || tourStarted.current) return;
+    if (new URLSearchParams(window.location.search).get("tour") !== "setup") return;
+    tourStarted.current = true;
+    const t = setTimeout(() => startSpotlightTour(buildOrganizerSetup(trip.joinCode, trip.name)), 900);
+    return () => clearTimeout(t);
+  }, [trip]);
   const [handOverError, setHandOverError] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editingSize, setEditingSize] = useState(false);
@@ -580,6 +591,7 @@ export default function ManagePage() {
             canManage={isOwnerViewer}
             tab={mtab}
             joinCode={trip.joinCode}
+            refreshKey={settingsKey}
             onUpsell={(topic) => setUpsell(topic)}
           />
         </div>
@@ -834,6 +846,7 @@ export default function ManagePage() {
             }
             if (r.status === "checkout") return; // off to Stripe
             setUpsell(null);
+            setSettingsKey((k) => k + 1);
             setMtab("pro");
             await refresh(trip);
           }}

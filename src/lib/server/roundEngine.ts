@@ -14,7 +14,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { loadCourseHoles, loadCourseTees } from "@/lib/supabase/courseHoles";
-import { liveMatchStates, liveRowsForRound, type HoleScoreLite } from "@/features/trip/scoring/liveStandings";
+import { liveRowsForRound, netPointShares, type HoleScoreLite } from "@/features/trip/scoring/liveStandings";
+import { closingResult, computeRound, type EnginePlayer } from "@/features/trip/scoring/engine";
+import { loadRoundInput } from "@/lib/supabase/roundInput";
+import { logServerError } from "@/lib/server/errorLog";
 import {
   CLOSE_REMINDER_MINUTES,
   OPEN_LEAD_MINUTES,
@@ -121,62 +124,117 @@ export async function readinessProblems(
 
 // ---------------------------------------------------------------- closing
 
+/** Players with their team code, for the engine. */
+export async function enginePlayers(admin: SupabaseClient, tripId: string, players: PlayerRow[]): Promise<EnginePlayer[]> {
+  const { data: teamRows } = await admin.from("teams").select("id,code").eq("trip_id", tripId);
+  const codeOf = new Map(((teamRows ?? []) as { id: string; code: string }[]).map((t) => [t.id, t.code]));
+  return players.map((p) => {
+    const code = p.team_id ? codeOf.get(p.team_id) : null;
+    return {
+      id: p.id,
+      name: p.display_name,
+      handicapIndex: p.handicap_index ?? 0,
+      team: code === "A" || code === "B" ? code : null,
+    };
+  });
+}
+
 /**
- * Resolve every unresolved match from the hole scores.
+ * Work the round out with the scoring engine and record it: each match's
+ * result and label, each player's net and points share, and the round's team
+ * points. Every screen reads this record, so the result shown is the result
+ * recorded.
  *
- * The app only ever resolved a match if it came through the draw tool, which
- * wrote the result as scores landed. Matches made any other way sat at "no
- * result" forever and their points silently never posted. This computes the
- * result from the actual holes, using the same tested maths as the live view.
+ * A result an organizer set by hand (result_source 'manual') is never
+ * overwritten. Results the engine set before are worked out again, so a
+ * reopened and re-closed round reflects the corrected scores.
  */
-async function resolveMatches(
+async function recordRoundResults(
   admin: SupabaseClient,
+  trip: Trip,
   setup: RoundSetup,
   players: PlayerRow[],
   holeScores: HoleScoreLite[]
-): Promise<void> {
-  if (!setup.courseId) return;
-  const { data } = await admin
-    .from("matches")
-    .select("id,manual_result,match_players(player_id,side)")
-    .eq("round_id", setup.id);
-  const open = ((data ?? []) as MatchRow[]).filter((m) => !m.manual_result);
-  if (open.length === 0) return;
+): Promise<Map<string, number>> {
+  const capped = new Map<string, number>();
+  const ePlayers = await enginePlayers(admin, trip.id, players);
+  const loaded = await loadRoundInput(admin, trip.id, setup, ePlayers, { holeScores });
+  if (!loaded) return capped;
+  const result = computeRound(loaded.input);
 
-  const [holes, tees] = await Promise.all([
-    loadCourseHoles(admin, setup.courseId),
-    loadCourseTees(admin, setup.courseId),
-  ]);
-  const tee = tees.find((t) => t.id === setup.teeId) ?? tees[0] ?? null;
-  const coursePar = holes.reduce((sum, h) => sum + h.par, 0) || 72;
-
-  const states = liveMatchStates(
-    {
-      roundId: setup.id,
-      groups: setup.teeTimes.map((tt) => ({
-        playerIds: tt.playerIds,
-        allowancePct: setup.segments.find((s) => s.teeTimeId === tt.id)?.allowancePct ?? 100,
-      })),
-      holes,
-      holesCount: (setup.holesCount === 9 ? 9 : 18) as 9 | 18,
-      nine: setup.nine,
-      tee: { rating: tee?.rating ?? null, slope: tee?.slope ?? null, par: coursePar },
-      players: players.map((p) => ({ id: p.id, name: p.display_name, handicapIndex: p.handicap_index ?? 0 })),
-      holeScores,
-      format: setup.format,
-    },
-    open.map((m) => ({
-      id: m.id,
-      aPlayers: m.match_players.filter((x) => x.side === "A").map((x) => x.player_id),
-      bPlayers: m.match_players.filter((x) => x.side === "B").map((x) => x.player_id),
-    }))
-  );
-
-  for (const st of states) {
-    if (st.thru === 0) continue; // nobody played it - leave it for a human
-    const result = st.standing > 0 ? "A" : st.standing < 0 ? "B" : "T";
-    await admin.from("matches").update({ manual_result: result }).eq("id", st.matchId);
+  // Which results are an organizer's call? (result_source arrives with bundleJ.sql.)
+  let mres = await admin.from("matches").select("id,points,manual_result,result_source").eq("round_id", setup.id);
+  const hasSource = !mres.error;
+  if (mres.error) {
+    mres = (await admin.from("matches").select("id,points,manual_result").eq("round_id", setup.id)) as typeof mres;
   }
+  const rows = (mres.data ?? []) as { id: string; points: number | null; manual_result: string | null; result_source?: string | null }[];
+  const finalOf = new Map<string, string | null>();
+  for (const m of rows) {
+    const st = result.matches.find((x) => x.matchId === m.id);
+    // Before bundleJ.sql a hand-set result can't be told apart, so only
+    // fill results that are still empty - exactly as before.
+    const manual = hasSource ? m.result_source === "manual" : m.manual_result != null;
+    if (manual || !st) {
+      finalOf.set(m.id, m.manual_result);
+      continue;
+    }
+    const res = closingResult(st);
+    finalOf.set(m.id, res);
+    if (res == null) continue;
+    const upd = await admin
+      .from("matches")
+      .update(hasSource ? { manual_result: res, result_label: st.label, result_source: "engine" } : { manual_result: res })
+      .eq("id", m.id);
+    if (upd.error) await logServerError(admin, "record-results", upd.error, { matchId: m.id });
+  }
+
+  // Team points: matches as recorded (hand-set ones included) + net shares.
+  let a = 0;
+  let b = 0;
+  for (const m of rows) {
+    const pts = Number(m.points ?? 0);
+    const r = finalOf.get(m.id);
+    if (r === "A") a += pts;
+    else if (r === "B") b += pts;
+    else if (r === "T") {
+      a += pts / 2;
+      b += pts / 2;
+    }
+  }
+  const teamOf = new Map(ePlayers.map((p) => [p.id, p.team]));
+  for (const [pid, share] of result.shares) {
+    if (teamOf.get(pid) === "A") a += share;
+    else if (teamOf.get(pid) === "B") b += share;
+  }
+
+  // The record. Missing tables (bundleJ.sql not run) are logged, not fatal.
+  const place = new Map(result.rows.map((r, i) => [r.playerId, i + 1]));
+  const resultRows = result.rows.map((r) => ({
+    round_id: setup.id,
+    player_id: r.playerId,
+    trip_id: trip.id,
+    gross: r.gross,
+    raw_gross: r.rawGross,
+    net: r.net,
+    net_to_par: r.netToPar,
+    course_handicap: r.courseHandicap,
+    playing_handicap: r.playingHandicap,
+    share: result.shares.get(r.playerId) ?? 0,
+    place: place.get(r.playerId) ?? null,
+  }));
+  if (resultRows.length > 0) {
+    await admin.from("round_results").delete().eq("round_id", setup.id);
+    const ins = await admin.from("round_results").insert(resultRows);
+    if (ins.error && !/round_results/.test(ins.error.message)) await logServerError(admin, "record-results", ins.error);
+  }
+  const up = await admin
+    .from("rounds")
+    .update({ points_a: a, points_b: b, results_at: new Date().toISOString() })
+    .eq("id", setup.id);
+  if (up.error && !/points_a|results_at/.test(up.error.message)) await logServerError(admin, "record-results", up.error);
+  for (const r of result.rows) if (r.complete) capped.set(r.playerId, r.gross);
+  return capped;
 }
 
 /**
@@ -190,7 +248,9 @@ async function resolveMatches(
 async function publishTotals(
   admin: SupabaseClient,
   setup: RoundSetup,
-  holeScores: HoleScoreLite[]
+  holeScores: HoleScoreLite[],
+  /** The total that counts, after the max-score cap, from the engine. */
+  capped: Map<string, number> = new Map()
 ): Promise<string[]> {
   const holesNeeded = setup.holesCount === 9 ? 9 : 18;
   const { data: existing } = await admin
@@ -224,8 +284,10 @@ async function publishTotals(
       if (state === "in_progress") incomplete.push(playerId);
       continue;
     }
+    // A signed card already published its own total, and the score lock
+    // refuses a rewrite of a signed card. Screens read round_results anyway.
     if (published.has(playerId)) continue;
-    const gross = [...perHole.values()].reduce((sum, v) => sum + v, 0);
+    const gross = capped.get(playerId) ?? [...perHole.values()].reduce((sum, v) => sum + v, 0);
     const front = holesNeeded === 9
       ? gross
       : [...perHole.entries()].filter(([h]) => h <= 9).reduce((sum, [, v]) => sum + v, 0);
@@ -272,8 +334,25 @@ export async function computeTripResult(
   let a = 0;
   let b = 0;
 
+  // ---- rounds the engine recorded (Bundle J on) ---------------------------
+  // Their points are final as recorded. Older rounds (MCK2026) have none, and
+  // fall through to the original calculation below, untouched.
+  const recorded = new Set<string>();
+  {
+    const res = await admin.from("rounds").select("id,points_a,points_b,results_at").in("id", setups.map((r) => r.id));
+    if (!res.error) {
+      for (const r of (res.data ?? []) as { id: string; points_a: number | null; points_b: number | null; results_at: string | null }[]) {
+        if (!r.results_at) continue;
+        recorded.add(r.id);
+        a += Number(r.points_a ?? 0);
+        b += Number(r.points_b ?? 0);
+      }
+    }
+  }
+  const legacy = setups.filter((r) => !recorded.has(r.id));
+
   // ---- match points -------------------------------------------------------
-  const roundIds = setups.map((r) => r.id);
+  const roundIds = legacy.map((r) => r.id);
   if (roundIds.length > 0) {
     const { data: mRows } = await admin
       .from("matches")
@@ -299,7 +378,7 @@ export async function computeTripResult(
   const override = (settings as { net_score_points_override?: number | null } | null)
     ?.net_score_points_override;
 
-  for (const setup of setups.filter((r) => r.format === "net_score" && r.courseId)) {
+  for (const setup of legacy.filter((r) => r.format === "net_score" && r.courseId)) {
     const [holes, tees, hsRes] = await Promise.all([
       loadCourseHoles(admin, setup.courseId!),
       loadCourseTees(admin, setup.courseId!),
@@ -332,11 +411,14 @@ export async function computeTripResult(
       format: setup.format,
     }).filter((r) => r.complete);
 
-    const count = override && override > 0 ? override : Math.floor(rows.length / 2);
-    for (const r of rows.slice(0, count)) {
-      const code = teamOf(r.playerId);
-      if (code === "A") a += 1;
-      else if (code === "B") b += 1;
+    // Same rule the app shows: countback splits ties, and a true dead heat on
+    // the cut line shares the point.
+    const count = override && override > 0 ? override : Math.floor(players.length / 2);
+    for (const [playerId, share] of netPointShares(rows, count)) {
+      if (share <= 0) continue;
+      const code = teamOf(playerId);
+      if (code === "A") a += share;
+      else if (code === "B") b += share;
     }
   }
 
@@ -391,8 +473,8 @@ export async function finalizeRound(
   // finished and cards are confirmed, so nothing trips over its own lock.
   let incomplete: string[] = [];
   if (trip.scoring_mode === "hole_by_hole") {
-    await resolveMatches(admin, setup, players, holeScores);
-    incomplete = await publishTotals(admin, setup, holeScores);
+    const capped = await recordRoundResults(admin, trip, setup, players, holeScores);
+    incomplete = await publishTotals(admin, setup, holeScores, capped);
   }
 
   // Anyone who never confirmed is confirmed now. Their votes are not counted,

@@ -60,6 +60,7 @@ export function AddScoreScreen() {
     null
   );
   const [pendingConfirm, setPendingConfirm] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // Keep the selected player valid if the list changes.
   useEffect(() => {
@@ -313,17 +314,25 @@ export function AddScoreScreen() {
       )
     : null;
 
-  function commitSave() {
+  async function commitSave() {
     const finalFront = hasFront ? parsedFront : existingFront;
     const finalGross = hasGross ? parsedGross : existingGross;
 
-    upsertScore({
+    // Wait for the save before telling anyone: a push saying "your score is
+    // in" for a save that failed sent people looking for a score that wasn't.
+    const saved = await upsertScore({
       roundId: selectedRound.id,
       playerId: selectedPlayer.id,
       frontNineScore: finalFront,
       grossScore: finalGross,
       enteredBy: user?.id ?? null,
     });
+    if (!saved) {
+      setPendingConfirm(null);
+      setSaveFailed(true);
+      return;
+    }
+    setSaveFailed(false);
 
     // Entering for someone else: tell them. An overwrite of what they already
     // had is essential; a fresh final score on a Pro trip asks them to confirm
@@ -376,7 +385,7 @@ export function AddScoreScreen() {
     if (!canSave) return;
 
     if (canManage) {
-      commitSave();
+      void commitSave();
       return;
     }
 
@@ -400,7 +409,7 @@ export function AddScoreScreen() {
     if (parts.length > 0 || finalizing) {
       setPendingConfirm(message.trim());
     } else {
-      commitSave();
+      void commitSave();
     }
   }
 
@@ -423,6 +432,12 @@ export function AddScoreScreen() {
           className="pointer-events-none absolute -top-4 right-0 h-28 w-auto drop-shadow-[0_10px_14px_rgba(11,36,24,0.35)]"
         />
       </div>
+
+      {saveFailed ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+          That score didn&apos;t save - check your signal and tap save again. Nobody was told about it.
+        </div>
+      ) : null}
 
       {lastSavedScore ? (
         <Card className="border border-green-200 bg-green-50 p-4">
@@ -577,7 +592,7 @@ export function AddScoreScreen() {
                     Cancel
                   </button>
                   <button
-                    onClick={commitSave}
+                    onClick={() => void commitSave()}
                     className="rounded-xl bg-fairway-900 py-3 font-black text-white"
                   >
                     Yes, Save

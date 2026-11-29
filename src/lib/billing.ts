@@ -77,3 +77,23 @@ export function priceNote(cfg: BillingConfig | null, product: "pro" | "boss"): s
   if (product === "pro") return price ? `${price} per tournament. Everyone in it gets Pro.` : "One payment per tournament.";
   return price ? `${price}. Cancel anytime.` : "";
 }
+
+/** Open Stripe's billing page (card, receipts, cancel Boss). */
+export async function openBillingPortal(returnPath = "/profile"): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return "No connection.";
+  const { data } = await sb.auth.getSession();
+  const res = await fetch("/api/billing/portal", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${data.session?.access_token ?? ""}`,
+    },
+    body: JSON.stringify({ returnPath }),
+  }).catch(() => null);
+  if (!res) return "No connection.";
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; url?: string; error?: string };
+  if (!res.ok || !body.ok || !body.url) return body.error ?? "Couldn't open billing.";
+  window.location.href = body.url;
+  return null;
+}

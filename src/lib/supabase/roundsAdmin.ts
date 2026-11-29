@@ -282,7 +282,12 @@ export async function finishRound(
 }
 
 export async function reopenRound(supabase: SupabaseClient, roundId: string): Promise<void> {
-  await supabase.from("rounds").update({ finished_at: null }).eq("id", roundId);
+  // The recorded result goes back to live until the round is closed again,
+  // when the engine re-records it from the corrected scores.
+  const { error } = await supabase.from("rounds").update({ finished_at: null, results_at: null }).eq("id", roundId);
+  if (error && /results_at/.test(error.message)) {
+    await supabase.from("rounds").update({ finished_at: null }).eq("id", roundId);
+  }
 }
 
 export async function setCurrentRound(
@@ -369,13 +374,17 @@ export async function buildMatchesFromSegments(
     const seg = segBy.get(raw.id as string);
     const format = (seg?.format as string) ?? "best_ball";
     const points = Number(seg?.points ?? 1);
-    const perSide = format === "match_play" ? 1 : Math.min(a.length, b.length);
+    // Field games make no matches.
+    if (format === "net_score" || format === "casual") continue;
+    // Singles: one match per pair. Team games: everyone in the group plays,
+    // so a 2 v 1 is a real match (the single against the pair's better ball)
+    // instead of silently dropping a player.
     const count = format === "match_play" ? Math.min(a.length, b.length) : 1;
 
     for (let i = 0; i < count; i++) {
       order += 1;
-      const aSide = format === "match_play" ? [a[i]] : a.slice(0, perSide);
-      const bSide = format === "match_play" ? [b[i]] : b.slice(0, perSide);
+      const aSide = format === "match_play" ? [a[i]] : a;
+      const bSide = format === "match_play" ? [b[i]] : b;
       const ins = await supabase
         .from("matches")
         .insert({

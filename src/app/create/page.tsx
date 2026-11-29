@@ -394,7 +394,7 @@ export default function CreatePage() {
       // this grants it; with billing live it hands back a checkout page,
       // offered on the finish screen rather than yanking them away mid-setup.
       if (wantsPro) {
-        const r = await startUpgrade("pro", { tripId, returnPath: `/manage/${code}` });
+        const r = await startUpgrade("pro", { tripId, returnPath: `/manage/${code}?tour=setup` });
         if (r.status === "granted") setUpgradedNow(true);
         else if (r.status === "checkout") setProCheckoutUrl(r.url);
       }
@@ -431,7 +431,7 @@ export default function CreatePage() {
       }
       if (!createdTripId) return;
       setUpgrading(true);
-      const r = await upgradeOrCheckout("pro", { tripId: createdTripId, returnPath: `/manage/${createdCode}` });
+      const r = await upgradeOrCheckout("pro", { tripId: createdTripId, returnPath: `/manage/${createdCode}?tour=setup` });
       setUpgrading(false);
       if (r.status === "granted") setUpgradedNow(true);
       else if (r.status === "error") setError(r.error);
@@ -458,7 +458,7 @@ export default function CreatePage() {
                     <li key={f.title}>{f.emoji} {f.title}</li>
                   ))}
                 </ul>
-                <p className="mt-3 text-[13px] font-bold text-emerald-900">Next: invite players, assign teams, and start Round 1 on the course.</p>
+                <p className="mt-3 text-[13px] font-bold text-emerald-900">Next: invite players, set the teams, and add each course's holes in Manage. Rounds open by themselves on the day.</p>
               </div>
             ) : (
               <div className="mt-4 rounded-2xl border-[1.5px] border-amber-200 bg-amber-50 p-4 text-left">

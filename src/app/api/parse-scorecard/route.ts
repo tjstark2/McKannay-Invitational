@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 type Hole = { hole: number; par: number; si: number };
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
 const INSTRUCTION = `You are reading a golf scorecard. Extract, for all 18 holes:
 - hole number (1-18)

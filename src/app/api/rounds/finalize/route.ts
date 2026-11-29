@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { configureWebPush, getAdminClient, organizerIds } from "@/lib/server/push";
 import { finalizeRoundById } from "@/lib/server/roundEngine";
 import { claimPolish, polishRoundAwards } from "@/lib/server/roundAwards";
+import { logServerError } from "@/lib/server/errorLog";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -42,7 +43,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Only an organizer can finish a round." }, { status: 403 });
   }
 
-  const result = await finalizeRoundById(admin, roundId);
+  let result: Awaited<ReturnType<typeof finalizeRoundById>>;
+  try {
+    result = await finalizeRoundById(admin, roundId);
+  } catch (e) {
+    await logServerError(admin, "finalize", e, { roundId });
+    return NextResponse.json({ ok: false, error: "Couldn't finish the round - try again." }, { status: 500 });
+  }
   // A manual finish has time to spare, so polish the award lines now rather
   // than waiting for the next cron tick. Same once-only guard as the cron.
   if (result.ok && (await claimPolish(admin, roundId))) {

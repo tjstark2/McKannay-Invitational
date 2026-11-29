@@ -2,6 +2,10 @@
 
 import { addDays, dateLabelFor } from "@/lib/roundDates";
 
+import { GameEditor } from "@/features/trip/manage/GameEditor";
+import { PlayerTees } from "@/features/trip/manage/PlayerTees";
+import { RoundQuickSetup, RoundReview } from "@/features/trip/manage/RoundQuickSetup";
+import { defaultStyle, officialAllowance } from "@/features/trip/scoring/engine";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { TripStateProvider } from "@/features/trip/state/TripStateContext";
@@ -16,6 +20,7 @@ import {
   type SegmentFormat,
 } from "@/lib/supabase/roundSegments";
 import {
+  buildMatchesFromSegments,
   loadRoster,
   createRound,
   updateRoundFields,
@@ -52,6 +57,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [allowanceInfo, setAllowanceInfo] = useState(false);
+  const [teamNames, setTeamNames] = useState<{ A: string; B: string }>({ A: "Team A", B: "Team B" });
   const [rebuild, setRebuild] = useState<{ round: RoundSetup; format: string; gs: number | null } | null>(null);
   const [matchupRound, setMatchupRound] = useState<string | null>(null);
   const [newTime, setNewTime] = useState<Record<string, string>>({});
@@ -83,6 +89,12 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     setRoster(ros);
     setCourses(cs);
     setHoleByHole(settings?.scoringMode === "hole_by_hole");
+    const { data: tn } = await supabase.from("teams").select("code,name").eq("trip_id", tripId);
+    const names = { A: "Team A", B: "Team B" };
+    for (const t of (tn ?? []) as { code: string; name: string | null }[]) {
+      if ((t.code === "A" || t.code === "B") && t.name) names[t.code] = t.name;
+    }
+    setTeamNames(names);
 
     // Who has a score in, per round. Cheap enough to do for every round on
     // this tab, and it is what the finish and reopen warnings are built on.
@@ -168,12 +180,17 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   };
 
   function segFor(r: RoundSetup, teeTimeId: string): Segment {
+    const fmt = ((r.format as SegmentFormat) || "best_ball") as SegmentFormat;
     return (
       r.segments.find((s) => s.teeTimeId === teeTimeId) ?? {
         teeTimeId,
-        format: "best_ball",
-        points: 0,
-        allowancePct: 100,
+        format: fmt,
+        points: fmt === "net_score" || fmt === "casual" ? 0 : 1,
+        // A new group starts at the official allowance for its game.
+        allowancePct: officialAllowance(fmt, defaultStyle(fmt)),
+        style: defaultStyle(fmt),
+        minUses: 0,
+        partnerPick: "team",
       }
     );
   }
@@ -195,10 +212,28 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setBusy(true);
-    const res = await saveSegments(supabase, r.id, r.teeTimes.map((t) => segFor(r, t.id)));
+    // Did any group change WHAT it plays (singles vs best ball, say)? Then its
+    // matchups no longer fit and are rebuilt from the same groups.
+    const { data: before } = await supabase.from("round_segments").select("tee_time_id,format").eq("round_id", r.id);
+    const was = new Map(((before ?? []) as { tee_time_id: string; format: string }[]).map((x) => [x.tee_time_id, x.format]));
+    const next = r.teeTimes.map((t) => segFor(r, t.id));
+    const shapeChanged = next.some((sg) => sg.teeTimeId && was.get(sg.teeTimeId) !== sg.format);
+    const res = await saveSegments(supabase, r.id, next);
+    if (!res.ok) {
+      setBusy(false);
+      return setError(res.error || "Couldn't save.");
+    }
+    if (shapeChanged && !r.startedAt) {
+      const m = await buildMatchesFromSegments(supabase, r.id, roster);
+      setBusy(false);
+      if (!m.ok) return setError(m.error || "Saved, but the matchups couldn't be rebuilt.");
+      note(`${r.title} saved - matchups rebuilt for the new games`);
+      refresh();
+      return;
+    }
     setBusy(false);
-    if (!res.ok) return setError(res.error || "Couldn't save.");
     note(`${r.title} saved`);
+    refresh();
   }
 
   async function patchRound(roundId: string, patch: Record<string, unknown>, msg?: string) {
@@ -230,6 +265,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   }
 
   const teamOf = (pid: string) => roster.find((p) => p.id === pid)?.team;
+  const teamLabel = (code: "A" | "B") => teamNames[code];
 
   const startTarget = rounds.find((x) => x.id === confirmStart);
   const finishTarget = rounds.find((x) => x.id === confirmFinish);
@@ -580,6 +616,14 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                       ))}
                     </select>
                   </label>
+                  <PlayerTees
+                    roundId={r.id}
+                    tripId={tripId}
+                    roster={roster.map((p) => ({ id: p.id, name: p.name }))}
+                    tees={tees}
+                    roundTeeId={r.teeId}
+                    canEdit={!r.finishedAt}
+                  />
                 </div>
 
                 {/* --- holes --- */}
@@ -617,6 +661,11 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                     </>
                   ) : null}
                 </div>
+
+                {/* --- quick setup: the game once, groups + matchups built --- */}
+                {!r.finishedAt ? (
+                  <RoundQuickSetup round={r} rounds={rounds} roster={roster} tripId={tripId} onDone={refresh} note={note} />
+                ) : null}
 
                 {/* --- tee times --- */}
                 <div>
@@ -684,38 +733,21 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                             })}
                           </div>
 
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {FORMATS.map((f) => (
-                              <button key={f} type="button" onClick={() => updateSeg(r.id, t.id, { format: f })}
-                                className={`rounded-full px-2.5 py-1 text-[12px] font-black ${s.format === f ? "bg-fairway-900 text-white" : "bg-white text-slate-500"}`}>
-                                {FORMAT_LABELS[f]}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="mt-2 grid grid-cols-2 gap-2">
-                            <label className="block">
-                              <span className="text-[11px] font-black uppercase text-slate-500">Points</span>
-                              <input inputMode="decimal" value={String(s.points ?? 0)}
-                                onChange={(e) => updateSeg(r.id, t.id, { points: Number(e.target.value.replace(/[^0-9.]/g, "")) || 0 })}
-                                className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold outline-none" />
-                            </label>
-                            <label className="block">
-                              <span className="text-[11px] font-black uppercase text-slate-500">
-                                Handicap %{" "}
-                                <button type="button" onClick={() => setAllowanceInfo(true)} className="text-accent-dark underline">
-                                  what?
-                                </button>
-                              </span>
-                              <div className="flex gap-1">
-                                {[0, 50, 100].map((pct) => (
-                                  <button key={pct} type="button" onClick={() => updateSeg(r.id, t.id, { allowancePct: pct })}
-                                    className={`flex-1 rounded-lg border-[1.5px] py-1.5 text-[12px] font-black ${s.allowancePct === pct ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 text-slate-500"}`}>
-                                    {pct}%
-                                  </button>
-                                ))}
-                              </div>
-                            </label>
-                          </div>
+                          {(() => {
+                            const a = t.playerIds.filter((id) => teamOf(id) === "A").length;
+                            const b = t.playerIds.filter((id) => teamOf(id) === "B").length;
+                            const count = s.format === "match_play" ? Math.min(a, b) : a > 0 && b > 0 ? 1 : 0;
+                            return (
+                              <GameEditor
+                                seg={s}
+                                onChange={(patch) => updateSeg(r.id, t.id, patch)}
+                                matchesInGroup={count}
+                                teamCounts={{ a, b }}
+                                teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
+                                holeByHole={holeByHole}
+                              />
+                            );
+                          })()}
                         </div>
                       );
                     })}
@@ -743,9 +775,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#f3efe6] px-3 py-2 text-[13px] font-bold text-ink">
-                  Round total: {total} point{total === 1 ? "" : "s"}
-                </div>
+                <RoundReview round={r} tripId={tripId} roster={roster} />
                 {zeroPoint > 0 ? (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                     {zeroPoint} tee time{zeroPoint === 1 ? " has" : "s have"} 0 points.
@@ -855,14 +885,15 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
           <div className="w-full max-w-sm rounded-3xl bg-white p-5">
             <h3 className="font-anton text-2xl tracking-tight text-ink">Handicap allowance</h3>
             <p className="mt-2 text-[14px] leading-6 text-slate-600">
-              How much of the handicap difference gets given. Say a 14 plays a 10:
+              How much of each player&apos;s course handicap is used. Say a 14 plays a 10 in singles:
             </p>
             <ul className="mt-2 space-y-1 text-[14px] leading-6 text-slate-600">
-              <li><b>100%</b> - the 14 gets 4 strokes, on course handicap holes 1 to 4.</li>
-              <li><b>50%</b> - the 14 gets 2 strokes, on holes 1 and 2.</li>
-              <li><b>0%</b> - no strokes, straight up.</li>
+              <li><b>100%</b> - 14 and 10, so the 14 gets 4 strokes, on stroke index holes 1 to 4.</li>
+              <li><b>90%</b> - 13 and 9, so 4 strokes.</li>
+              <li><b>50%</b> - 7 and 5, so 2 strokes.</li>
+              <li><b>Off</b> - no strokes, straight up.</li>
             </ul>
-            <p className="mt-2 text-[13px] leading-5 text-slate-500">Anything left over rounds up.</p>
+            <p className="mt-2 text-[13px] leading-5 text-slate-500">Each one is rounded to the nearest whole number, as the official rules do.</p>
             <button type="button" onClick={() => setAllowanceInfo(false)}
               className="mt-4 w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white">
               Got it

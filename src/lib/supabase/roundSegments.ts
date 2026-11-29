@@ -27,6 +27,14 @@ export type Segment = {
   format: SegmentFormat;
   points: number;
   allowancePct: number;
+  /** "match" or "stroke". Null = the game's default (scramble: stroke). */
+  style?: "match" | "stroke" | null;
+  /** Best ball partner rule / scramble drive rule. 0 = off. */
+  minUses?: number;
+  /** Partner rule: the team picks each hole, or the app takes the better net. */
+  partnerPick?: "team" | "auto";
+  /** Custom scramble team-handicap split (fractions, low to high). */
+  teamSplit?: number[] | null;
 };
 
 export type RoundSetup = {
@@ -77,11 +85,20 @@ export async function loadRoundSetups(
   if (list.length === 0) return [];
 
   const ids = list.map((r) => r.id as string);
-  const { data: segs } = await supabase
+  // The Bundle J columns arrive with bundleJ.sql; until it runs, read the old set.
+  let segRes = await supabase
     .from("round_segments")
-    .select("id,round_id,tee_time_id,format,points,allowance_pct")
+    .select("id,round_id,tee_time_id,format,points,allowance_pct,style,min_uses,partner_pick,team_split")
     .in("round_id", ids)
     .order("sort_order");
+  if (segRes.error) {
+    segRes = (await supabase
+      .from("round_segments")
+      .select("id,round_id,tee_time_id,format,points,allowance_pct")
+      .in("round_id", ids)
+      .order("sort_order")) as typeof segRes;
+  }
+  const segs = segRes.data;
   const byRound = new Map<string, Segment[]>();
   ((segs ?? []) as Record<string, unknown>[]).forEach((s) => {
     const arr = byRound.get(s.round_id as string) ?? [];
@@ -91,6 +108,10 @@ export async function loadRoundSetups(
       format: (s.format as SegmentFormat) ?? "best_ball",
       points: Number(s.points ?? 0),
       allowancePct: Number(s.allowance_pct ?? 100),
+      style: s.style === "match" || s.style === "stroke" ? (s.style as "match" | "stroke") : null,
+      minUses: Number(s.min_uses ?? 0),
+      partnerPick: s.partner_pick === "auto" ? "auto" : "team",
+      teamSplit: Array.isArray(s.team_split) ? (s.team_split as number[]) : null,
     });
     byRound.set(s.round_id as string, arr);
   });
@@ -160,8 +181,18 @@ export async function saveSegments(
     points: s.points,
     allowance_pct: s.allowancePct,
     sort_order: i + 1,
+    style: s.style ?? null,
+    min_uses: s.minUses ?? 0,
+    partner_pick: s.partnerPick ?? "team",
+    team_split: s.teamSplit ?? null,
   }));
-  const { error } = await supabase.from("round_segments").insert(rows);
+  let { error } = await supabase.from("round_segments").insert(rows);
+  if (error && /style|min_uses|partner_pick|team_split/.test(error.message)) {
+    // bundleJ.sql not run yet: save what the old columns hold.
+    ({ error } = await supabase.from("round_segments").insert(
+      rows.map(({ style: _s, min_uses: _m, partner_pick: _p, team_split: _t, ...rest }) => rest)
+    ));
+  }
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 

@@ -300,9 +300,9 @@ export async function toggleReaction(
 
 const EPOCH = "1970-01-01T00:00:00Z";
 
-export type ClubhouseUnread = { photos: number; chat: number; feed?: number };
+export type ClubhouseUnread = { photos: number; chat: number; feed: number };
 
-export type ReadState = { photosReadAt: string; chatReadAt: string };
+export type ReadState = { photosReadAt: string; chatReadAt: string; feedReadAt: string };
 
 /** The current user's last-read marks for a trip (epoch if never opened). */
 export async function loadReadState(
@@ -310,18 +310,42 @@ export async function loadReadState(
   tripId: string,
   userId: string
 ): Promise<ReadState> {
-  const { data } = await supabase
+  // feed_read_at arrived in Bundle I. Before its SQL runs the column is
+  // missing, so fall back to the old pair rather than losing every badge.
+  let res = await supabase
     .from("trip_reads")
-    .select("photos_read_at,chat_read_at")
+    .select("photos_read_at,chat_read_at,feed_read_at")
     .eq("trip_id", tripId)
     .eq("user_id", userId)
     .maybeSingle();
+  if (res.error) {
+    res = (await supabase
+      .from("trip_reads")
+      .select("photos_read_at,chat_read_at")
+      .eq("trip_id", tripId)
+      .eq("user_id", userId)
+      .maybeSingle()) as typeof res;
+  }
 
-  const row = data as { photos_read_at?: string; chat_read_at?: string } | null;
+  const row = res.data as
+    | { photos_read_at?: string; chat_read_at?: string; feed_read_at?: string | null }
+    | null;
   return {
     photosReadAt: row?.photos_read_at ?? EPOCH,
     chatReadAt: row?.chat_read_at ?? EPOCH,
+    // Never opened the Feed since the column arrived: count from the chat mark
+    // so nobody is greeted by a badge for the whole trip's history.
+    feedReadAt: row?.feed_read_at ?? row?.chat_read_at ?? EPOCH,
   };
+}
+
+/**
+ * Which Clubhouse tab a trip_messages row belongs to. Automatic moments and
+ * the comments hung under them are the Feed; everything else is Chat. The
+ * chat badge used to count both, so a busy round lit it up with moments.
+ */
+export function messageTab(row: { kind?: string | null; parent_id?: string | null }): "chat" | "feed" {
+  return row.kind === "callout" || row.parent_id ? "feed" : "chat";
 }
 
 /** Counts of photos / messages from OTHERS newer than the user's read marks. */
@@ -331,7 +355,7 @@ export async function loadUnreadCounts(
   userId: string
 ): Promise<ClubhouseUnread> {
   const read = await loadReadState(supabase, tripId, userId);
-  const [photos, comments, chat] = await Promise.all([
+  const [photos, comments, chat, feed] = await Promise.all([
     supabase
       .from("trip_photos")
       .select("id", { count: "exact", head: true })
@@ -349,11 +373,21 @@ export async function loadUnreadCounts(
       .select("id", { count: "exact", head: true })
       .eq("trip_id", tripId)
       .neq("user_id", userId)
+      .or("kind.is.null,kind.neq.callout")
+      .is("parent_id", null)
       .gt("created_at", read.chatReadAt),
+    supabase
+      .from("trip_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("trip_id", tripId)
+      .neq("user_id", userId)
+      .or("kind.eq.callout,parent_id.not.is.null")
+      .gt("created_at", read.feedReadAt),
   ]);
   return {
     photos: (photos.count ?? 0) + (comments.count ?? 0),
     chat: chat.count ?? 0,
+    feed: feed.count ?? 0,
   };
 }
 
@@ -362,11 +396,15 @@ export async function markRead(
   supabase: SupabaseClient,
   tripId: string,
   userId: string,
-  tab: "photos" | "chat"
+  tab: "photos" | "chat" | "feed"
 ): Promise<void> {
   const now = new Date().toISOString();
   const patch =
-    tab === "photos" ? { photos_read_at: now } : { chat_read_at: now };
+    tab === "photos"
+      ? { photos_read_at: now }
+      : tab === "feed"
+        ? { feed_read_at: now }
+        : { chat_read_at: now };
   await supabase
     .from("trip_reads")
     .upsert(

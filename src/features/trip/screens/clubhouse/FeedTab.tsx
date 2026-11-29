@@ -7,9 +7,9 @@
 // you nothing. Now they live here, tabbed by round, and people can comment on
 // a specific moment rather than replying into a general stream.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { deleteMessage, editMessage, loadMessages, sendMessage } from "@/lib/supabase/clubhouse";
+import { deleteMessage, editMessage, loadMessages, markRead, sendMessage } from "@/lib/supabase/clubhouse";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useViewer } from "@/features/trip/state/ViewerContext";
@@ -44,10 +44,23 @@ export function FeedTab({ onRead }: { onRead?: () => void }) {
     }
   }, [trip.id]);
 
+  // Opening the Feed (and anything arriving while it is open) marks it read.
+  // Held in a ref: the parent passes a fresh arrow each render, and depending
+  // on it directly reloaded the whole Feed on every parent render.
+  const onReadRef = useRef(onRead);
+  useEffect(() => {
+    onReadRef.current = onRead;
+  }, [onRead]);
+  const touchRead = useCallback(() => {
+    const supabase = getSupabaseClient();
+    if (supabase && user?.id) void markRead(supabase, trip.id, user.id, "feed");
+    onReadRef.current?.();
+  }, [trip.id, user?.id]);
+
   useEffect(() => {
     load();
-    onRead?.();
-  }, [load, onRead]);
+    touchRead();
+  }, [load, touchRead]);
 
   // Live, so a moment appears while people are still on the hole.
   useEffect(() => {
@@ -59,13 +72,16 @@ export function FeedTab({ onRead }: { onRead?: () => void }) {
       // This tournament only - unfiltered, every comment in every tournament
       // made everyone's feed reload.
       { event: "*", schema: "public", table: "trip_messages", filter: `trip_id=eq.${trip.id}` },
-      () => load()
+      () => {
+        load();
+        touchRead();
+      }
     );
     channel.subscribe();
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [trip.id, load]);
+  }, [trip.id, load, touchRead]);
 
   const callouts = useMemo(
     () =>

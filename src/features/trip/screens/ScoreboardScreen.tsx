@@ -15,24 +15,14 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
   // move a point from one team to the other. Shown separately from the real
   // standings below so nobody mistakes one for the other.
   const tentative = (() => {
-    if (live.matchStates.length === 0) return null;
-    let a = 0;
-    let b = 0;
-    let live_ = 0;
-    for (const st of live.matchStates) {
-      if (st.thru === 0) continue;
-      const match = matches.find((m) => m.id === st.matchId);
-      if (!match) continue;
-      live_ += 1;
-      if (st.standing > 0) a += match.points;
-      else if (st.standing < 0) b += match.points;
-      else {
-        a += match.points / 2;
-        b += match.points / 2;
-      }
-    }
-    return live_ > 0 ? { a, b, live: live_ } : null;
+    const res = live.result;
+    if (!res || !live.round || live.round.finishedAt) return null;
+    const out = res.matches.filter((st) => st.thru > 0).length;
+    const netIn = res.rows.some((r) => res.shares.has(r.playerId));
+    if (out === 0 && !netIn) return null;
+    return { a: res.points.a, b: res.points.b, live: out };
   })();
+  void matches;
 
   const teamName = (code: TeamId) =>
     teams.find((t) => t.id === code)?.name ?? `Team ${code}`;

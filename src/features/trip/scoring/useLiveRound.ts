@@ -16,39 +16,47 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
-import { loadCourseHoles } from "@/lib/supabase/courseHoles";
-import { loadCourseTees } from "@/lib/supabase/courseHoles";
-import {
-  liveRowsForRound,
-  liveMatchStates,
-  basisForFormat,
-  type HoleScoreLite,
-  type LiveMatchState,
-  type LiveRow,
-} from "@/features/trip/scoring/liveStandings";
+import { loadRoundInput, type RoundInputExtras } from "@/lib/supabase/roundInput";
+import type { HoleScoreLite, LiveRow } from "@/features/trip/scoring/liveStandings";
 import { useTripState } from "@/features/trip/state/TripStateContext";
-import { allocateForMatch, holesInPlay } from "@/features/trip/scoring/strokeIndex";
+import {
+  cardStrokes,
+  computeRound,
+  holesInPlay,
+  type MatchState,
+  type RoundInput,
+  type RoundResult,
+} from "@/features/trip/scoring/engine";
 
 export type LiveRound = {
   round: RoundSetup | null;
+  /** Every player's true net (own handicap), best first. */
   rows: LiveRow[];
-  /** Where each match stands right now. No winner - see liveMatchStates. */
-  matchStates: LiveMatchState[];
+  /** Where each match stands right now. */
+  matchStates: MatchState[];
   /** How many holes the round has, for "thru N of 18". */
   holeCount: number;
   /** The holes in play, for the scorecard: number, par, stroke index. */
   holes: { hole: number; par: number; si: number }[];
   /** Every score entered so far this round. */
   holeScores: HoleScoreLite[];
-  /** Shots each player receives on each hole, same basis as the match maths. */
+  /** Shots each player receives on each hole in their own game. */
   strokes: Record<string, Record<number, number>>;
+  /** The full engine input and result, for screens that need more. */
+  input: RoundInput | null;
+  result: RoundResult | null;
+  extras: RoundInputExtras | null;
+  /** Reload now (after saving a pick, say). */
+  refresh: () => void;
   loading: boolean;
 };
 
-const EMPTY = { holes: [], holeScores: [], strokes: {} };
+const NOOP = () => {};
+const EMPTY = { holes: [], holeScores: [], strokes: {}, input: null, result: null, extras: null, refresh: NOOP };
 
 function useLiveRoundSource(): LiveRound {
   const instance = useRef(Math.random().toString(36).slice(2, 10));
+  const loadRef = useRef<() => void>(NOOP);
   const { trip, players, matches } = useTripState();
   const [state, setState] = useState<LiveRound>({
     round: null,
@@ -82,84 +90,35 @@ function useLiveRoundSource(): LiveRound {
         return;
       }
 
-      const [holes, tees, scoreRes] = await Promise.all([
-        loadCourseHoles(supabase, live.courseId),
-        loadCourseTees(supabase, live.courseId),
-        supabase
-          .from("hole_scores")
-          .select("round_id,player_id,hole_number,strokes")
-          .eq("round_id", live.id),
-      ]);
-
-      const holeScores: HoleScoreLite[] = (
-        (scoreRes.data ?? []) as Record<string, unknown>[]
-      ).map((r) => ({
-        roundId: r.round_id as string,
-        playerId: r.player_id as string,
-        hole: r.hole_number as number,
-        strokes: r.strokes as number,
-      }));
-
-      const tee = tees.find((t) => t.id === live.teeId) ?? tees[0] ?? null;
-      const coursePar = holes.reduce((sum, h) => sum + h.par, 0) || 72;
-      const holesCount = (live.holesCount === 9 ? 9 : 18) as 9 | 18;
-
-      const liveInput = {
-        roundId: live.id,
-        groups: live.teeTimes.map((tt) => ({
-          playerIds: tt.playerIds,
-          allowancePct:
-            live.segments.find((s) => s.teeTimeId === tt.id)?.allowancePct ?? 100,
-        })),
-        holes,
-        holesCount,
-        nine: live.nine,
-        tee: { rating: tee?.rating ?? null, slope: tee?.slope ?? null, par: coursePar },
-        players: players.map((p) => ({
-          id: p.id,
-          name: p.name,
-          handicapIndex: p.handicapIndex,
-        })),
-        holeScores,
-        // Drives whether strokes are relative to the group or the full course
-        // handicap. A net_score round is scored across the whole field.
-        format: live.format,
-      };
-      const rows = liveRowsForRound(liveInput);
-      const matchStates = liveMatchStates(
-        liveInput,
-        matches
-          .filter((m) => m.roundId === live.id)
-          .map((m) => ({ id: m.id, aPlayers: m.aPlayers, bPlayers: m.bPlayers }))
+      const loaded = await loadRoundInput(
+        supabase,
+        trip.id,
+        live,
+        players.map((p) => ({ id: p.id, name: p.name, handicapIndex: p.handicapIndex, team: p.team ?? null })),
+        {
+          matches: matches
+            .filter((m) => m.roundId === live.id)
+            .map((m) => ({ id: m.id, aPlayers: m.aPlayers, bPlayers: m.bPlayers, points: m.points })),
+        }
       );
-
-      // Shots per player per hole, for marking stroke holes on the scorecard.
-      // Same allocation the match maths uses, so the card and the result agree.
-      const strokes: Record<string, Record<number, number>> = {};
-      for (const g of liveInput.groups) {
-        const group = g.playerIds
-          .map((id) => liveInput.players.find((p) => p.id === id))
-          .filter((p): p is NonNullable<typeof p> => Boolean(p));
-        if (group.length === 0) continue;
-        allocateForMatch({
-          players: group.map((p) => ({ playerId: p.id, name: p.name, index: p.handicapIndex })),
-          tee: liveInput.tee,
-          holes: liveInput.holes,
-          holesCount: liveInput.holesCount,
-          nine: liveInput.nine,
-          allowancePct: g.allowancePct,
-          basis: basisForFormat(liveInput.format),
-        }).forEach((a) => (strokes[a.playerId] = a.byHole));
+      if (!loaded) {
+        setState({ round: live, rows: [], matchStates: [], holeCount: 18, ...EMPTY, refresh: loadRef.current, loading: false });
+        return;
       }
-
+      const result = computeRound(loaded.input);
+      const holesCount = loaded.input.holesCount;
       setState({
         round: live,
-        rows,
-        matchStates,
+        rows: result.rows,
+        matchStates: result.matches,
         holeCount: holesCount,
-        holes: holesInPlay(holes, holesCount, live.nine),
-        holeScores,
-        strokes,
+        holes: holesInPlay(loaded.input.holes, holesCount, live.nine),
+        holeScores: loaded.input.holeScores,
+        strokes: cardStrokes(loaded.input, loaded.input.players.map((p) => p.id)),
+        input: loaded.input,
+        result,
+        extras: loaded.extras,
+        refresh: loadRef.current,
         loading: false,
       });
     } catch {
@@ -169,6 +128,7 @@ function useLiveRoundSource(): LiveRound {
   }, [trip.id, players, matches, trip.scoringMode]);
 
   useEffect(() => {
+    loadRef.current = () => void load();
     load();
   }, [load]);
 
@@ -187,6 +147,15 @@ function useLiveRoundSource(): LiveRound {
       channel.on(
         "postgres_changes",
         { event: "*", schema: "public", table: "hole_scores" },
+        () => {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(load, 400);
+        }
+      );
+      // Whose ball counted / whose drive: the partner and drive rules.
+      channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "hole_picks" },
         () => {
           if (timer) clearTimeout(timer);
           timer = setTimeout(load, 400);
@@ -224,9 +193,7 @@ const IDLE: LiveRound = {
   rows: [],
   matchStates: [],
   holeCount: 18,
-  holes: [],
-  holeScores: [],
-  strokes: {},
+  ...EMPTY,
   loading: false,
 };
 

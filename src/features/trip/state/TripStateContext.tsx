@@ -83,7 +83,8 @@ type TripStateContextValue = TripState & {
   ) => void;
   updateManualMatchResult: (matchId: string, result: Winner) => void;
   updateScoringSettings: (updates: Partial<ScoringSettings>) => void;
-  upsertScore: (score: ScoreEntry) => void;
+  /** Resolves true once the score is saved, false if the save failed. */
+  upsertScore: (score: ScoreEntry) => Promise<boolean>;
   castVote: (input: {
     roundId: string;
     awardKey: string;
@@ -267,21 +268,24 @@ export function TripStateProvider({
 
   // Runs a write against Supabase. On failure, surfaces the error and resyncs.
   // In local-fallback mode (no client) it's a no-op: optimistic state stands.
+  // Resolves true once the write lands, false if it failed - so a caller that
+  // tells someone "your score is in" can wait until it really is.
   const persist = useCallback(
-    (fn: (supabase: SupabaseClient) => Promise<void>) => {
+    (fn: (supabase: SupabaseClient) => Promise<void>): Promise<boolean> => {
       const supabase = supabaseRef.current;
-      if (!supabase) return;
+      if (!supabase) return Promise.resolve(false);
       lastLocalWrite.current = Date.now();
       pendingWrites.current += 1;
       setSaving(true);
       setSaveError(null);
-      fn(supabase)
+      return fn(supabase)
         .then(() => {
           pendingWrites.current = Math.max(0, pendingWrites.current - 1);
           if (pendingWrites.current === 0) {
             setSaving(false);
             setSaveTick((tick) => tick + 1);
           }
+          return true;
         })
         .catch((e) => {
           pendingWrites.current = Math.max(0, pendingWrites.current - 1);
@@ -290,6 +294,7 @@ export function TripStateProvider({
           setError(message);
           setSaveError(message);
           void reload();
+          return false;
         });
     },
     [reload]
@@ -639,8 +644,9 @@ export function TripStateProvider({
               : [...current.scores, score],
           };
         });
-        persist((s) => upsertScoreRow(s, score));
-        persist((s) => stampFirstScoreAt(s, score.roundId, new Date().toISOString()));
+        const saved = persist((s) => upsertScoreRow(s, score));
+        void persist((s) => stampFirstScoreAt(s, score.roundId, new Date().toISOString()));
+        return saved;
       },
 
       castVote: ({ roundId, awardKey, nomineePlayer, voterAccount }) => {

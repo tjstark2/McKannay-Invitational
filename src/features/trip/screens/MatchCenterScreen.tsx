@@ -19,6 +19,8 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import type { Screen, TeamId } from "@/types";
 import { focusRound } from "@/features/trip/scoring/roundPhase";
+import { matchHeadline, recordedHeadline } from "@/features/trip/scoring/engine";
+import { NetBoard } from "@/features/trip/screens/LiveLeaderboard";
 
 function MatchStatusPill({
   status,
@@ -67,6 +69,7 @@ export function MatchCenterScreen({
     groupScores,
     scoringSettings,
     currentRoundId,
+    roundResults,
   } = useTripState();
 
   const [selectedRoundId, setSelectedRoundId] = useState<string>(
@@ -199,7 +202,41 @@ export function MatchCenterScreen({
         ))}
       </div>
 
-      {selectedRound?.format === "net_score" ? (
+      {selectedRound?.holeByHole && selectedRound.format === "net_score" ? (
+        <Card className="p-4">
+          <h2 className="mb-2 font-black">{selectedRound.title} Net Leaderboard</h2>
+          {(() => {
+            if (live.round?.id === selectedRound.id && live.result) {
+              return (
+                <NetBoard
+                  rows={live.rows}
+                  shares={live.result.shares}
+                  pointCount={live.result.netCount}
+                  live={!selectedRound.finishedAt}
+                />
+              );
+            }
+            const rec = (roundResults ?? [])
+              .filter((r) => r.roundId === selectedRound.id && r.netToPar != null)
+              .sort((a, b) => (a.place ?? 99) - (b.place ?? 99));
+            if (rec.length === 0) {
+              return <p className="text-[13px] text-slate-400">Results show here once the round is played.</p>;
+            }
+            const shares = new Map(rec.map((r) => [r.playerId, r.share]));
+            const count = Math.round(rec.reduce((sum, r) => sum + r.share, 0));
+            return (
+              <NetBoard
+                rows={rec.map((r) => ({ playerId: r.playerId, thru: 18, netToPar: r.netToPar ?? 0, complete: true }))}
+                shares={shares}
+                pointCount={count}
+                live={false}
+              />
+            );
+          })()}
+        </Card>
+      ) : null}
+
+      {selectedRound?.format === "net_score" && !selectedRound.holeByHole ? (
         <Card className="p-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -350,10 +387,11 @@ export function MatchCenterScreen({
                       typeof sc.grossScore === "number")
                 );
               })();
+          const liveThru = live.matchStates.find((x) => x.matchId === match.id)?.thru ?? 0;
           const matchStatus: "final" | "live" | "upcoming" =
             result.status === "final"
               ? "final"
-              : started
+              : started || liveThru > 0
               ? "live"
               : "upcoming";
 
@@ -395,20 +433,18 @@ export function MatchCenterScreen({
                     round would show numbers that can still move. */}
                 {(() => {
                   const ls = live.matchStates.find((x) => x.matchId === match.id);
-                  if (!ls || ls.thru === 0) return null;
-                  const leader =
-                    ls.standing === 0
-                      ? null
-                      : ls.standing > 0
-                      ? match.aPlayers.map(getPlayerName).join(" & ")
-                      : match.bPlayers.map(getPlayerName).join(" & ");
+                  if (!ls || ls.thru === 0 || result.status === "final") return null;
                   return (
                     <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#f3efe6] px-3 py-2">
                       <span className="rounded-full bg-fairway-900 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
                         Live
                       </span>
                       <span className="flex-1 text-[13px] font-black text-ink">
-                        {leader ? `${leader} ${ls.label}` : "All square"}
+                        {matchHeadline(
+                          ls,
+                          match.aPlayers.map(getPlayerName).join(" & "),
+                          match.bPlayers.map(getPlayerName).join(" & ")
+                        )}
                       </span>
                       <span className="text-[12px] font-bold text-slate-500">
                         thru {ls.thru}
@@ -448,7 +484,14 @@ export function MatchCenterScreen({
                 </div>
 
                 <p className="mt-4 rounded-xl bg-[#f3efe6] p-3 text-sm font-semibold text-slate-600">
-                  {result.label}
+                  {round?.holeByHole && result.status === "final"
+                    ? recordedHeadline(
+                        result.winner,
+                        match.resultLabel,
+                        match.aPlayers.map(getPlayerName).join(" & "),
+                        match.bPlayers.map(getPlayerName).join(" & ")
+                      ) + (match.resultSource === "manual" ? " (set by an organizer)" : "")
+                    : result.label}
                 </p>
               </Card>
             </button>

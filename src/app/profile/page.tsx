@@ -13,6 +13,8 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { BrandHeaderMark } from "@/features/trip/components/Brand";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { NotificationSettings } from "@/features/account/NotificationSettings";
+import { NotificationHistory } from "@/features/notifications/NotificationHistory";
+import { PurchaseHistory } from "@/features/account/PurchaseHistory";
 import { AccountDangerZone } from "@/features/account/AccountDangerZone";
 import { priceNote, useBillingConfig } from "@/lib/billing";
 import { BOSS_FEATURES } from "@/features/account/birdieBoss";
@@ -40,6 +42,13 @@ export default function ProfilePage() {
   const [bossError, setBossError] = useState<string | null>(null);
   const billing = useBillingConfig();
   const [showFeatures, setShowFeatures] = useState(false);
+  // Back from Stripe: ?upgraded=boss (done) or ?upgraded=pending (paid, still landing).
+  const [upgradedNote, setUpgradedNote] = useState<string | null>(null);
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("upgraded");
+    if (v === "boss") setUpgradedNote("You're a Birdie Boss. Every bird is yours - go pick one.");
+    else if (v === "pending") setUpgradedNote("Payment received - Boss switches on within a minute. Refresh if you don't see the crown.");
+  }, []);
 
   async function becomeBoss() {
     setUpgrading(true);
@@ -102,6 +111,11 @@ export default function ProfilePage() {
       </header>
 
       <main className="mx-auto max-w-2xl space-y-6 px-5 py-8">
+        {upgradedNote ? (
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800">
+            👑 {upgradedNote}
+          </div>
+        ) : null}
         {/* Hero */}
         <div className="overflow-hidden rounded-3xl border border-line shadow-sm">
           <div className="relative bg-gradient-to-br from-fairway-900 to-fairway-700 px-6 py-7">
@@ -226,6 +240,9 @@ export default function ProfilePage() {
               </div>
             </div>
           )}
+          <div className="mt-3">
+            <PurchaseHistory />
+          </div>
         </Section>
 
         {/* Account details */}
@@ -243,6 +260,8 @@ export default function ProfilePage() {
 
         {/* Notifications */}
         <Section title="Notifications">
+          <NotificationHistory />
+          <div className="mt-5" />
           <NotificationSettings />
         </Section>
 

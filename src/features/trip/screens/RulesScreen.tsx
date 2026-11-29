@@ -7,13 +7,28 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { loadTripRules, type TripRule } from "@/lib/supabase/tripRules";
 import { ANSWER_LABELS, presetByKey } from "@/features/trip/rules/presetRules";
+import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
+import { groupsFor } from "@/lib/supabase/roundInput";
+import { gameSummary, maxScoreLine } from "@/features/trip/scoring/howItWorks";
 
 type RuleTab = "overview" | "formats" | "handicaps" | "local" | "admin";
 
 export function RulesScreen() {
   const [activeTab, setActiveTab] = useState<RuleTab>("overview");
-  const { trip, players, scoringSettings } = useTripState();
+  const { trip, players, scoringSettings, rounds, matches } = useTripState();
   const [houseRules, setHouseRules] = useState<TripRule[]>([]);
+  const [setups, setSetups] = useState<RoundSetup[] | null>(null);
+  useEffect(() => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    let off = false;
+    void loadRoundSetups(sb, trip.id).then((x) => {
+      if (!off) setSetups(x);
+    });
+    return () => {
+      off = true;
+    };
+  }, [trip.id]);
 
   const loadRules = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -25,11 +40,7 @@ export function RulesScreen() {
     loadRules();
   }, [loadRules]);
 
-  const netCount =
-    typeof scoringSettings.netScorePointsOverride === "number" &&
-    scoringSettings.netScorePointsOverride > 0
-      ? scoringSettings.netScorePointsOverride
-      : Math.floor(players.length / 2);
+  void players;
 
   const tabs = [
     { id: "overview", label: "Overview" },
@@ -94,10 +105,9 @@ export function RulesScreen() {
               </div>
 
               <div className="rounded-xl bg-[#f3efe6] p-3">
-                <p className="font-black">9-9 Tie</p>
+                <p className="font-black">{trip.retainNumber}-{trip.retainNumber} tie</p>
                 <p className="mt-1 text-sm text-slate-600">
-                  If the tournament ends tied 9-9, the defending champion
-                  retains the cup.
+                  If it ends level, the defending champion keeps the cup.
                 </p>
               </div>
             </div>
@@ -107,103 +117,102 @@ export function RulesScreen() {
 
       {activeTab === "formats" && (
         <>
-          <Card className="p-4">
-            <h2 className="font-black">Round 1: 2v2 Best Ball</h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              Three 2v2 matches. Each match is worth 2 points.
-            </p>
-
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-600">
-              <li>Winning side receives 2 points.</li>
-              <li>Tied match awards 1 point to each side.</li>
-              <li>
-                Individual gross scores should still be entered for record
-                keeping, player history, and leaderboard context.
-              </li>
-              <li>
-                Best Ball points are awarded by admin result entry, not by
-                automatic score calculation.
-              </li>
-              <li>
-                Current Best Ball handicap allowance:{" "}
-                <strong>{scoringSettings.bestBallHandicapAllowance}%</strong>
-              </li>
-            </ul>
-          </Card>
-
-          <Card className="p-4">
-            <h2 className="font-black">Round 2: 1v1 Singles</h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              Six individual matches worth 1 point each.
-            </p>
-
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-600">
-              <li>Winner receives 1 point.</li>
-              <li>Ties receive 0.5 points each.</li>
-              <li>Gross scores are entered and net scores are calculated.</li>
-              <li>
-                Current Singles handicap allowance:{" "}
-                <strong>{scoringSettings.singlesHandicapAllowance}%</strong>
-              </li>
-            </ul>
-          </Card>
-
-          <Card className="p-4">
-            <h2 className="font-black">Round 3: Individual Net Score</h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              All {players.length} players submit scores. The top half of the
-              field earns team points.
-            </p>
-
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-600">
-              <li>Lowest {netCount} net scores earn points.</li>
-              <li>Each qualifying player earns 1 point for their team.</li>
-              <li>Maximum {netCount} points available.</li>
-              <li>
-                Current Net Score handicap allowance:{" "}
-                <strong>{scoringSettings.netScoreHandicapAllowance}%</strong>
-              </li>
-            </ul>
-          </Card>
+          {setups === null ? (
+            <Card className="p-4">
+              <p className="text-sm text-slate-500">Loading the rounds…</p>
+            </Card>
+          ) : setups.length === 0 ? (
+            <Card className="p-4">
+              <p className="text-sm text-slate-500">No rounds set up yet.</p>
+            </Card>
+          ) : (
+            setups.map((r) => {
+              const games = groupsFor(r);
+              const seen = new Set<string>();
+              const unique = games.filter((g) => {
+                const k = `${g.format}|${g.style}|${g.allowancePct}|${g.minUses}|${g.partnerPick}`;
+                if (seen.has(k)) return false;
+                seen.add(k);
+                return true;
+              });
+              const stateRound = rounds.find((x) => x.id === r.id);
+              const roundMatches = matches.filter((m) => m.roundId === r.id);
+              const ptsFor = (g: (typeof games)[number]) => {
+                const m = roundMatches.find((mm) => [...mm.aPlayers, ...mm.bPlayers].some((id) => g.playerIds.includes(id)));
+                return m?.points;
+              };
+              return (
+                <Card key={r.id} className="p-4">
+                  <h2 className="font-black">{r.title}</h2>
+                  <p className="mt-0.5 text-xs font-bold text-slate-500">
+                    {r.holesCount === 9 ? `${r.nine === "back" ? "Back" : "Front"} 9` : "18 holes"}
+                    {stateRound ? ` · ${stateRound.pointsAvailable} point${stateRound.pointsAvailable === 1 ? "" : "s"} in play` : ""}
+                  </p>
+                  <div className="mt-2 space-y-2">
+                    {unique.map((g, i) => (
+                      <p key={i} className="rounded-xl bg-[#f3efe6] p-3 text-[13px] leading-5 text-slate-700">
+                        {gameSummary(g, ptsFor(g))}
+                      </p>
+                    ))}
+                  </div>
+                </Card>
+              );
+            })
+          )}
+          {maxScoreLine(scoringSettings.maxScore) ? (
+            <Card className="p-4">
+              <h2 className="font-black">Max score</h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">{maxScoreLine(scoringSettings.maxScore)}</p>
+            </Card>
+          ) : null}
         </>
       )}
 
       {activeTab === "handicaps" && (
         <>
           <Card className="p-4">
-            <h2 className="font-black">Course Handicap Formula</h2>
+            <h2 className="font-black">How strokes are worked out</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-slate-600">
+              <li>
+                <b>Course handicap</b> = Handicap Index × (Slope ÷ 113) + (Rating − Par), rounded to the nearest
+                whole number, from the tees you play.
+              </li>
+              <li>
+                <b>Playing handicap</b> = course handicap × the game&apos;s allowance (for example 90% in best ball),
+                rounded to nearest. A plus handicap gives strokes back.
+              </li>
+              <li>
+                <b>In a match</b>, the best player in that match plays off 0 and everyone else gets the
+                difference. In individual net, everyone gets their own playing handicap.
+              </li>
+              <li>Strokes go on the hardest holes first (stroke index 1 up). A 9-hole round halves them.</li>
+              <li>Your handicap is locked when the round starts, so a later change only affects future rounds.</li>
+            </ol>
+          </Card>
 
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              The app calculates course handicap using:
-            </p>
-
-            <div className="mt-3 rounded-xl bg-[#f3efe6] p-3 text-center text-sm font-black">
-              Handicap Index × (Slope ÷ 113) + (Rating − Par)
+          <Card className="p-4">
+            <h2 className="font-black">Official allowances</h2>
+            <div className="mt-3 space-y-1 rounded-xl bg-[#f3efe6] p-3 text-sm text-slate-700">
+              <p>Singles, match play: 100%</p>
+              <p>Singles, stroke play: 95%</p>
+              <p>Best ball, match play: 90%</p>
+              <p>Best ball, stroke play: 85%</p>
+              <p>Individual net: 95%</p>
+              <p>Scramble: 35% low + 15% high (pairs), 25/20/15/10% (fours)</p>
             </div>
-
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              The result is rounded, then multiplied by the handicap allowance
-              for that format.
+            <p className="mt-2 text-[12px] text-slate-500">
+              From the USGA Rules of Handicapping, Appendix C. Each round shows what it actually uses on the Formats tab.
             </p>
           </Card>
 
           <Card className="p-4">
-            <h2 className="font-black">Real Example</h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              Example: Alex has a 6.0 handicap index at Harbour Town.
-            </p>
-
+            <h2 className="font-black">Example</h2>
             <div className="mt-3 space-y-2 rounded-xl bg-[#f3efe6] p-3 text-sm text-slate-700">
-              <p>Harbour Town: Par 71, Rating 71.4, Slope 136</p>
-              <p>6 × (136 ÷ 113) + (71.4 − 71) = 7.62</p>
-              <p>Rounded Course Handicap = 8</p>
-              <p>At 100% allowance: 8 strokes</p>
-              <p>At 50% allowance: 4 strokes</p>
-              <p>At 0% allowance: 0 strokes</p>
+              <p>Rating 71.6, slope 135, par 72. Index 10 and index 18.</p>
+              <p>10 × (135 ÷ 113) − 0.4 = 11.55 → course handicap 12</p>
+              <p>18 × (135 ÷ 113) − 0.4 = 21.1 → course handicap 21</p>
+              <p>Singles at 100%: the 18 gets 9 strokes, on stroke index 1-9</p>
+              <p>Best ball at 90%: 11 and 19, so 8 strokes</p>
             </div>
           </Card>
         </>

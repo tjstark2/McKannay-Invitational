@@ -1,5 +1,7 @@
 "use client";
 
+import { WatchLinkCard } from "@/features/trip/manage/WatchLinkCard";
+import { ScoringTab } from "@/features/trip/manage/ScoringTab";
 import { PRO_FEATURES } from "@/features/pro/proFeatures";
 import { TIME_ZONES } from "@/lib/roundDates";
 import { useEffect, useState } from "react";
@@ -29,6 +31,7 @@ export type ManageTab =
   | "teams"
   | "courses"
   | "rounds"
+  | "scoring"
   | "rules"
   | "pro";
 
@@ -38,6 +41,7 @@ export const MANAGE_TABS: { id: ManageTab; label: string }[] = [
   { id: "teams", label: "Teams & Captains" },
   { id: "courses", label: "Courses" },
   { id: "rounds", label: "Rounds" },
+  { id: "scoring", label: "Scoring" },
   { id: "rules", label: "House Rules" },
   { id: "pro", label: "Pro" },
 ];
@@ -54,12 +58,15 @@ export function TournamentSettings({
   onUpsell,
   tab: externalTab,
   joinCode,
+  refreshKey = 0,
 }: {
   tripId: string;
   canManage: boolean;
   onUpsell: (topic: "hole_by_hole") => void;
   tab?: ManageTab;
   joinCode?: string;
+  /** Bump to reload - e.g. straight after an upgrade, so the Pro tab doesn't still say locked. */
+  refreshKey?: number;
 }) {
   const [innerTab, setInnerTab] = useState<Tab>("basics");
   const tab: Tab = externalTab ?? innerTab;
@@ -91,7 +98,7 @@ export function TournamentSettings({
     return () => {
       alive = false;
     };
-  }, [tripId]);
+  }, [tripId, refreshKey]);
 
   if (!s) return null;
 
@@ -246,46 +253,8 @@ export function TournamentSettings({
           <div className="rounded-2xl bg-[#f7f6f1] p-3">
             <p className="text-xs font-black uppercase tracking-wide text-slate-500">Win / Retain</p>
             <p className="mt-1 text-[13px] leading-5 text-slate-600">
-              Say there are <b>{s.totalPoints ?? 15} total points</b> in play. The first team to{" "}
-              <b>{s.winningNumber ?? 8}</b> wins the cup outright. If it ends level on{" "}
-              <b>{s.retainNumber ?? 7.5}</b>, last year&apos;s champion keeps it. Rule of thumb: win = just
-              over half, retain = exactly half.
+              The points to win are now worked out from your rounds. See the <b>Scoring</b> tab to check them or set your own.
             </p>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              <div>
-                <label className={labelClass}>Total</label>
-                <input
-                  className={inputClass}
-                  inputMode="decimal"
-                  value={s.totalPoints ?? ""}
-                  disabled={!canManage}
-                  onChange={(e) => set("totalPoints", e.target.value === "" ? null : Number(e.target.value))}
-                  onBlur={() => save({ totalPoints: s.totalPoints })}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Win</label>
-                <input
-                  className={inputClass}
-                  inputMode="decimal"
-                  value={s.winningNumber ?? ""}
-                  disabled={!canManage}
-                  onChange={(e) => set("winningNumber", e.target.value === "" ? null : Number(e.target.value))}
-                  onBlur={() => save({ winningNumber: s.winningNumber })}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Retain</label>
-                <input
-                  className={inputClass}
-                  inputMode="decimal"
-                  value={s.retainNumber ?? ""}
-                  disabled={!canManage}
-                  onChange={(e) => set("retainNumber", e.target.value === "" ? null : Number(e.target.value))}
-                  onBlur={() => save({ retainNumber: s.retainNumber })}
-                />
-              </div>
-            </div>
           </div>
         </div>
       ) : null}
@@ -294,6 +263,7 @@ export function TournamentSettings({
       {tab === "courses" ? <div data-tour="mng-panel-courses"><CourseHolesTab tripId={tripId} joinCode={joinCode} /></div> : null}
 
       {tab === "rounds" ? <div data-tour="mng-panel-rounds"><RoundsTab tripId={tripId} joinCode={joinCode} /></div> : null}
+      {tab === "scoring" ? <ScoringTab tripId={tripId} canManage={canManage} /> : null}
 
       {tab === "teams" ? <div data-tour="mng-panel-teams"><TeamsPanel tripId={tripId} /></div> : null}
 
@@ -481,6 +451,8 @@ export function TournamentSettings({
           </div>
         </div>
       ) : null}
+
+      {tab === "basics" ? <WatchLinkCard tripId={tripId} canManage={canManage} /> : null}
 
       {tab === "basics" ? (
         <div className="mt-4 rounded-2xl border-2 border-red-200 bg-red-50/40 p-3">

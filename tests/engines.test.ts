@@ -1075,3 +1075,125 @@ test("a tournament's clock comes from where the golf is", () => {
   assert.equal(timeZoneForState("ZZ"), null);
   assert.equal(timeZoneForState(null), null);
 });
+
+test("award stats use whole shots even when the field's middle is a half", () => {
+  // Four players: the median net lands between two scores, on a .5.
+  const players = [
+    facts("a", "A", Array(18).fill(4), 10, "A"),
+    facts("b", "B", Array(18).fill(5), 10, "B"),
+    facts("c", "C", [5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], 10, "A"),
+    facts("d", "D", [3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], 10, "B"),
+  ];
+  const med = median(players.map((p) => p.netToPar));
+  assert.ok(!Number.isInteger(med), "the setup really does produce a half");
+  const withField = players.map((p) => ({ ...p, vsField: med - p.netToPar }));
+  const { awards } = selectAwards({
+    roundId: "r1", players: withField, matches: [], previousNetToPar: {}, history: [],
+    standingOf: () => "tied", stage: "middle",
+  });
+  const sand = awards.find((a) => a.momentId === "sandbagger");
+  assert.ok(sand, "D is 6.5 better than the field - Sandbagger fires");
+  assert.equal(sand!.stat, "7 shots better than the field");
+  for (const a of awards) assert.ok(!/\d\.5/.test(a.stat) && !/\d\.5/.test(a.line), `${a.momentId}: ${a.stat}`);
+});
+
+// ---- net-score countback and the points cut --------------------------------
+import { compareLiveRows, netPointShares, type LiveRow } from "../src/features/trip/scoring/liveStandings";
+
+const netCard = (playerId: string, netByHole: number[], parEach = 4): LiveRow => {
+  const net = netByHole.reduce((a, b) => a + b, 0);
+  const parPlayed = netByHole.length * parEach;
+  return {
+    playerId,
+    thru: netByHole.length,
+    gross: net,
+    parPlayed,
+    toPar: net - parPlayed,
+    strokesGiven: 0,
+    net,
+    netToPar: net - parPlayed,
+    complete: true,
+    netByHole,
+  };
+};
+const fours = (n: number) => Array.from({ length: n }, () => 4);
+
+test("countback: level on net, the better back nine ranks higher", () => {
+  // Both net 72. X went 3 on 10 and 5 on 1; Y the other way round.
+  const x = netCard("x", [5, ...fours(8), 3, ...fours(8)]);
+  const y = netCard("y", [3, ...fours(8), 5, ...fours(8)]);
+  assert.equal(x.netToPar, y.netToPar);
+  const sorted = [y, x].sort(compareLiveRows);
+  assert.equal(sorted[0].playerId, "x");
+});
+
+test("countback: falls through to the last hole", () => {
+  const x = netCard("x", [...fours(17), 3].map((v, i) => (i === 0 ? 5 : v)));
+  const y = netCard("y", fours(18));
+  // x: 5 on 1, 3 on 18 -> same total, same back nine sum? back nine: x = 35, y = 36
+  assert.ok(compareLiveRows(x, y) < 0);
+});
+
+test("points: countback decides the last point outright", () => {
+  const rows = [
+    netCard("a", fours(18).map((v, i) => (i === 0 ? 3 : v))), // -1
+    netCard("x", [5, ...fours(8), 3, ...fours(8)]), // E, better back nine
+    netCard("y", [3, ...fours(8), 5, ...fours(8)]), // E
+    netCard("z", fours(18).map((v, i) => (i === 0 ? 5 : v))), // +1
+  ].sort(compareLiveRows);
+  const s = netPointShares(rows, 2);
+  assert.equal(s.get("a"), 1);
+  assert.equal(s.get("x"), 1);
+  assert.equal(s.get("y"), 0);
+  assert.equal(s.get("z"), 0);
+});
+
+test("points: a true dead heat on the cut shares the point", () => {
+  const rows = [
+    netCard("a", fours(18).map((v, i) => (i === 0 ? 3 : v))),
+    netCard("x", fours(18)),
+    netCard("y", fours(18)),
+    netCard("z", fours(18).map((v, i) => (i === 0 ? 5 : v))),
+  ].sort(compareLiveRows);
+  const s = netPointShares(rows, 2);
+  assert.equal(s.get("a"), 1);
+  assert.equal(s.get("x"), 0.5);
+  assert.equal(s.get("y"), 0.5);
+  const total = [...s.values()].reduce((a, b) => a + b, 0);
+  assert.equal(total, 2);
+});
+
+// ---- Stripe checkout: Boss joining fee and one customer per person -----------
+import { createCheckout, type StripePrice } from "../src/lib/server/stripe";
+
+test("Boss checkout adds the one-time joining fee and reuses the customer", async () => {
+  const sent: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init?: { body?: string }) => {
+    sent.push(decodeURIComponent(init?.body ?? ""));
+    return new Response(JSON.stringify({ id: "cs_1", url: "https://x" }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const monthly: StripePrice = { id: "price_month", unit_amount: 99, currency: "usd", recurring: { interval: "month" } };
+    const setup: StripePrice = { id: "price_setup", unit_amount: 399, currency: "usd", recurring: null };
+    await createCheckout("sk_test", {
+      price: monthly,
+      setupPrice: setup,
+      product: "boss",
+      userId: "u1",
+      email: "a@b.c",
+      customerId: "cus_1",
+      tripId: null,
+      successUrl: "https://s",
+      cancelUrl: "https://c",
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  const body = sent[0];
+  assert.match(body, /mode=subscription/);
+  assert.match(body, /line_items\[0\]\[price\]=price_month/);
+  assert.match(body, /line_items\[1\]\[price\]=price_setup/);
+  assert.match(body, /customer=cus_1/);
+  assert.doesNotMatch(body, /customer_email/);
+});

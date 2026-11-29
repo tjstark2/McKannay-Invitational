@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminClient, organizerIds } from "@/lib/server/push";
 import { billingEnv, createCheckout, getPrice, type Product } from "@/lib/server/stripe";
-import { grant, isBoss, isPro, safeReturnPath } from "@/lib/server/billing";
+import { customerFor, grant, isBoss, isPro, safeReturnPath } from "@/lib/server/billing";
 
 export const runtime = "nodejs";
 
@@ -55,9 +55,15 @@ export async function POST(req: Request) {
 
   const site = process.env.NEXT_PUBLIC_SITE_URL || new URL(req.url).origin;
   try {
-    const price = await getPrice(env.secretKey!, env.prices[product]!);
+    const [price, setupPrice, customerId] = await Promise.all([
+      getPrice(env.secretKey!, env.prices[product]!),
+      product === "boss" && env.bossSetup ? getPrice(env.secretKey!, env.bossSetup) : Promise.resolve(null),
+      customerFor(admin, user.id),
+    ]);
     const session = await createCheckout(env.secretKey!, {
       price,
+      setupPrice,
+      customerId,
       product,
       userId: user.id,
       email: user.email ?? null,
