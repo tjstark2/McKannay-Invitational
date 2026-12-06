@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle T is live on main, SQL run through bundleS.sql.
-Bundle U (bundleU.sql FIRST) is waiting to deploy.
+Everything through Bundle U is live on main, SQL run through bundleU.sql.
+Bundle V (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,22 @@ Bundle U (bundleU.sql FIRST) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle U - scoring lab 2: uneven teams, mixed games, after-round edits (bundleU.sql FIRST)
+## Bundle V - fewer, better notifications (no SQL)
+
+A four-match round sent every player 15-30 pushes, and opening the app late
+meant tapping through a full screen per eagle.
+
+- [ ] Lead changes and "all square at the turn" go only to the players in
+      that match (the Clubhouse feed still tells everyone).
+- [ ] Snowmen: Clubhouse feed and the scorer's screen only - no push.
+- [ ] Live action capped at one push per player per 10 minutes; the next one
+      says "(+N more in the app)". Everything is still in the bell list.
+- [ ] Missed eagles / aces: one "While you were out" card, last 36 hours
+      only; the scorer never sees their own again.
+- [ ] Card confirmations: one nudge when the first card in a group is signed
+      and one for the last person - not one per signature.
+
+## Bundle U - scoring lab 2: uneven teams, mixed games, after-round edits (bundleU.sql FIRST) - DEPLOYED 6 Dec 2026
 
 LAB02 (9 players, 5 v 4, par 71, a forward tee rated below par): 3v3 and
 4v4 scramble, 2v1 best ball, a player alone in a tee time, mixed games per

@@ -24,6 +24,9 @@ export type PushArgs = {
   tripId?: string | null;
 };
 
+/** Live action: at most one push per person in this window. */
+const LIVE_GAP_MS = 10 * 60 * 1000;
+
 /** Service-role client, or null when the env isn't configured. */
 export function getAdminClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -104,19 +107,60 @@ export async function sendPushToUsers(
     }
   }
 
-  await recordNotifications(admin, args, wanted, held);
+  // Live action is rate limited: one buzz per person every 10 minutes. What
+  // lands in between is kept (it shows in the app) and the next push says how
+  // many more there were. A four-match round used to buzz every phone 15-30
+  // times.
+  let quiet: string[] = [];
+  const extraFor = new Map<string, number>();
+  if (args.category === "live_action" && !isCritical(args.kind) && wanted.length > 0) {
+    const now = Date.now();
+    const { data: recent } = await admin
+      .from("notifications")
+      .select("user_id")
+      .eq("category", "live_action")
+      .not("delivered_at", "is", null)
+      .gte("delivered_at", new Date(now - LIVE_GAP_MS).toISOString())
+      .in("user_id", wanted);
+    const busy = new Set(((recent ?? []) as { user_id: string }[]).map((r) => r.user_id));
+    quiet = wanted.filter((id) => busy.has(id));
+    const go = wanted.filter((id) => !busy.has(id));
+    wanted.length = 0;
+    wanted.push(...go);
+    if (go.length > 0) {
+      const { data: missed } = await admin
+        .from("notifications")
+        .select("id,user_id")
+        .eq("category", "live_action")
+        .is("delivered_at", null)
+        .is("hold_until", null)
+        .gte("created_at", new Date(now - 6 * 3600000).toISOString())
+        .in("user_id", go);
+      const rows = (missed ?? []) as { id: string; user_id: string }[];
+      for (const r of rows) extraFor.set(r.user_id, (extraFor.get(r.user_id) ?? 0) + 1);
+      // Rolled into this push - mark them sent so they aren't counted again.
+      if (rows.length > 0) {
+        await admin.from("notifications").update({ delivered_at: new Date(now).toISOString() }).in("id", rows.map((r) => r.id));
+      }
+    }
+  }
+
+  await recordNotifications(admin, args, wanted, held, quiet);
   if (wanted.length === 0) return 0;
 
   const { data: subs } = await admin
     .from("push_subscriptions")
-    .select("id,endpoint,p256dh,auth")
+    .select("id,user_id,endpoint,p256dh,auth")
     .in("user_id", wanted);
 
-  const payload = JSON.stringify({
-    title: args.title,
-    body: args.message,
-    url: args.url || "/home",
-  });
+  const payloadFor = (userId: string) => {
+    const more = extraFor.get(userId) ?? 0;
+    return JSON.stringify({
+      title: args.title,
+      body: more > 0 ? `${args.message} (+${more} more in the app)` : args.message,
+      url: args.url || "/home",
+    });
+  };
 
   let sent = 0;
   const dead: string[] = [];
@@ -128,7 +172,7 @@ export async function sendPushToUsers(
             endpoint: s.endpoint as string,
             keys: { p256dh: s.p256dh as string, auth: s.auth as string },
           },
-          payload
+          payloadFor(s.user_id as string)
         );
         sent += 1;
       } catch (err) {
@@ -143,12 +187,16 @@ export async function sendPushToUsers(
   return sent;
 }
 
-/** One row per recipient: delivered now, or held with a time to send. */
+/**
+ * One row per recipient: delivered now, held with a time to send, or quiet
+ * (rate limited - shown in the app, counted into the next push).
+ */
 async function recordNotifications(
   admin: SupabaseClient,
   args: PushArgs,
   delivered: string[],
-  held: { userId: string; until: string }[]
+  held: { userId: string; until: string }[],
+  quiet: string[] = []
 ): Promise<void> {
   const base = {
     trip_id: args.tripId ?? null,
@@ -161,6 +209,7 @@ async function recordNotifications(
   const rows = [
     ...delivered.map((user_id) => ({ ...base, user_id, delivered_at: new Date().toISOString() })),
     ...held.map((h) => ({ ...base, user_id: h.userId, hold_until: h.until })),
+    ...quiet.map((user_id) => ({ ...base, user_id })),
   ];
   if (rows.length === 0) return;
   try {

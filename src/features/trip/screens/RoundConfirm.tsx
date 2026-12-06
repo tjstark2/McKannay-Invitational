@@ -190,14 +190,17 @@ export function RoundConfirm({
     // If exactly one player is still to sign, that is now blocking the round.
     const after = [...confirmed, me.id];
     const waiting = groupPlayers.filter((p) => !after.includes(p.id));
+    // At most two nudges per group: one when the first card is signed, one
+    // for the last person holding it up. Every signature used to buzz
+    // everyone still waiting - the last player got three.
     if (waiting.length === 1) {
       await notify({
         userIds: [waiting[0].accountId],
         title: "Your card is waiting",
         message: `Everyone else has confirmed. Check your card and vote for the awards.`,
-        category: "essential",
+        category: "my_card",
       });
-    } else if (waiting.length > 1) {
+    } else if (waiting.length > 1 && confirmed.length === 0) {
       await notify({
         userIds: waiting.map((p) => p.accountId),
         title: "Card ready to confirm",

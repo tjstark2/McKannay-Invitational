@@ -13,16 +13,24 @@ export type Moment = {
 
 export async function recordMoment(
   supabase: SupabaseClient,
-  args: { tripId: string; roundId: string; playerId: string; kind: string; hole: number; body: string }
+  args: { tripId: string; roundId: string; playerId: string; kind: string; hole: number; body: string; seenBy?: string | null }
 ): Promise<void> {
-  await supabase.from("round_moments").insert({
-    trip_id: args.tripId,
-    round_id: args.roundId,
-    player_id: args.playerId,
-    kind: args.kind,
-    hole: args.hole,
-    body: args.body,
-  });
+  const { data } = await supabase
+    .from("round_moments")
+    .insert({
+      trip_id: args.tripId,
+      round_id: args.roundId,
+      player_id: args.playerId,
+      kind: args.kind,
+      hole: args.hole,
+      body: args.body,
+    })
+    .select("id")
+    .maybeSingle();
+  // The scorer just watched it happen on their own screen - don't show it
+  // to them again next time they open the app.
+  const id = (data as { id?: string } | null)?.id;
+  if (id && args.seenBy) await supabase.from("moment_seen").upsert({ moment_id: id, user_id: args.seenBy });
 }
 
 /** Takeover-worthy moments this user hasn't been shown yet. */
@@ -36,6 +44,8 @@ export async function loadUnseenMoments(
     .select("id,player_id,kind,hole,body")
     .eq("trip_id", tripId)
     .in("kind", ["ace", "albatross", "eagle"])
+    // Only fresh ones: a moment from two days ago isn't news any more.
+    .gte("created_at", new Date(Date.now() - 36 * 3600000).toISOString())
     .order("created_at", { ascending: false })
     .limit(10);
   const list = ((data ?? []) as Record<string, unknown>[]).map((m) => ({

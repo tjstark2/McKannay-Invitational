@@ -557,7 +557,10 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         } catch {
           /* a callout failing must never block scoring */
         }
-        if (c.level === "takeover" || c.level === "celebrate" || c.snowman) {
+        // Aces, albatrosses, eagles (and birdies, for anyone who asked for
+        // every moment) buzz the trip. A snowman stays in the Clubhouse feed
+        // and on the scorer's screen - it was a push to everyone, every time.
+        if ((c.level === "takeover" || c.level === "celebrate") && !c.snowman) {
           try {
             if (others.length > 0) {
               await notify({
@@ -583,6 +586,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               kind: c.key,
               hole,
               body: c.text,
+              seenBy: user?.id ?? null,
             });
           } catch {
             /* non-blocking */
@@ -631,6 +635,12 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole, (b.status === "live" || b.status === "dormie") && (a.status === "halved" || a.status === "final" || a.status === "won")),
           detectCloseAtTurn(a.thru, a.standing, teamAName, teamBName),
         ].filter((x): x is NonNullable<typeof x> => Boolean(x));
+        // Lead changes and the turn matter to the people in this match - the
+        // feed tells everyone else. (Every match used to buzz every phone.)
+        const inMatch = players
+          .filter((p) => m.aPlayers.includes(p.id) || m.bPlayers.includes(p.id))
+          .map((p) => p.accountId)
+          .filter((id): id is string => Boolean(id) && id !== user?.id);
         for (const mo of moments) {
           try {
             await sendMessage(supabase, {
@@ -645,9 +655,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             /* non-blocking */
           }
           try {
-            if (others.length > 0) {
+            if (inMatch.length > 0) {
               await notify({
-                userIds: others,
+                userIds: inMatch,
                 title: trip.name,
                 message: mo.text,
                 category: "live_action",
