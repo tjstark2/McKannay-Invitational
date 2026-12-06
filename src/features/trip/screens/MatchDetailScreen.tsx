@@ -10,7 +10,7 @@ import {
   playerNetToPar,
   resolveMatch,
 } from "@/lib/scoring";
-import { formatPlusMinus, formatRoundFormat } from "@/lib/format";
+import { formatPlusMinus, formatRoundFormat, fmtHcp } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { HoleMatchDetail } from "@/features/trip/screens/HoleMatchDetail";
@@ -132,7 +132,7 @@ export function MatchDetailScreen({
                 {player.name}
               </p>
               <p className="text-xs text-slate-500">
-                Index {player.handicapIndex} · Allowed CH{" "}
+                Index {fmtHcp(player.handicapIndex)} · Allowed CH{" "}
                 {allowedCourseHandicap(
                   player,
                   round,

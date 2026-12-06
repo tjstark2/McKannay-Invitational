@@ -50,7 +50,17 @@ export function RoundHome({
   const myStb = stbGame && me ? stbGame.rows.find((r) => r.playerId === me.id) ?? null : null;
 
   // Everything from MY side's point of view.
-  const line = myMatchLine(myState, mySide);
+  // Totals (basic) rounds have no hole-by-hole state - read the result from
+  // the match itself, or the header said "Not started" after the scores were in.
+  const basicLine =
+    !round.holeByHole && myMatch?.manualResult && mySide
+      ? myMatch.manualResult === "T"
+        ? { big: "Tied", tone: "even" as const, done: true }
+        : myMatch.manualResult === mySide
+          ? { big: "Won", tone: "good" as const, done: true }
+          : { big: "Lost", tone: "bad" as const, done: true }
+      : null;
+  const line = basicLine ?? myMatchLine(myState, mySide);
   const legs = myNassauLegs(myState, mySide);
   const opponents = myMatch && mySide ? (mySide === "A" ? myMatch.bPlayers : myMatch.aPlayers) : [];
   const partners = myMatch && mySide && me

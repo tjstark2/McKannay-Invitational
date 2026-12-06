@@ -1,3 +1,4 @@
+import { fmtHcp } from "@/lib/format";
 import type { CSSProperties } from "react";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { plateById, type PlateDef, type PlateFx } from "./nameplates";
@@ -216,7 +217,7 @@ export function Nameplate({
         ) : null}
         {hcp != null || wins != null ? (
           <div style={{ display: "flex", gap: 7, marginTop: 9 }}>
-            {hcp != null ? chip(`HCP ${hcp}`) : null}
+            {hcp != null ? chip(`HCP ${fmtHcp(hcp)}`) : null}
             {wins != null ? chip(`${wins} W`) : null}
           </div>
         ) : null}

@@ -127,7 +127,7 @@ export function StyleOnboarding({
                   avatarId={avatarId}
                   name={firstName}
                   title={tagline}
-                  hcp="—"
+                  hcp="-"
                 />
               ) : (
                 <AvatarWithFrame

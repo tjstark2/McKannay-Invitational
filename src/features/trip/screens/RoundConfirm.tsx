@@ -98,6 +98,7 @@ export function RoundConfirm({
   holes,
   scores,
   strokesOn,
+  capOn,
   onLocked,
 }: {
   roundId: string;
@@ -105,6 +106,8 @@ export function RoundConfirm({
   holes: CourseHole[];
   scores: HoleScore[];
   strokesOn: (playerId: string, hole: number) => number;
+  /** The score that counts on a hole after the round's max-score cap. */
+  capOn?: (playerId: string, hole: number, strokes: number) => number;
   onLocked?: () => void;
 }) {
   const { user } = useAuth();
@@ -148,9 +151,12 @@ export function RoundConfirm({
 
   const totals = groupPlayers.map((p) => {
     const mine = scores.filter((s) => s.playerId === p.id);
-    const gross = mine.reduce((sum, s) => sum + s.strokes, 0);
+    // The totals that count - after the max-score cap - so the card matches
+    // the leaderboard. The raw total is kept to explain the difference.
+    const raw = mine.reduce((sum, s) => sum + s.strokes, 0);
+    const gross = mine.reduce((sum, s) => sum + (capOn ? capOn(p.id, s.hole, s.strokes) : s.strokes), 0);
     const strokes = mine.reduce((sum, s) => sum + strokesOn(p.id, s.hole), 0);
-    return { player: p, gross, net: gross - strokes };
+    return { player: p, gross, raw, net: gross - strokes };
   });
 
   const allConfirmed = groupPlayers.every((p) => confirmed.includes(p.id));
@@ -160,7 +166,7 @@ export function RoundConfirm({
   const frontNineOf = (pid: string) => {
     const front = scores.filter((s) => s.playerId === pid && s.hole <= 9);
     if (front.length === 0) return null;
-    return front.reduce((sum, s) => sum + s.strokes, 0);
+    return front.reduce((sum, s) => sum + (capOn ? capOn(pid, s.hole, s.strokes) : s.strokes), 0);
   };
 
   async function signCard() {
@@ -253,6 +259,7 @@ export function RoundConfirm({
               <span className="flex-1 text-[14px] font-black text-ink">{p.name}</span>
               <span className="text-[12px] font-bold text-slate-500">
                 {t?.gross} gross · {t?.net} net
+                {t && t.raw !== t.gross ? <span className="block text-right text-[10px] font-bold text-slate-400">{t.raw} before max score</span> : null}
               </span>
               <span className={`text-[12px] font-black ${done ? "text-emerald-700" : "text-slate-300"}`}>
                 {done ? "confirmed" : "waiting"}
@@ -293,7 +300,9 @@ export function RoundConfirm({
               {totals.map((t) => (
                 <div key={t.player.id} className="flex items-center gap-2 text-[14px]">
                   <span className="flex-1 font-black text-ink">{t.player.name}</span>
-                  <span className="text-slate-500">{t.gross} gross</span>
+                  <span className="text-slate-500">
+                    {t.gross} gross{t.raw !== t.gross ? ` (${t.raw} before max score)` : ""}
+                  </span>
                   <span className="font-black text-fairway-900">{t.net} net</span>
                 </div>
               ))}

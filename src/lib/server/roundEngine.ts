@@ -37,6 +37,8 @@ import {
   holesInPlayFor,
 } from "@/features/trip/scoring/cardState";
 import { writeRoundAwards } from "@/lib/server/roundAwards";
+import { roundHandicapFor, sideStrokesForTotals, defaultPctFor } from "@/lib/basicHandicaps";
+import { deadHeatShares } from "@/lib/scoring";
 
 export type Trip = {
   id: string;
@@ -408,7 +410,24 @@ export async function computeTripResult(
       hole: r.hole_number as number,
       strokes: r.strokes as number,
     }));
-    if (holeScores.length === 0) continue;
+    if (holeScores.length === 0) {
+      // Free tournaments enter one gross total per player. Same net the app
+      // shows; a dead heat on the cut line shares the point.
+      if (trip.scoring_mode === "hole_by_hole" || (setup.finishedAt && setup.finishedAt < LEGACY_HANDICAP_CUTOFF)) continue;
+      const { data: se } = await admin.from("score_entries").select("player_id,gross_score").eq("round_id", setup.id);
+      const hcps = await totalsHandicaps(admin, trip, setup, players);
+      const nets = ((se ?? []) as { player_id: string; gross_score: number | null }[])
+        .filter((e) => e.gross_score != null && players.some((p) => p.id === e.player_id))
+        .map((e) => ({ id: e.player_id, net: Number(e.gross_score) - (hcps.get(e.player_id)?.h.ph ?? 0) }))
+        .sort((x, y) => x.net - y.net);
+      const count = override && override > 0 ? override : Math.floor(players.length / 2);
+      for (const [playerId, share] of deadHeatShares(nets, count)) {
+        const code = teamOf(playerId);
+        if (code === "A") a += share;
+        else if (code === "B") b += share;
+      }
+      continue;
+    }
     const tee = tees.find((t) => t.id === setup.teeId) ?? tees[0] ?? null;
     const coursePar = holes.reduce((sum, h) => sum + h.par, 0) || 72;
 
@@ -464,6 +483,91 @@ async function claimClose(admin: SupabaseClient, roundId: string): Promise<boole
   return onceForRound(admin, roundId, n === 0 ? "finalized" : `finalized:${n}`);
 }
 
+/** Rounds closed before per-round handicap maths existed keep their old numbers (matches queries.ts). */
+const LEGACY_HANDICAP_CUTOFF = "2026-11-29T00:00:00Z";
+
+type TotalsHcp = { format: string; pct: number; h: ReturnType<typeof roundHandicapFor> };
+
+/**
+ * Each player's handicap for a round scored on totals - exactly what the app
+ * shows (queries.ts): their own tees, their tee time's allowance (or the old
+ * Scoring-tab allowance), locked index once started, halved on nine holes.
+ */
+async function totalsHandicaps(admin: SupabaseClient, trip: Trip, setup: RoundSetup, players: PlayerRow[]): Promise<Map<string, TotalsHcp>> {
+  const out = new Map<string, TotalsHcp>();
+  if (!setup.courseId) return out;
+  const [cRes, sRes] = await Promise.all([
+    admin.from("courses").select("par,rating,slope").eq("id", setup.courseId).maybeSingle(),
+    admin.from("scoring_settings").select("best_ball_handicap_allowance,singles_handicap_allowance,net_score_handicap_allowance").eq("trip_id", trip.id).maybeSingle(),
+  ]);
+  const ePlayers = await enginePlayers(admin, trip.id, players);
+  const loaded = await loadRoundInput(admin, trip.id, setup, ePlayers, { holeScores: [], matches: [] });
+  if (!loaded) return out;
+  const course = cRes.data as { par: number | null; rating: number | null; slope: number | null } | null;
+  const legacy = sRes.data as { best_ball_handicap_allowance?: number | null; singles_handicap_allowance?: number | null; net_score_handicap_allowance?: number | null } | null;
+  const holesCount = (setup.holesCount === 9 ? 9 : 18) as 9 | 18;
+  for (const p of loaded.input.players) {
+    const tt = setup.teeTimes.find((t) => t.playerIds.includes(p.id));
+    const seg = setup.segments.find((sg) => sg.teeTimeId === tt?.id);
+    const format = seg?.format ?? setup.format;
+    const old = format === "best_ball" ? legacy?.best_ball_handicap_allowance : format === "match_play" ? legacy?.singles_handicap_allowance : format === "net_score" ? legacy?.net_score_handicap_allowance : null;
+    const pct = seg?.allowancePct != null ? Number(seg.allowancePct) : old != null ? Number(old) : defaultPctFor(format, seg?.style ?? null);
+    const tee = loaded.input.playerTees?.[p.id] ?? (setup.teeId ? loaded.input.tee : { rating: course?.rating ?? null, slope: course?.slope ?? null });
+    out.set(p.id, { format, pct, h: roundHandicapFor(Number(p.handicapIndex ?? 0), tee, course?.par || 72, pct, holesCount) });
+  }
+  return out;
+}
+
+/**
+ * Free (totals) rounds: write each matchup's result from its two side totals,
+ * net of handicap strokes - the same maths every screen uses. Without this the
+ * stored trip result (series page, profiles) only ever saw net-score rounds.
+ * Results an organizer set by hand are left alone.
+ */
+async function recordTotalsResults(admin: SupabaseClient, trip: Trip, setup: RoundSetup, players: PlayerRow[]): Promise<void> {
+  try {
+    const [gsRes, mRes] = await Promise.all([
+      admin.from("group_scores").select("match_id,side,gross_score").eq("round_id", setup.id),
+      admin.from("matches").select("id,manual_result,result_source,match_players(player_id,side)").eq("round_id", setup.id),
+    ]);
+    const hasSource = !mRes.error;
+    const mRows = (hasSource
+      ? mRes.data
+      : (await admin.from("matches").select("id,manual_result,match_players(player_id,side)").eq("round_id", setup.id)).data) as
+      | { id: string; manual_result: string | null; result_source?: string | null; match_players: { player_id: string; side: string }[] }[]
+      | null;
+    const gs = (gsRes.data ?? []) as { match_id: string; side: string; gross_score: number | null }[];
+    if (!mRows || gs.length === 0) return;
+
+    const hcps = await totalsHandicaps(admin, trip, setup, players);
+    const holesCount = (setup.holesCount === 9 ? 9 : 18) as 9 | 18;
+    const hcpOf = (pid: string) => hcps.get(pid) ?? null;
+
+    for (const m of mRows) {
+      const manual = hasSource ? m.result_source === "manual" : m.manual_result != null;
+      if (manual) continue;
+      const a = gs.find((g) => g.match_id === m.id && g.side === "A")?.gross_score;
+      const b = gs.find((g) => g.match_id === m.id && g.side === "B")?.gross_score;
+      if (a == null || b == null) continue;
+      const aIds = m.match_players.filter((x) => x.side === "A").map((x) => x.player_id);
+      const bIds = m.match_players.filter((x) => x.side === "B").map((x) => x.player_id);
+      const first = hcpOf(aIds[0] ?? "");
+      const hs = (ids: string[]) => ids.map(hcpOf).filter((x): x is NonNullable<typeof x> => !!x).map((x) => x.h);
+      const st = first ? sideStrokesForTotals(first.format, hs(aIds), hs(bIds), holesCount, first.pct) : { a: 0, b: 0 };
+      const na = a - st.a;
+      const nb = b - st.b;
+      const res = na < nb ? "A" : nb < na ? "B" : "T";
+      const upd = await admin
+        .from("matches")
+        .update(hasSource ? { manual_result: res, result_source: "engine" } : { manual_result: res })
+        .eq("id", m.id);
+      if (upd.error) await logServerError(admin, "record-totals", upd.error, { matchId: m.id });
+    }
+  } catch (e) {
+    await logServerError(admin, "record-totals", e, { roundId: setup.id });
+  }
+}
+
 /**
  * Close a round. Idempotent: the reminder log makes sure it only ever runs
  * once per round, however many cron ticks see it as due.
@@ -494,6 +598,8 @@ export async function finalizeRound(
   if (trip.scoring_mode === "hole_by_hole") {
     const capped = await recordRoundResults(admin, trip, setup, players, holeScores);
     incomplete = await publishTotals(admin, setup, holeScores, capped);
+  } else {
+    await recordTotalsResults(admin, trip, setup, players);
   }
 
   // Anyone who never confirmed is confirmed now. Their votes are not counted,

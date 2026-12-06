@@ -66,7 +66,7 @@ export function GroupedRoundEntry({ round }: { round: Round }) {
         <Card key={match.id} className="p-4">
           <h3 className="font-black text-ink">{match.label || "Matchup"}</h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            One combined score per side (gross). Only that team&apos;s players
+            One total per side - what they shot. Handicap strokes come off automatically. Only that team&apos;s players
             (or an organizer) can enter it.
           </p>
           <div className="mt-3 space-y-3">

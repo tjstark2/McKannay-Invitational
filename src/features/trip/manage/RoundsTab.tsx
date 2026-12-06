@@ -139,15 +139,25 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     const state: Record<string, { withScores: number; expected: number; signed: number }> = {};
     for (const r of rs) {
       const expected = r.teeTimes.reduce((n, t) => n + t.playerIds.length, 0);
-      const [{ data: holes }, { data: entries }, { data: signed }] = await Promise.all([
+      const [{ data: holes }, { data: entries }, { data: signed }, { data: groupRows }, { data: matchRows }] = await Promise.all([
         supabase.from("hole_scores").select("player_id").eq("round_id", r.id),
         supabase.from("score_entries").select("player_id,gross_score").eq("round_id", r.id),
         supabase.from("round_confirmations").select("player_id").eq("round_id", r.id),
+        supabase.from("group_scores").select("match_id,side,gross_score").eq("round_id", r.id),
+        supabase.from("matches").select("id,match_players(player_id,side)").eq("round_id", r.id),
       ]);
       const scored = new Set<string>();
       for (const h of (holes ?? []) as { player_id: string }[]) scored.add(h.player_id);
       for (const e of (entries ?? []) as { player_id: string; gross_score: number | null }[]) {
         if (e.gross_score != null) scored.add(e.player_id);
+      }
+      // Totals rounds enter one score per SIDE (group_scores) - everyone on
+      // that side has a score. Missing this, a free round could never finish.
+      const ms = (matchRows ?? []) as { id: string; match_players: { player_id: string; side: string }[] }[];
+      for (const g of (groupRows ?? []) as { match_id: string; side: string; gross_score: number | null }[]) {
+        if (g.gross_score == null) continue;
+        const m = ms.find((x) => x.id === g.match_id);
+        for (const mp of m?.match_players ?? []) if (mp.side === g.side) scored.add(mp.player_id);
       }
       state[r.id] = {
         withScores: scored.size,
@@ -1012,7 +1022,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                   open={stepOpen(r.id, 4, step3Done)}
                   onToggle={() => toggleStep(r.id, 4, step3Done)}
                 >
-                  <RoundReview round={r} tripId={tripId} roster={roster} />
+                  <RoundReview round={r} tripId={tripId} roster={roster} holeByHole={holeByHole} />
                   {zeroPoint > 0 ? (
                     <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
                       {zeroPoint} tee time{zeroPoint === 1 ? " plays" : "s play"} for 0 points.

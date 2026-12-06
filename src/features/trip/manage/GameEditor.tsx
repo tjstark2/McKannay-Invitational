@@ -5,7 +5,7 @@
 // means right where it's made, and a preview shows exactly what players will
 // read in "How it works".
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Segment, SegmentFormat } from "@/lib/supabase/roundSegments";
 import { defaultStyle, officialAllowance } from "@/features/trip/scoring/engine";
 import { allowanceChip, allowanceExplainer, gameSummary } from "@/features/trip/scoring/howItWorks";
@@ -48,8 +48,18 @@ export function GameEditor({
   const perMatch = matchesInGroup > 0 ? seg.points / matchesInGroup : seg.points;
   const chip = allowanceChip(format, style, seg.allowancePct);
 
+  // Basic (totals) scoring can only ever be stroke play on net totals - say
+  // so in the saved game too, or players read "win more holes" for a game
+  // decided on totals.
+  const basicStroke = (f: SegmentFormat) =>
+    !holeByHole && (f === "match_play" || f === "best_ball" || f === "scramble" || f === "alternate_shot");
+  useEffect(() => {
+    if (basicStroke(seg.format) && seg.style !== "stroke") onChange({ style: "stroke" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seg.format, seg.style, holeByHole]);
+
   function pickGame(f: SegmentFormat) {
-    const st = defaultStyle(f);
+    const st = basicStroke(f) ? "stroke" : defaultStyle(f);
     onChange({
       format: f,
       style: st,
@@ -103,9 +113,10 @@ export function GameEditor({
 
       {isMatch && !holeByHole ? (
         <p className="rounded-lg bg-sky-50 px-2.5 py-1.5 text-[11.5px] font-bold text-sky-900">
-          Basic scoring enters totals, so this is played as stroke play on net totals: singles compare net totals, best
-          ball takes each pair&apos;s better net total, and a side entering one total gets a team handicap. Match play, Nassau,
-          the partner rule and the drive rule need hole-by-hole scoring (Pro).
+          Basic scoring enters totals, so this is played as stroke play on net totals: each side enters one total for the
+          round, the side with more strokes gets the difference (a pair gets the average of its two handicaps; scramble and
+          alternate shot use their team handicap), and the lower net total wins. Match play, Nassau, the partner rule and
+          the drive rule need hole-by-hole scoring (Pro).
         </p>
       ) : null}
 
@@ -163,7 +174,7 @@ export function GameEditor({
           >
             {chip.text}
           </div>
-          <p className="mt-1 text-[11px] leading-4 text-slate-500">{allowanceExplainer(format)}</p>
+          <p className="mt-1 text-[11px] leading-4 text-slate-500">{seg.allowancePct === 0 ? "Gross: nobody gets strokes. Turn handicaps back on with any percentage." : allowanceExplainer(format)}</p>
           {format !== "scramble" ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {(format === "alternate_shot" ? [50, 40, 0] : QUICK).map((pct) => (

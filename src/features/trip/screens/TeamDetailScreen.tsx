@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import type { Screen, TeamId } from "@/types";
-import { fmtPts } from "@/lib/format";
+import { fmtPts, fmtHcp } from "@/lib/format";
 
 export function TeamDetailScreen({
   teamId,
@@ -128,7 +128,7 @@ export function TeamDetailScreen({
 
                 <div className="flex items-center gap-2">
                   <p className="text-xs font-bold text-slate-500">
-                    Index {player.handicapIndex}
+                    Index {fmtHcp(player.handicapIndex)}
                   </p>
                   <ChevronRight className="h-5 w-5 text-slate-400" />
                 </div>

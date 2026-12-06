@@ -3,6 +3,7 @@
 // Someone's golf profile: who they are, your record against them, and their
 // career - for friends and anyone who's played a tournament with them.
 
+import { fmtHcp } from "@/lib/format";
 import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -101,7 +102,7 @@ export default function UserProfilePage({ params }: { params: Promise<{ id: stri
                     ) : null}
                     {d.access === "full" && d.identity.handicapIndex != null ? (
                       <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-white">
-                        Handicap {d.identity.handicapIndex}
+                        Handicap {fmtHcp(d.identity.handicapIndex)}
                       </span>
                     ) : null}
                   </div>

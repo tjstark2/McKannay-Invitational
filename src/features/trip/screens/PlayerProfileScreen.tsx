@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Nameplate } from "@/features/cosmetics/Nameplate";
 import { taglineForClass } from "@/features/cosmetics/taglines";
 import { fetchAvatars } from "@/features/avatar/data";
-import { formatPlusMinus } from "@/lib/format";
+import { formatPlusMinus, fmtHcp } from "@/lib/format";
 import {
   frontNineNetScore,
   hasFinalScore,
@@ -94,7 +94,7 @@ export function PlayerProfileScreen({
             {team?.name ?? `Team ${player.team}`}
           </p>
           <Pill tone={player.team === "A" ? "red" : "blue"}>
-            Index {player.handicapIndex}
+            Index {fmtHcp(player.handicapIndex)}
           </Pill>
         </div>
         {player.accountId ? (

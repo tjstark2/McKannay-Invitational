@@ -232,7 +232,7 @@ export function AddScoreScreen() {
         <div className="relative pr-28">
           <SectionHeader
             title="Log Round"
-            subtitle="Group round - one combined score per side, gross only."
+            subtitle="Enter each side's total for the round. The app takes off each side's handicap strokes and the lower net total wins."
           />
           <img
             src="/brand/tee-it-up-birdy.png"

@@ -247,7 +247,7 @@ export function GroupBuilder({
 }
 
 /** Exactly what players will get: matches, strokes, points, and anything that's off. */
-export function RoundReview({ round, tripId, roster }: { round: RoundSetup; tripId: string; roster: RosterPlayerLite[] }) {
+export function RoundReview({ round, tripId, roster, holeByHole = true }: { round: RoundSetup; tripId: string; roster: RosterPlayerLite[]; holeByHole?: boolean }) {
   const [data, setData] = useState<{ input: RoundInput; result: RoundResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // A player moved to other tees changes their strokes - redo the review.
@@ -282,13 +282,17 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
         return;
       }
       setProblem(null);
-      setData({ input: loaded.input, result: computeRound(loaded.input) });
+      // Basic (totals) scoring is stroke play on net totals, whatever was saved.
+      const input = holeByHole
+        ? loaded.input
+        : { ...loaded.input, groups: loaded.input.groups.map((g) => (g.format === "net_score" || g.format === "stableford" || g.format === "casual" ? g : { ...g, style: "stroke" as const })) };
+      setData({ input, result: computeRound(input) });
     })();
     return () => {
       off = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, tripId]);
+  }, [key, tripId, holeByHole]);
 
   const name = (id: string) => roster.find((p) => p.id === id)?.name ?? "Player";
   const seated = new Set(round.teeTimes.flatMap((t) => t.playerIds));
@@ -357,9 +361,14 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
                           {g.format === "scramble" || g.format === "alternate_shot" ? "team ball" : "better ball"} - the odd number out.
                         </p>
                       ) : null}
-                      {lines.map((l, i) => (
-                        <p key={i} className="text-[11.5px] text-slate-600">{l}</p>
-                      ))}
+                      {g.allowancePct === 0 ? (
+                        // Gross: one line, not "X plays off scratch" for everyone.
+                        <p className="text-[11.5px] text-slate-600">No strokes - gross scores.</p>
+                      ) : (
+                        lines.map((l, i) => (
+                          <p key={i} className="text-[11.5px] text-slate-600">{l}</p>
+                        ))
+                      )}
                     </div>
                   );
                 })}

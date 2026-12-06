@@ -1,6 +1,8 @@
 /** One match's game, sized by who is actually in it: "3v3 Scramble", "2v1 Best Ball". */
 export function formatMatchFormat(format: string, aCount: number, bCount: number): string {
   const size = aCount > 0 && bCount > 0 ? `${aCount}v${bCount} ` : "";
+  // One on one in a best ball round is just singles ("1v1 Best Ball" read oddly).
+  if (aCount === 1 && bCount === 1 && (format === "best_ball" || format === "shamble")) return "1v1 Singles";
   switch (format) {
     case "best_ball":
       return `${size}Best Ball`;
@@ -58,4 +60,13 @@ export function fmtPts(value: number | null | undefined): string {
   if (!Number.isFinite(n)) return "0";
   const r = Math.round(n * 100) / 100;
   return String(Object.is(r, -0) ? 0 : r);
+}
+
+/** A handicap index as golfers write it: a plus handicap (stored negative) shows as "+2.1". */
+export function fmtHcp(value: number | string | null | undefined): string {
+  if (value == null || value === "") return "-";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return String(value);
+  const r = Math.round(n * 10) / 10;
+  return r < 0 ? `+${Math.abs(r)}` : String(r);
 }

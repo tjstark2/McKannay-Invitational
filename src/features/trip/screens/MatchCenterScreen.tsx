@@ -11,6 +11,7 @@ import {
   resolveMatch,
 } from "@/lib/scoring";
 import { formatMatchFormat, fmtPts } from "@/lib/format";
+import { sideStrokesForTotals } from "@/lib/basicHandicaps";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -61,6 +62,15 @@ export function MatchCenterScreen({
   setSelectedMatchId: (matchId: string) => void;
 }) {
   const live = useLiveRound();
+  // A totals (basic) round's handicap strokes per side - the same maths that
+  // decides the result.
+  const sideStrokesFor = (m: (typeof matches)[number]): { a: number; b: number } | null => {
+    const rd = rounds.find((r) => r.id === m.roundId);
+    if (!rd?.handicaps) return null;
+    const hc = (ids: string[]) => ids.map((id) => rd.handicaps?.[id]).filter((x): x is NonNullable<typeof x> => !!x);
+    const g = rd.gameOf?.[m.aPlayers[0] ?? ""] ?? { format: rd.format, pct: 100 };
+    return sideStrokesForTotals(g.format, hc(m.aPlayers), hc(m.bPlayers), (rd.holesCount ?? 18) as 9 | 18, g.pct);
+  };
   const {
     courses,
     matches,
@@ -478,7 +488,10 @@ export function MatchCenterScreen({
                             (x) => x.matchId === match.id && x.side === "A"
                           );
                           const v = g?.grossScore ?? g?.frontNineScore;
-                          return v != null ? ` · ${v}` : "";
+                          if (v == null) return "";
+                          // Show the net too: "90" beating "72" read like a mistake.
+                          const st = sideStrokesFor(match)?.a ?? 0;
+                          return g?.grossScore != null && st > 0 ? ` · ${v} (net ${v - st})` : ` · ${v}`;
                         })()
                       : ""}
                   </p>
@@ -493,7 +506,10 @@ export function MatchCenterScreen({
                             (x) => x.matchId === match.id && x.side === "B"
                           );
                           const v = g?.grossScore ?? g?.frontNineScore;
-                          return v != null ? ` · ${v}` : "";
+                          if (v == null) return "";
+                          // Show the net too: "90" beating "72" read like a mistake.
+                          const st = sideStrokesFor(match)?.b ?? 0;
+                          return g?.grossScore != null && st > 0 ? ` · ${v} (net ${v - st})` : ` · ${v}`;
                         })()
                       : ""}
                   </p>
@@ -507,7 +523,11 @@ export function MatchCenterScreen({
                         match.aPlayers.map(getPlayerName).join(" & "),
                         match.bPlayers.map(getPlayerName).join(" & ")
                       ) + (match.resultSource === "manual" ? " (set by an organizer)" : "")
-                    : result.label}
+                    : result.status === "final" && (result.winner === "A" || result.winner === "B")
+                      ? `${(result.winner === "A" ? match.aPlayers : match.bPlayers).map(getPlayerName).join(" & ")} won`
+                      : result.status === "final" && result.winner === "T"
+                        ? "Tied"
+                        : result.label}
                 </p>
               </Card>
             </button>

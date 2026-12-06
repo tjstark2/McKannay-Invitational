@@ -159,7 +159,9 @@ export function RoundHowItWorks({
 
             <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
               <p className="text-xs font-black uppercase tracking-wide text-slate-500">Strokes</p>
-              {game.format === "scramble" || game.format === "alternate_shot"
+              {game.allowancePct === 0 ? (
+                <p className="mt-1 text-[13px] leading-5 text-slate-700">Handicaps are off for this game - nobody gets strokes, gross scores count.</p>
+              ) : game.format === "scramble" || game.format === "alternate_shot"
                 ? matches.flatMap((m) =>
                     [m.aPlayers, m.bPlayers].map((ids, i) => (
                       <p key={`${m.id}-${i}`} className="mt-1 text-[13px] leading-5 text-slate-700">

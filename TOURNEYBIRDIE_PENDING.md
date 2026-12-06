@@ -4,7 +4,7 @@ Running log. Newest session at the top of each section. When something ships,
 move it to "Recently shipped" with the date, don't delete it - the history is
 what stops us rebuilding something twice.
 
-Last updated: 29 November 2026
+Last updated: 6 December 2026
 
 ---
 
@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle W is live on main, SQL run through bundleU.sql.
-Bundle X (bundleX.sql FIRST) is waiting to deploy.
+Everything through Bundle X is live on main, SQL run through bundleX.sql.
+Bundle Y (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,63 @@ Bundle X (bundleX.sql FIRST) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle X - played as a regular member (bundleX.sql FIRST)
+## Bundle Y - free (totals) tournaments, found in the overnight test run (no SQL)
+
+LAB03 is a free tournament (no Pro, totals only). Round 1 singles was set up,
+started and scored through Log Round as the organizer.
+
+- [ ] CRITICAL: Finish round was blocked forever in free tournaments ("4 of 4
+      players have no score"). The check only counted per-player scores, and a
+      free round saves one total per SIDE. Side totals now count for everyone
+      on that side.
+- [ ] CRITICAL: the stored trip result (series page, profile history, the
+      champion record) ignored free rounds. Matchups were only ever worked out
+      on screen, never written down, and individual net rounds read hole scores
+      that free rounds don't have - so a free tournament would have finished
+      0-0 or with only some rounds counted. Closing a free round now records
+      each matchup's winner (net of strokes, same maths as the screens), and
+      the final count includes free net rounds.
+- [ ] Individual net rounds: a dead heat on the points cut lost the point
+      (three players tied for the last point - nobody got it). It's now shared
+      (1/3 each), the same rule hole-by-hole rounds use. Live projection agrees.
+      MCK2026 is unaffected: its net round paid all 5 points, so nobody tied across its cut, and it stays 6-9.
+- [ ] A reopened free round goes back to its live scores instead of keeping
+      the result it closed with.
+- [ ] Match Center showed gross totals only on free rounds - now "90 (net 71)",
+      and the headline names who won instead of "Team B Wins".
+- [ ] Round home said "Not started" on a finished free match - now Won / Lost /
+      Tied.
+- [ ] Free-round copy said "match play / win more holes" - free rounds are one
+      total per side, lower net wins. Fixed on Log Round, How it works, Rules,
+      the round editor and the round review.
+- [ ] Gross rounds (handicaps Off) say "No strokes - gross scores" instead of a
+      line of zeros.
+- [ ] Plus handicaps show as "+2" everywhere (they showed "-2"); 1v1 best ball
+      reads "1v1 Singles".
+- [ ] Confirm card shows the total after the max-score cap (with "92 before max
+      score" when it differs), so it matches the leaderboard, and the signed
+      total saved is the capped one - the same as unsigned cards get at close.
+- [ ] 4 new tests (156 total).
+
+### Overnight run - still to do on a live browser (the browser went offline)
+
+- [ ] LAB03 after Bundle Y: finish R1 (expect 0.5-1.5), R2 best ball totals
+      (A 78, B 98 -> tied), R3 net with a three-way tie at the cut (expect
+      Big 1, the last point split 3 ways), R4 9-hole singles, Pro locks, end
+      the tournament and check the champion screen and series page numbers.
+- [ ] LAB04 dress rehearsal (16 players, 2 courses, 5 tees) - seeded, not run.
+- [ ] Edge cases: re-edit an old hole, clear a score, mid-round changes, two
+      rounds live, add a round after finishing, delete a finished round.
+
+### Known, not fixed
+
+- Net double bogey cap on scramble / alternate shot uses one player's strokes
+  on the hole, not the team's. Only matters with that cap on and a blow-up hole.
+- No screen to override a free matchup's result by hand (can be done in the
+  database).
+- The unsigned-card total at close is capped but its front nine isn't.
+
+## Bundle X - played as a regular member (bundleX.sql FIRST) - DEPLOYED 6 Dec 2026
 
 Test1 (a member) opened LAB02 cold, scored their alternate-shot group through
 the card, confirmed, sat through the Round 6 awards and voted.

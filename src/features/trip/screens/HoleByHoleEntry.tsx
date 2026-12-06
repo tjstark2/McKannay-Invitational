@@ -26,6 +26,7 @@ import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
 import { gameMoments } from "@/features/trip/scoring/gameMoments";
 import { holesInPlay } from "@/features/trip/scoring/strokeIndex";
 import {
+  capScore,
   cardStrokes,
   computeRound,
   fullStrokes,
@@ -930,6 +931,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           holes={playable}
           scores={scores}
           strokesOn={strokesOn}
+          capOn={(pid, hole, strokes) => capScore(strokes, playable.find((h) => h.hole === hole)?.par ?? 4, fullMap[pid]?.[hole] ?? 0, maxScore)}
           onLocked={load}
         />
       ) : null}
@@ -1391,7 +1393,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         <p className="text-xs font-black uppercase tracking-wide text-slate-500">
           {isSideBall ? "Team strokes this round" : "Strokes this round"}
         </p>
-        {isSideBall
+        {game?.allowancePct === 0 ? (
+          <p className="mt-1 text-[13px] leading-5 text-slate-600">Handicaps are off - nobody gets strokes, gross scores count.</p>
+        ) : isSideBall
           ? myMatches.flatMap((m) =>
               (["A", "B"] as const).map((side) => {
                 const ids = side === "A" ? m.aPlayers : m.bPlayers;

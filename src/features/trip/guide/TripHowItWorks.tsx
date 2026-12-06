@@ -7,6 +7,7 @@
 // It opens by itself the first time someone comes into a tournament (after
 // the quick tour of the tabs), and any time from Rules or the Trip tab.
 
+import { isMatchFormat } from "@/features/trip/scoring/engine";
 import { fmtPts } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { useTripState } from "@/features/trip/state/TripStateContext";
@@ -142,7 +143,11 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
           ) : (
             <div className="mt-1.5 space-y-2">
               {setups.map((r) => {
-                const games = groupsFor(r);
+                // Basic (totals) scoring is always stroke play on net totals - whatever
+                // the saved game says - so the rules never read "win more holes".
+                const games = groupsFor(r).map((g) =>
+                  trip.scoringMode !== "hole_by_hole" && isMatchFormat(g.format) ? { ...g, style: "stroke" as const } : g
+                );
                 const seen = new Set<string>();
                 const unique = games.filter((g) => {
                   const k = `${g.format}|${g.style}|${g.allowancePct}|${g.minUses}`;

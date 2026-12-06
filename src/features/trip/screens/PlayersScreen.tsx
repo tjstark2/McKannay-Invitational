@@ -1,3 +1,4 @@
+import { fmtHcp } from "@/lib/format";
 import { AvatarWithFrame } from "@/features/cosmetics/AvatarWithFrame";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -57,7 +58,7 @@ export function PlayersScreen({
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                <Pill tone={player.team === "A" ? "red" : "blue"}>Index {player.handicapIndex}</Pill>
+                <Pill tone={player.team === "A" ? "red" : "blue"}>Index {fmtHcp(player.handicapIndex)}</Pill>
                 <ChevronRight className="h-5 w-5 text-slate-400" />
               </div>
             </div>

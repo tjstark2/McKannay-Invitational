@@ -378,14 +378,17 @@ export function TripStateProvider({
     const enrichedMatches = state.matches.map((m) => {
       const round = state.rounds.find((r) => r.id === m.roundId);
       if (!round || round.groupSize == null) return m;
-      if (m.manualResult) return m;
+      // An organizer's call always stands, and so does the result recorded
+      // when the round closed. A reopened round goes back to its live scores.
+      if (m.manualResult && (m.resultSource !== "engine" || round.finishedAt)) return m;
+      const live = m.resultSource === "engine" ? { ...m, manualResult: null, resultSource: null } : m;
       const a = state.groupScores.find(
         (g) => g.matchId === m.id && g.side === "A"
       )?.grossScore;
       const b = state.groupScores.find(
         (g) => g.matchId === m.id && g.side === "B"
       )?.grossScore;
-      if (a == null || b == null) return m;
+      if (a == null || b == null) return live;
       // Net of each side's team handicap (the engine's maths, off the lower
       // side). Rounds without handicaps (closed before Bundle L) stay gross.
       let sa = 0;
@@ -400,7 +403,7 @@ export function TripStateProvider({
       const na = a - sa;
       const nb = b - sb;
       const winner: Winner = na < nb ? "A" : nb < na ? "B" : "T";
-      return { ...m, manualResult: winner };
+      return { ...live, manualResult: winner };
     });
 
     return {

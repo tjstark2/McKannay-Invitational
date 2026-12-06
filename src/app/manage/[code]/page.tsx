@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtHcp } from "@/lib/format";
 import { OrganizerGuideButton } from "@/features/trip/guide/OrganizerGuide";
 import { SetupChecklist } from "@/features/trip/manage/SetupChecklist";
 import { TestPlayersBox } from "@/features/trip/manage/TestPlayersBox";
@@ -1124,7 +1125,7 @@ function HandicapEditor({
       title="Set handicap (admin only)"
       className="inline-flex items-center gap-1 rounded-full bg-sand-50 px-2.5 py-1.5 text-xs font-black text-fairway-900"
     >
-      HCP {member.handicap != null ? member.handicap : "-"}
+      HCP {fmtHcp(member.handicap)}
       <Pencil className="h-3 w-3 text-slate-400" />
     </button>
   );

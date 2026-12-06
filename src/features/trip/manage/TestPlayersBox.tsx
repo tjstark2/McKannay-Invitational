@@ -5,6 +5,7 @@
 // who sees this; for everyone else it renders nothing. Real tournaments stay
 // sign-up only, and a tournament with a test player never counts in stats.
 
+import { fmtHcp } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { authedPost } from "@/lib/notify";
@@ -119,7 +120,7 @@ export function TestPlayersBox({ tripId, teamNames }: { tripId: string; teamName
             <li key={p.id} className="flex justify-between rounded-lg bg-white px-3 py-1.5 text-[13px]">
               <span className="font-bold text-ink">{p.display_name}</span>
               <span className="text-slate-500">
-                {p.handicap_index ?? "-"} · {p.team === "A" ? teamNames.a : p.team === "B" ? teamNames.b : "no team"}
+                {fmtHcp(p.handicap_index)} · {p.team === "A" ? teamNames.a : p.team === "B" ? teamNames.b : "no team"}
               </span>
             </li>
           ))}

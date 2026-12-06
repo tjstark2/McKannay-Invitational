@@ -475,6 +475,24 @@ export function netScorePointCount(
   return Math.floor(players.length / 2);
 }
 
+/**
+ * Points for a field sorted best (lowest net) first: the top `count` places
+ * score one each, and a dead heat straddling the cut splits the remaining
+ * places evenly. Players outside the points get 0 (omitted).
+ */
+export function deadHeatShares(sorted: { id: string; net: number }[], count: number): Map<string, number> {
+  const out = new Map<string, number>();
+  let i = 0;
+  while (i < sorted.length && i < count) {
+    let j = i + 1;
+    while (j < sorted.length && sorted[j].net === sorted[i].net) j += 1;
+    const share = (Math.min(count, j) - i) / (j - i);
+    for (let k = i; k < j; k += 1) out.set(sorted[k].id, share);
+    i = j;
+  }
+  return out;
+}
+
 // Confirmed (mathematically locked) net-score points. A finished player's point
 // is locked only if, even in the worst case - every still-unfinished player on
 // the OTHER team finishes at the top and pushes them down - they still land in
@@ -534,8 +552,20 @@ export function netScoreConfirmed(
     return list.slice(0, N).filter((row) => row.team === team).length;
   };
 
-  points.A = teamFloor("A");
-  points.B = teamFloor("B");
+  if (totalUnfinished === 0) {
+    // Everyone is in: no more worst cases. A dead heat on the cut line
+    // shares its points (two players tied for the last point get half each),
+    // the same rule hole-by-hole rounds use. The worst-case floor would hand
+    // that point to nobody.
+    const sorted = finished.map((r) => ({ id: r.player.id, team: r.player.team, net: r.net })).sort((x, y) => x.net - y.net);
+    for (const [id, share] of deadHeatShares(sorted, N)) {
+      const team = sorted.find((r) => r.id === id)?.team;
+      if (team) points[team] += share;
+    }
+  } else {
+    points.A = teamFloor("A");
+    points.B = teamFloor("B");
+  }
 
   // Individual lock (for row badges): a finished player is only personally
   // guaranteed a paying slot if no outstanding player on EITHER team - and no
@@ -578,12 +608,16 @@ export function calculateProjectedNetScorePoints(
     courses,
     scoringSettings
   )
-    .filter((row) => row.displayNet !== null)
-    .slice(0, netScorePointCount(players, scoringSettings));
+    .filter((row) => row.displayNet !== null);
 
+  // A dead heat on the cut line shares the point, as it will when final.
+  const shares = deadHeatShares(
+    projectedRows.map((row) => ({ id: row.player.id, net: row.displayNet as number })),
+    netScorePointCount(players, scoringSettings)
+  );
   return projectedRows.reduce<Record<TeamId, number>>(
     (acc, row) => {
-      acc[row.player.team] += 1;
+      acc[row.player.team] += shares.get(row.player.id) ?? 0;
       return acc;
     },
     { A: 0, B: 0 }
