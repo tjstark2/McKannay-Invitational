@@ -65,7 +65,7 @@ export function buildMemberSpotlight(code: string, isPro: boolean): SpotStep[] {
     path: p,
     appScreen: "overview",
     title: "That's the tour",
-    body: "Next, a one-page rundown of this tournament - the games, the points and how your strokes work. It's always in Trip > Rules if you want it again.",
+    body: "Next, a one-page rundown of how it all works - the games, the points and your strokes. It's always in Trip > Rules, along with this tour.",
   });
   return steps;
 }
@@ -115,6 +115,11 @@ export function buildOrganizerSetup(code: string, name: string, opts: { fromCrea
     { path: mng, anchor: "mng-enter", title: "That's setup", body: "Enter the tournament to see what your players see. You can replay this from Show me around at the bottom of Manage." },
   );
   return steps;
+}
+
+/** Ask the tournament to replay its tab tour (from Trip > Rules). */
+export function replayAppTour() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("tb-replay-tour"));
 }
 
 export function endSpotlightTour() {
@@ -279,7 +284,7 @@ export function TourHost() {
             <div className="text-3xl">✋</div>
             <h3 className="mt-2 text-xl font-black text-fairway-900">Skip the walkthrough?</h3>
             <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-              This covers important stuff - how to set up and run the tournament if you&apos;re an organizer, and how to check the schedule and enter scores if you&apos;re playing. You can&apos;t easily reopen it.
+              It&apos;s short, and it shows where everything lives. You can replay it any time - from Trip &gt; Rules, or Show me around in Manage if you&apos;re running things.
             </p>
             <div className="mt-5 flex flex-col gap-2">
               <button

@@ -13,7 +13,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { groupsFor } from "@/lib/supabase/roundInput";
 import { gameSummary, GAME_NAMES, maxScoreLine, sideGameSummary, styleName } from "@/features/trip/scoring/howItWorks";
-import { isAnyOverlayOpen } from "@/features/trip/tour/overlayState";
+import { isAnyOverlayOpen, setOverlayOpen } from "@/features/trip/tour/overlayState";
 
 const OPEN_EVENT = "tb-open-trip-how";
 const seenKey = (tripId: string) => `tb_trip_how_v1_${tripId}`;
@@ -21,6 +21,16 @@ const seenKey = (tripId: string) => `tb_trip_how_v1_${tripId}`;
 /** Open the sheet from anywhere in the tournament. */
 export function openTripHowItWorks() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(OPEN_EVENT));
+}
+
+/** Count the rundown as seen - used when someone arrives mid-round, where the
+ * round's own How it works is the one that matters. */
+export function markTripHowSeen(tripId: string) {
+  try {
+    localStorage.setItem(seenKey(tripId), "1");
+  } catch {
+    /* fine */
+  }
 }
 
 function tourRunning(): boolean {
@@ -87,6 +97,12 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
       window.removeEventListener("tb-overlay-change", tryOpen);
     };
   }, [autoOpen, loading, trip?.id, load]);
+
+  useEffect(() => {
+    if (!open) return;
+    setOverlayOpen("tripHow", true);
+    return () => setOverlayOpen("tripHow", false);
+  }, [open]);
 
   if (!open) return null;
   const teamName = (code: "A" | "B") => teams.find((t) => t.id === code)?.name ?? `Team ${code}`;

@@ -16,6 +16,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import { toParLabel } from "@/features/trip/scoring/liveStandings";
+import { myMatchLine, myNassauLegs } from "@/features/trip/scoring/myMatch";
 import { AddScoreScreen } from "@/features/trip/screens/AddScoreScreen";
 import { StandingsCard } from "@/features/trip/components/StandingsCard";
 import type { Round } from "@/types";
@@ -45,8 +46,9 @@ export function RoundHome({
   const mySide = myMatch && me ? (myMatch.aPlayers.includes(me.id) ? "A" : "B") : null;
   const myRow = me ? live.rows.find((r) => r.playerId === me.id) ?? null : null;
 
-  // Everything from MY side's point of view: positive means I'm up.
-  const myStanding = myState && mySide ? (mySide === "A" ? myState.standing : -myState.standing) : 0;
+  // Everything from MY side's point of view.
+  const line = myMatchLine(myState, mySide);
+  const legs = myNassauLegs(myState, mySide);
   const opponents = myMatch && mySide ? (mySide === "A" ? myMatch.bPlayers : myMatch.aPlayers) : [];
   const partners = myMatch && mySide && me
     ? (mySide === "A" ? myMatch.aPlayers : myMatch.bPlayers).filter((id) => id !== me.id)
@@ -88,17 +90,12 @@ export function RoundHome({
           </p>
           <p
             className={`mt-1 font-anton text-4xl tracking-tight ${
-              myStanding > 0 ? "text-fairway-900" : myStanding < 0 ? "text-red-700" : "text-ink"
+              line.tone === "good" ? "text-fairway-900" : line.tone === "bad" ? "text-red-700" : "text-ink"
             }`}
           >
-            {!myState || myState.thru === 0
-              ? "Not started"
-              : myStanding === 0
-              ? "All square"
-              : myStanding > 0
-              ? `${myStanding} up`
-              : `${-myStanding} down`}
+            {line.big}
           </p>
+          {legs ? <p className="mt-1 text-[12px] font-bold text-slate-500">{legs}</p> : null}
 
           {/* Per hole: the payoff of entering scores hole by hole. */}
           <div className="mt-3 flex gap-[3px]" aria-hidden="true">
@@ -114,7 +111,7 @@ export function RoundHome({
               return <span key={i} className={`h-1.5 flex-1 rounded-full ${tone}`} />;
             })}
           </div>
-          {myState && myState.thru > 0 ? (
+          {myState && myState.thru > 0 && myState.style !== "stroke" ? (
             <p className="mt-2 text-[12px] font-bold text-slate-500">
               Won {tally.won}, lost {tally.lost}, halved {tally.halved}
             </p>

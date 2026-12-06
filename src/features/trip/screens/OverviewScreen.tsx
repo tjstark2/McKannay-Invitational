@@ -61,6 +61,7 @@ export function OverviewScreen({
     scoringSettings,
     currentRoundId,
   } = useTripState();
+  const anyPlayed = rounds.some((r) => r.startedAt);
 
   const teamAName = teams.find((team) => team.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((team) => team.id === "B")?.name ?? "Team B";
@@ -294,7 +295,10 @@ export function OverviewScreen({
       {/* 2 - who's winning */}
       <StandingsCard />
 
-      {/* 3 - this round */}
+      {/* 3 - this round. Before tee-off "Your round" above covers it, and
+          this card would only show zeros. */}
+      {dispStatus !== "not_started" ? (
+      <>
       <section>
         <h2 className="mb-3 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink"><span className="h-5 w-2 rounded-[3px] bg-mint" />This Round</h2>
         <Card className="p-5">
@@ -358,7 +362,7 @@ export function OverviewScreen({
                 ? `${momentumLeader} projected to take this round by ${momentumMargin} ${
                     momentumMargin === 1 ? "point" : "points"
                   } (${projA}-${projB}).`
-                : dispStatus === "not_started"
+                : projA + projB === 0
                 ? "No scores in yet - momentum opens once play starts."
                 : `Dead even this round (${projA}-${projB}).`}
             </p>
@@ -563,7 +567,13 @@ export function OverviewScreen({
           </div>
         </Card>
       </section>
+      </>
+      ) : null}
 
+      {/* 4-6 - race, highlights, awards: all zeros and dashes until the first
+          round starts, so they wait for it. */}
+      {anyPlayed ? (
+      <>
       {/* 4 - tournament race */}
       <section>
         <h2 className="mb-3 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink"><span className="h-5 w-2 rounded-[3px] bg-mint" />
@@ -680,6 +690,9 @@ export function OverviewScreen({
           <AwardTile img="/brand/coldest.png" label="Coldest" award={awards.coldest} />
         </div>
       </section>
+
+      </>
+      ) : null}
 
       {/* 7 - progress */}
       <section>

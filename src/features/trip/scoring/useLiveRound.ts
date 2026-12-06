@@ -134,9 +134,14 @@ function useLiveRoundSource(): LiveRound {
 
   // Keep it moving as scores land, without every screen writing its own
   // subscription.
+  const liveRoundId = state.round?.id ?? null;
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase || trip.scoringMode !== "hole_by_hole") return;
+    // This round only - unfiltered, every score in every tournament woke
+    // every phone up to reload.
+    const filter = liveRoundId && /^[0-9a-f-]{36}$/i.test(liveRoundId) ? `round_id=eq.${liveRoundId}` : null;
+    if (!filter) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     // A name unique to this subscription. Asking Supabase for a channel name
     // that already exists hands back the one ALREADY running, and adding a
@@ -146,7 +151,7 @@ function useLiveRoundSource(): LiveRound {
     try {
       channel.on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hole_scores" },
+        { event: "*", schema: "public", table: "hole_scores", filter },
         () => {
           if (timer) clearTimeout(timer);
           timer = setTimeout(load, 400);
@@ -155,7 +160,7 @@ function useLiveRoundSource(): LiveRound {
       // Whose ball counted / whose drive: the partner and drive rules.
       channel.on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "hole_picks" },
+        { event: "*", schema: "public", table: "hole_picks", filter },
         () => {
           if (timer) clearTimeout(timer);
           timer = setTimeout(load, 400);
@@ -169,7 +174,7 @@ function useLiveRoundSource(): LiveRound {
       if (timer) clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [trip.id, load, trip.scoringMode]);
+  }, [trip.id, load, trip.scoringMode, liveRoundId]);
 
   return state;
 }

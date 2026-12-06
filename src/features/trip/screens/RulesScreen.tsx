@@ -11,6 +11,7 @@ import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { groupsFor } from "@/lib/supabase/roundInput";
 import { gameSummary, maxScoreLine, sideGameSummary } from "@/features/trip/scoring/howItWorks";
 import { openTripHowItWorks } from "@/features/trip/guide/TripHowItWorks";
+import { replayAppTour } from "@/features/trip/tour/spotlight";
 
 type RuleTab = "overview" | "formats" | "handicaps" | "local" | "admin";
 
@@ -76,6 +77,13 @@ export function RulesScreen() {
           <span className="block text-[14px] font-black text-ink">How this tournament works</span>
         </span>
         <span className="text-[13px] font-black text-fairway-900">Open</span>
+      </button>
+      <button
+        type="button"
+        onClick={replayAppTour}
+        className="-mt-2 w-full text-center text-[13px] font-black text-fairway-900 underline-offset-2 hover:underline"
+      >
+        Replay the app tour
       </button>
 
       <div className="grid grid-cols-3 gap-2">

@@ -59,7 +59,7 @@ export function SnowmenProvider({
     const channel = supabase.channel(`snowmen-${tripId}`);
     channel.on(
       "postgres_changes",
-      { event: "*", schema: "public", table: "round_moments" },
+      { event: "*", schema: "public", table: "round_moments", filter: `trip_id=eq.${tripId}` },
       () => scheduleReload()
     );
     channel.subscribe();

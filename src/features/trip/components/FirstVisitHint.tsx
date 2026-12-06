@@ -14,13 +14,22 @@ export function FirstVisitHint({ id, title, body }: { id: string; title: string;
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    try {
-      // Stay out of the way while the guided tour is running.
-      if (localStorage.getItem("tb_spot")) return;
-      if (!localStorage.getItem(key)) setShow(true);
-    } catch {
-      /* storage unavailable - just don't show it */
-    }
+    // Stay out of the way while the guided tour is running (it lives in
+    // sessionStorage), and appear once it ends.
+    const check = () => {
+      try {
+        if (sessionStorage.getItem("tb_spot")) {
+          setShow(false);
+          return;
+        }
+        setShow(!localStorage.getItem(key));
+      } catch {
+        /* storage unavailable - just don't show it */
+      }
+    };
+    check();
+    window.addEventListener("tb-tour-change", check);
+    return () => window.removeEventListener("tb-tour-change", check);
   }, [key]);
 
   if (!show) return null;

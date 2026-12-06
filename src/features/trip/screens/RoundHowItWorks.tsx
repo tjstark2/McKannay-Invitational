@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { gameSummary, GAME_NAMES, maxScoreLine, sideGameSummary, styleName } from "@/features/trip/scoring/howItWorks";
+import { isAnyOverlayOpen, setOverlayOpen } from "@/features/trip/tour/overlayState";
 import { strokesSentence, type EngineGroup, type EngineMatch, type MaxScore, type SideGame } from "@/features/trip/scoring/engine";
 
 const seenKey = (roundId: string) => `tb-how-it-works-${roundId}`;
@@ -45,14 +46,46 @@ export function RoundHowItWorks({
 }) {
   const [open, setOpen] = useState(false);
 
+  // First time only, and never on top of the app tour, the tournament
+  // rundown, or a takeover - it waits its turn, then opens.
   useEffect(() => {
     if (!autoOpen) return;
     try {
-      if (!window.localStorage.getItem(seenKey(roundId))) setOpen(true);
+      if (window.localStorage.getItem(seenKey(roundId))) return;
     } catch {
-      /* private mode: just don't auto-open */
+      return; /* private mode: just don't auto-open */
     }
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tryOpen = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        let touring = false;
+        try {
+          touring = Boolean(window.sessionStorage.getItem("tb_spot"));
+        } catch {
+          /* fine */
+        }
+        if (touring || isAnyOverlayOpen()) return;
+        setOpen(true);
+        window.removeEventListener("tb-tour-change", tryOpen);
+        window.removeEventListener("tb-overlay-change", tryOpen);
+      }, 900);
+    };
+    window.addEventListener("tb-tour-change", tryOpen);
+    window.addEventListener("tb-overlay-change", tryOpen);
+    tryOpen();
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("tb-tour-change", tryOpen);
+      window.removeEventListener("tb-overlay-change", tryOpen);
+    };
   }, [roundId, autoOpen]);
+
+  useEffect(() => {
+    if (!open) return;
+    setOverlayOpen(`roundHow-${roundId}`, true);
+    return () => setOverlayOpen(`roundHow-${roundId}`, false);
+  }, [open, roundId]);
 
   function close() {
     setOpen(false);

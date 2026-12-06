@@ -120,7 +120,27 @@ through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle N - ready to play (no SQL)
+## Bundle O - smooth and fast (no SQL)
+
+Built 29 Nov 2026, on top of N.
+
+- Guides take turns: tip cards no longer show under the tab tour (they read
+  the wrong storage); the round's How it works waits for the tour and any
+  takeover, and the tournament rundown and round sheet never stack. Arriving
+  mid-round on a hole-by-hole trip shows only the round sheet.
+- "Replay the app tour" in Trip > Rules; the tour's skip box says so.
+- Live sync is scoped to your tournament: trip-sync (11 tables), live scores
+  (hole_scores / hole_picks) and snowmen used to listen to the whole
+  database, so any score anywhere reloaded every open phone.
+- Home's match line reads from your side for every style: shots ahead/behind
+  for stroke play, overall plus Front/Back legs for Nassau, Won/Lost when
+  finished (src/features/trip/scoring/myMatch.ts, tests/my-match.test.ts).
+- Home before any round starts hides the empty This Round, Tournament Race,
+  Highlights and Awards boxes.
+- Images: 22 mascot, draw and course images re-compressed in place
+  (15 MB -> 2.2 MB, same file names).
+
+## Bundle N - ready to play (no SQL) - DEPLOYED 29 Nov 2026 (f860a30)
 
 Built 29 Nov 2026, on top of M.
 

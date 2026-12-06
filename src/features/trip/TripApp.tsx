@@ -6,7 +6,7 @@ import { PostRoundGate } from "@/features/voting/PostRoundGate";
 import { WrappedBanner } from "@/features/voting/WrappedBanner";
 import { AddScoreScreen } from "@/features/trip/screens/AddScoreScreen";
 import { TourHost, startSpotlightTour, buildMemberSpotlight, buildAdminSpotlight } from "@/features/trip/tour/spotlight";
-import { TripHowItWorksHost } from "@/features/trip/guide/TripHowItWorks";
+import { TripHowItWorksHost, markTripHowSeen } from "@/features/trip/guide/TripHowItWorks";
 import { whenOverlaysClear } from "@/features/trip/tour/overlayState";
 import { MomentTakeover } from "@/features/trip/components/MomentTakeover";
 import { ChampionTakeover } from "@/features/trip/components/ChampionTakeover";
@@ -100,6 +100,19 @@ function TripAppInner() {
     }
   }, [loading, trip?.id, isOwner, canManage]);
 
+  // "Replay the tour" from Trip > Rules.
+  useEffect(() => {
+    if (!trip?.joinCode) return;
+    const h = () =>
+      startSpotlightTour(
+        canManage
+          ? buildAdminSpotlight(trip.joinCode, Boolean(trip.isPro))
+          : buildMemberSpotlight(trip.joinCode, Boolean(trip.isPro))
+      );
+    window.addEventListener("tb-replay-tour", h);
+    return () => window.removeEventListener("tb-replay-tour", h);
+  }, [trip?.joinCode, trip?.isPro, canManage]);
+
   // The spotlight tour can switch the in-app screen (e.g. Admin) and the
   // tournament sub-tab (Schedule / Leaders / ...).
   useEffect(() => {
@@ -130,6 +143,12 @@ function TripAppInner() {
   // The round being played right now, if any. While one is live, Home IS the
   // round - score entry, your match, the standings - instead of a separate tab.
   const activeRound = liveRound(rounds);
+  // Arriving mid-round on a hole-by-hole trip, the round's own How it works
+  // is the one that matters - don't stack the tournament rundown on top.
+  const midRound = Boolean(activeRound?.holeByHole);
+  useEffect(() => {
+    if (midRound && trip?.id) markTripHowSeen(trip.id);
+  }, [midRound, trip?.id]);
   const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("photos");
   const [unread, setUnread] = useState<ClubhouseUnread>({ photos: 0, chat: 0, feed: 0 });
   const [activityBanner, setActivityBanner] = useState<
@@ -364,7 +383,7 @@ function TripAppInner() {
         <PostRoundGate />
         <MomentTakeover />
         <TourHost />
-        <TripHowItWorksHost />
+        <TripHowItWorksHost autoOpen={!midRound} />
 
         {DRILL_IN.includes(activeScreen) ? (
           <div className="px-5 pt-4">

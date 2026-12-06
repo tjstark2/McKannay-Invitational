@@ -237,35 +237,50 @@ export function TripStateProvider({
       setLoading(false);
     }
 
-    const tables = [
-      "trips",
-      "teams",
-      "players",
-      "courses",
-      "rounds",
-      "tee_times",
-      "tee_time_players",
-      "matches",
-      "match_players",
-      "score_entries",
-      "scoring_settings",
-    ];
-
-    const channel = supabase.channel("trip-sync");
-    tables.forEach((table) => {
-      channel.on(
-        "postgres_changes",
-        { event: "*", schema: "public", table },
-        () => scheduleReload()
-      );
-    });
-    channel.subscribe();
-
     return () => {
-      supabase.removeChannel(channel);
       if (reloadTimer.current) clearTimeout(reloadTimer.current);
     };
   }, [reload, scheduleReload]);
+
+  // Live sync for THIS tournament only. It used to listen to every row of
+  // eleven tables in the whole database, so a score typed in someone else's
+  // tournament reloaded yours. Tables with a trip_id are filtered by it; the
+  // per-round tables by this tournament's round ids. Deletes can't be
+  // filtered by Postgres, so those stay broad (they're rare).
+  const syncTripId = loading ? null : state.trip.id;
+  const syncRoundKey = state.rounds.map((r) => r.id).sort().join(",");
+  useEffect(() => {
+    const supabase = supabaseRef.current;
+    if (!supabase || !activeJoinCode || !syncTripId) return;
+    if (!/^[0-9a-f-]{36}$/i.test(syncTripId)) return; // seed data, not a real trip
+    const roundIds = syncRoundKey ? syncRoundKey.split(",").filter((id) => /^[0-9a-f-]{36}$/i.test(id)) : [];
+    const channel = supabase.channel(`trip-sync-${syncTripId}-${Math.random().toString(36).slice(2, 8)}`);
+    const on = (table: string, filter?: string) =>
+      channel.on(
+        "postgres_changes",
+        filter ? { event: "*", schema: "public", table, filter } : { event: "*", schema: "public", table },
+        () => scheduleReload()
+      );
+    const onDelete = (table: string) =>
+      channel.on("postgres_changes", { event: "DELETE", schema: "public", table }, () => scheduleReload());
+
+    on("trips", `id=eq.${syncTripId}`);
+    for (const t of ["teams", "players", "courses", "rounds", "scoring_settings"]) {
+      on(t, `trip_id=eq.${syncTripId}`);
+      onDelete(t);
+    }
+    for (const t of ["tee_times", "matches", "score_entries"]) {
+      if (roundIds.length) on(t, `round_id=in.(${roundIds.join(",")})`);
+      onDelete(t);
+    }
+    // Join tables have no trip or round column to filter on.
+    on("tee_time_players");
+    on("match_players");
+    channel.subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [syncTripId, syncRoundKey, activeJoinCode, scheduleReload]);
 
   // Runs a write against Supabase. On failure, surfaces the error and resyncs.
   // In local-fallback mode (no client) it's a no-op: optimistic state stands.
