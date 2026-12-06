@@ -440,7 +440,8 @@ export async function computeTripResult(
     }
   }
 
-  return { a, b };
+  // Rounded so a tie made of thirds (Nassau legs) is still a tie.
+  return { a: Math.round(a * 1e6) / 1e6, b: Math.round(b * 1e6) / 1e6 };
 }
 
 /**

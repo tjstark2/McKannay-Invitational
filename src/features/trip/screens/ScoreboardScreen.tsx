@@ -5,6 +5,7 @@ import { StandingsCard } from "@/features/trip/components/StandingsCard";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import type { Screen, TeamId } from "@/types";
+import { fmtPts } from "@/lib/format";
 
 export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen: Screen) => void }) {
   const live = useLiveRound();
@@ -18,7 +19,8 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
     const res = live.result;
     if (!res || !live.round || live.round.finishedAt) return null;
     const out = res.matches.filter((st) => st.thru > 0).length;
-    const netIn = res.rows.some((r) => res.shares.has(r.playerId));
+    // Any individual game with points on the line (net, Stableford, bonus games).
+    const netIn = res.games.some((g) => g.shares.size > 0);
     if (out === 0 && !netIn) return null;
     return { a: res.points.a, b: res.points.b, live: out, netIn };
   })();
@@ -51,19 +53,19 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
               {tentative.live > 0
                 ? `${tentative.live} match${tentative.live === 1 ? "" : "es"} out`
                 : tentative.netIn
-                ? "Net points"
+                ? "Individual points"
                 : null}
             </span>
           </div>
           <div className="grid grid-cols-3 items-center text-center">
             <div>
               <p className="truncate text-[13px] font-black text-team-north">{teamName("A")}</p>
-              <p className="font-anton text-3xl text-ink">{tentative.a}</p>
+              <p className="font-anton text-3xl text-ink">{fmtPts(tentative.a)}</p>
             </div>
             <p className="font-anton text-sm text-slate-400">vs</p>
             <div>
               <p className="truncate text-[13px] font-black text-team-south">{teamName("B")}</p>
-              <p className="font-anton text-3xl text-ink">{tentative.b}</p>
+              <p className="font-anton text-3xl text-ink">{fmtPts(tentative.b)}</p>
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-slate-500">

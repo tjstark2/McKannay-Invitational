@@ -6,6 +6,7 @@
 
 import Link from "next/link";
 import type { PersonLine, ProfileStats, TripLine } from "@/features/profile/stats";
+import { fmtPts } from "@/lib/format";
 
 const fmtToPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
 const rec = (r: { w: number; l: number; h: number }) => `${r.w}-${r.l}-${r.h}`;
@@ -216,7 +217,7 @@ export function ProfileStatsView({
                 {t.teamName ? <span className={t.team === "A" ? "text-team-north" : "text-team-south"}>{t.teamName}</span> : null}
                 {t.score ? <span>Final {t.score}</span> : null}
                 <span>Record {rec(t.record)}</span>
-                <span>{t.points} pts</span>
+                <span>{fmtPts(t.points)} pts</span>
                 {t.bestGross != null ? <span>Best {t.bestGross}</span> : null}
                 {t.awards > 0 ? <span>🏅 {t.awards}</span> : null}
               </div>

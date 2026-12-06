@@ -1,6 +1,6 @@
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { useState } from "react";
-import { formatRoundFormat } from "@/lib/format";
+import { formatRoundFormat, fmtPts } from "@/lib/format";
 import {
   buildCurrentRoundStandings,
   getBestNetRound,
@@ -181,8 +181,8 @@ export function OverviewScreen({
   const allDone = rounds.length > 0 && rounds.every((r) => r.finishedAt);
   const momentumNote = allDone
     ? projTotalA === projTotalB
-      ? `Final: all square, ${projTotalA}-${projTotalB}`
-      : `Final: ${projTotalA > projTotalB ? teamAName : teamBName} ${Math.max(projTotalA, projTotalB)}-${Math.min(projTotalA, projTotalB)}`
+      ? `Final: all square, ${fmtPts(projTotalA)}-${fmtPts(projTotalB)}`
+      : `Final: ${projTotalA > projTotalB ? teamAName : teamBName} ${fmtPts(Math.max(projTotalA, projTotalB))}-${fmtPts(Math.min(projTotalA, projTotalB))}`
     : projTotalA > projTotalB
       ? `${teamAName} ahead in the projected race`
       : projTotalB > projTotalA
@@ -369,7 +369,7 @@ export function OverviewScreen({
             <p className="font-black">📈 Team Momentum</p>
             <p className="mt-1 text-slate-600">
               {dispStatus === "complete" && momentumLeader
-                ? `${momentumLeader} took this round by ${momentumMargin} ${momentumMargin === 1 ? "point" : "points"} (${projA}-${projB}).`
+                ? `${momentumLeader} took this round by ${fmtPts(momentumMargin)} ${momentumMargin === 1 ? "point" : "points"} (${fmtPts(projA)}-${fmtPts(projB)}).`
                 : momentumLeader
                 ? `${momentumLeader} projected to take this round by ${momentumMargin} ${
                     momentumMargin === 1 ? "point" : "points"
@@ -388,7 +388,7 @@ export function OverviewScreen({
             <div className="mt-3 rounded-xl border-2 border-fairway-900 bg-white p-3">
               <div className="mb-1.5 flex items-baseline justify-between">
                 <p className="text-xs font-black uppercase tracking-wide text-fairway-900">
-                  Live · {live.round.title}
+                  {live.round.finishedAt ? "" : "Live · "}{live.round.title}
                 </p>
                 <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">
                   {live.round.finishedAt ? "Final" : "In progress"}
@@ -595,8 +595,8 @@ export function OverviewScreen({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-anton text-2xl">
-                {allDone ? "Final" : "Projected"}: {race.projectedTotalPoints.A} -{" "}
-                {race.projectedTotalPoints.B}
+                {allDone ? "Final" : "Projected"}: {fmtPts(race.projectedTotalPoints.A)} -{" "}
+                {fmtPts(race.projectedTotalPoints.B)}
               </h3>
               <p className="mt-1 text-sm text-slate-500">
                 Confirmed points plus current-round projections.

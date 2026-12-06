@@ -58,7 +58,7 @@ export function StablefordBoard({ game, live }: { game: FieldGameResult; live: b
         const prev = i > 0 ? game.shares.get(game.rows[i - 1].playerId) ?? 0 : 0;
         return (
           <div key={r.playerId}>
-            {game.count > 0 && i > 0 && prev > 0 && share < prev && share < 1 ? (
+            {game.count > 0 && i > 0 && prev > 0 && share === 0 ? (
               <div className="my-1 flex items-center gap-2" aria-label="Points cut line">
                 <span className="h-px flex-1 border-t border-dashed border-gold/70" />
                 <span className="text-[10px] font-black uppercase tracking-wide text-amber-600">Points cut</span>
@@ -120,7 +120,14 @@ export function SkinsBoard({ game }: { game: FieldGameResult }) {
               </div>
             ))}
           </div>
-          {pot.carry > 0 ? <p className="mt-1 text-[11.5px] font-bold text-amber-800">{pot.carry} skin{pot.carry === 1 ? "" : "s"} carrying to the next hole</p> : null}
+          {pot.carry > 0 ? (
+            <p className="mt-1 text-[11.5px] font-bold text-amber-800">
+              {/* After the last hole nothing carries anywhere - those skins just go unwon. */}
+              {sk.open === 0
+                ? `${pot.carry} skin${pot.carry === 1 ? "" : "s"} tied on the last hole - nobody wins ${pot.carry === 1 ? "it" : "them"}`
+                : `${pot.carry} skin${pot.carry === 1 ? "" : "s"} carrying to the next hole`}
+            </p>
+          ) : null}
         </div>
       ))}
     </div>

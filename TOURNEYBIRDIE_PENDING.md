@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Catch-up (H2, I, I2, J), then K through O - all live on main (4f3126c), SQL
-run through bundleL.sql. Nothing built is waiting to deploy.
+Everything through Bundle S is live on main (4791250), SQL run through
+bundleS.sql. Bundle T (no SQL) is the only thing waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,32 @@ run through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle S - the player's side (bundleS.sql FIRST)
+## Bundle T - scoring lab, 11 rounds proven against an answer key (no SQL)
+
+LAB01 (test trip, 8 players, two tees with different stroke indexes) played
+11 rounds - singles, best ball Nassau with presses, best ball stroke play,
+scramble, alternate shot, shamble, net, Stableford, mixed tees + net double
+bogey + skins + Stableford bonus, gross 9 holes, partner rule. Every round
+checked at halfway and at the end against an independent re-implementation
+of the rules (20,000 random cases, 0 mismatches). Trip 32.83-22.5 matches.
+
+- [ ] Individual points: a Nassau now credits each leg and press a third
+      (was all to the overall winner - every player was off by 0.5-1).
+- [ ] "Includes X from Nassau presses" counts presses only (a skin nobody
+      won was being subtracted - read 1.33, now 2.33).
+- [ ] Points shown rounded everywhere (was 0.8333333333333333).
+- [ ] Points totals rounded to a millionth so thirds that add up to a tie
+      are a tie (trip winner, MVP, leaderboard order).
+- [ ] Scorecard picks up scores entered on other phones (was "0 of 18 in").
+- [ ] Stroke-play ties read Tied / Level, not Halved / All square.
+- [ ] Points cut drawn once, below the last paying row; countback note only
+      on real countbacks. Skins on 18 say "nobody wins it", not "carrying".
+- [ ] Stableford rounds get the "If it ended now" panel.
+- [ ] Partner rule with "App picks" saves on its own.
+- [ ] Round review strokes refresh after changing a player's tees.
+- [ ] "Live ·" label dropped once a round is final; "1 pt" not "1 pts".
+
+## Bundle S - the player's side (bundleS.sql FIRST) - DEPLOYED 6 Dec 2026 (4791250)
 
 Played as Test1 (a regular member): invite, join, handicap, tour, mid-round, confirm, vote. Plus Stableford / partner-rule / skins / alternate-shot rounds as organizer, all hand-checked.
 

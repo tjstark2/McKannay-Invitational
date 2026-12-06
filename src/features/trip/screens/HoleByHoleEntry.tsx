@@ -19,7 +19,7 @@ import {
 import { recordMoment, clearSnowman } from "@/lib/supabase/moments";
 import { sendMessage } from "@/lib/supabase/clubhouse";
 import { authedPost, notify } from "@/lib/notify";
-import { dequeueScore, enqueueScore } from "@/lib/offlineScores";
+import { dequeueScore, enqueueScore, pendingScores } from "@/lib/offlineScores";
 import { useOfflineScores } from "@/features/trip/scoring/useOfflineScores";
 import { LiveLeaderboard } from "@/features/trip/screens/LiveLeaderboard";
 import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
@@ -209,6 +209,40 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     },
     [eng.input, pickOverrides, roundId]
   );
+  // Scores entered on another phone (a second scorer in the group, or an
+  // organizer fixing a hole) arrive through the live round. Merge them in -
+  // the card used to load once and then only knew its own taps, so two phones
+  // drifted apart and a stale re-save could undo someone else's fix. Anything
+  // still waiting in this phone's offline queue wins.
+  useEffect(() => {
+    if (liveRound.round?.id !== roundId) return;
+    const server = liveRound.holeScores.filter((x) => x.roundId === roundId);
+    if (server.length === 0) return;
+    const queued = new Set(pendingScores(roundId).map((q) => `${q.playerId}|${q.hole}`));
+    setScores((prev) => {
+      const map = new Map(prev.map((x) => [`${x.playerId}|${x.hole}`, x]));
+      let changed = false;
+      for (const x of server) {
+        const k = `${x.playerId}|${x.hole}`;
+        if (queued.has(k)) continue;
+        const cur = map.get(k);
+        if (!cur || cur.strokes !== x.strokes) {
+          map.set(k, { playerId: x.playerId, hole: x.hole, strokes: x.strokes });
+          changed = true;
+        }
+      }
+      return changed ? [...map.values()] : prev;
+    });
+  }, [liveRound.round?.id, liveRound.holeScores, roundId]);
+  // A different round, or the phone was asleep: re-read on the way back in.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
   const localInput = useMemo(() => withScores(scores), [withScores, scores]);
   const game = localInput && groupIds.length ? gameFor(localInput, groupIds[0]) : null;
   const myMatches = useMemo(
@@ -301,7 +335,10 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     setHold(false);
   }, [draft]);
   useEffect(() => {
-    const ruleOn = Boolean(game && game.minUses > 0) || (isAlt && current === firstHole);
+    // Only wait for a pick when someone has to make one: the team picks, or a
+    // scramble/shamble drive. With "App picks" the app counts the better net
+    // and locks a partner in by itself, so the hole saves and moves on.
+    const ruleOn = Boolean(game && game.minUses > 0 && (hasDrivePick || game.partnerPick === "team")) || (isAlt && current === firstHole);
     const all = groupPlayers.length > 0 && groupPlayers.every((p) => (draft[p.id] ?? scoreFor(p.id, current)) != null);
     const changed = groupPlayers.some((p) => draft[p.id] != null && draft[p.id] !== scoreFor(p.id, current));
     if (ruleOn || hold || confirming || !all || !changed) {
@@ -1249,7 +1286,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             <p className="mt-2 text-center text-[12px] leading-5 text-slate-500">
               {isAlt && holeInfo.hole === firstHole
                 ? "Pick who tees off, then save the hole."
-                : game && game.minUses > 0
+                : game && game.minUses > 0 && (hasDrivePick || game.partnerPick === "team")
                 ? hasDrivePick
                   ? "Pick whose drive you used, then save the hole."
                   : "Pick whose score counts, then save the hole."

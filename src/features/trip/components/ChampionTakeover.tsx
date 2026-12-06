@@ -6,6 +6,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { calculateTeamPoints } from "@/lib/scoring";
 import { setOverlayOpen } from "@/features/trip/tour/overlayState";
 import type { TeamId } from "@/types";
+import { fmtPts } from "@/lib/format";
 
 const TEAM_COLOR: Record<TeamId, string> = { A: "#e5484d", B: "#3b82f6" };
 
@@ -89,7 +90,7 @@ export function ChampionTakeover() {
           {winner === "T" ? "The trip ends level" : teamName(winner)}
         </h1>
         <p className="mt-2 text-lg font-black">
-          {points.A} - {points.B}
+          {fmtPts(points.A)} - {fmtPts(points.B)}
         </p>
         {winner !== "T" ? (
           <p className="mt-1 text-sm opacity-90">

@@ -5,6 +5,7 @@ import { Pill } from "@/components/ui/Pill";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import type { Screen, TeamId } from "@/types";
+import { fmtPts } from "@/lib/format";
 
 export function TeamsScreen({
   setActiveScreen,
@@ -76,7 +77,7 @@ export function TeamsScreen({
 
               <div className="flex items-center gap-2">
                 <Pill tone={summary.teamId === "A" ? "red" : "blue"}>
-                  {summary.points} pts
+                  {fmtPts(summary.points)} pts
                 </Pill>
                 <ChevronRight className="h-5 w-5 text-slate-400" />
               </div>

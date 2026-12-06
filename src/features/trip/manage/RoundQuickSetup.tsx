@@ -250,7 +250,16 @@ export function GroupBuilder({
 export function RoundReview({ round, tripId, roster }: { round: RoundSetup; tripId: string; roster: RosterPlayerLite[] }) {
   const [data, setData] = useState<{ input: RoundInput; result: RoundResult } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const key = JSON.stringify([round.teeTimes, round.segments, round.courseId, round.teeId, round.holesCount, round.nine]);
+  // A player moved to other tees changes their strokes - redo the review.
+  const [teesTick, setTeesTick] = useState(0);
+  useEffect(() => {
+    const h = (e: Event) => {
+      if ((e as CustomEvent).detail === round.id) setTeesTick((n) => n + 1);
+    };
+    window.addEventListener("tb-player-tees-changed", h);
+    return () => window.removeEventListener("tb-player-tees-changed", h);
+  }, [round.id]);
+  const key = JSON.stringify([round.teeTimes, round.segments, round.courseId, round.teeId, round.holesCount, round.nine, round.sideGames, teesTick]);
 
   useEffect(() => {
     const sb = getSupabaseClient();

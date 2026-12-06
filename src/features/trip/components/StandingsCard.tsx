@@ -1,6 +1,7 @@
 import { calculateTeamPoints } from "@/lib/scoring";
 import { Card } from "@/components/ui/Card";
 import { useTripState } from "@/features/trip/state/TripStateContext";
+import { fmtPts } from "@/lib/format";
 
 export function StandingsCard() {
   const {
@@ -29,8 +30,19 @@ export function StandingsCard() {
   // (a 4-point round showed "2 points remaining").
   const openRounds = rounds.filter((r) => !r.finishedAt);
   const remaining = Math.max(0, openRounds.reduce((s, r) => s + (r.pointsAvailable || 0), 0));
-  const playedPlan = rounds.filter((r) => r.finishedAt).reduce((s, r) => s + (r.pointsAvailable || 0), 0);
-  const extra = Math.max(0, Math.round((totals.A + totals.B - playedPlan) * 100) / 100);
+  // Press points, from the recorded Nassau results (each press is a third of
+  // its match). Working it out as "posted minus planned" also counted a skin
+  // nobody won as a negative press.
+  const extra = Math.round(
+    matches.reduce((s, m) => {
+      if (!m.resultLabel?.startsWith("Nassau|")) return s;
+      const pressesDecided = m.resultLabel
+        .split("|")
+        .slice(4)
+        .filter((leg) => /^P\d+:[ABT]:/.test(leg)).length;
+      return s + pressesDecided * (m.points / 3);
+    }, 0) * 100
+  ) / 100;
 
   const teamAName = teams.find((team) => team.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((team) => team.id === "B")?.name ?? "Team B";
@@ -48,7 +60,7 @@ export function StandingsCard() {
             <img src="/brand/team-red.png" alt="" className="mx-auto h-12 w-12 object-contain" />
             <p className="mt-1 font-bold text-team-north">{teamAName}</p>
             <p className="mt-1 font-anton text-5xl text-team-north">
-              {totals.A}
+              {fmtPts(totals.A)}
             </p>
           </div>
 
@@ -57,7 +69,7 @@ export function StandingsCard() {
           <div>
             <img src="/brand/team-blue.png" alt="" className="mx-auto h-12 w-12 object-contain" />
             <p className="mt-1 font-bold text-team-south">{teamBName}</p>
-            <p className="mt-1 font-anton text-5xl text-team-south">{totals.B}</p>
+            <p className="mt-1 font-anton text-5xl text-team-south">{fmtPts(totals.B)}</p>
           </div>
         </div>
 

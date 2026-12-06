@@ -125,7 +125,10 @@ export function NetBoard({
       )}
       {rows.map((r, i) => (
         <div key={r.playerId}>
-        {isNetScore && i > 0 && rows[i - 1].share > 0 && r.share < rows[i - 1].share && r.share < 1 ? (
+        {/* One cut line, under the last card in the points. A dead heat on the
+            cut sits above it, marked "Tied on the cut" (it used to draw a cut
+            above and below the tied pair). */}
+        {isNetScore && i > 0 && rows[i - 1].share > 0 && r.share === 0 ? (
           <div className="my-1 flex items-center gap-2" aria-label="Points cut line">
             <span className="h-px flex-1 border-t border-dashed border-gold/70" />
             <span className="text-[10px] font-black uppercase tracking-wide text-amber-600">Points cut</span>
@@ -148,14 +151,14 @@ export function NetBoard({
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-black text-ink">{r.name}</span>
-            {isNetScore && (r.share > 0 || r.countback) ? (
+            {isNetScore && (r.share > 0 || (r.countback && r.share === 0)) ? (
               <span className="block text-[11px] font-bold text-emerald-700">
                 {r.share >= 1
                   ? "In the points"
                   : r.share > 0
                     ? `Tied on the cut - ${Math.round(r.share * 100) / 100} pt`
                     : ""}
-                {r.countback ? `${r.share > 0 ? " · " : ""}split on countback` : ""}
+                {r.countback && (r.share === 0 || r.share >= 1) ? `${r.share > 0 ? " · " : ""}split on countback` : ""}
               </span>
             ) : null}
           </span>

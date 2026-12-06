@@ -5,6 +5,7 @@ import { toPng } from "html-to-image";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { AWARDS } from "@/features/voting/awards";
 import { roundAwardWinners, tripAwardWinners } from "@/features/voting/tally";
+import { fmtPts } from "@/lib/format";
 import {
   buildTeamSummaries,
   getTournamentAwards,
@@ -65,7 +66,7 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
     [players, rounds, matches, scores, courses, scoringSettings, roundResults]
   );
   const mvpName = awards.mvp?.player.name ?? null;
-  const mvpDetail = awards.mvp ? `Most points · ${awards.mvp.pointsWon} pts` : null;
+  const mvpDetail = awards.mvp ? `Most points · ${fmtPts(awards.mvp.pointsWon)} pts` : null;
 
   // The awards the scores handed out each round (Medalist, Sandbagger...).
   // Wrapped used to show only the voted ones, so a trip nobody voted in
@@ -263,7 +264,7 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
                 {championMembers.join(" · ")}
               </p>
               <span className="mt-5 rounded-full bg-accent px-5 py-2 font-anton text-[#10271c]">
-                {champion?.points ?? 0} pts
+                {fmtPts(champion?.points ?? 0)} pts
               </span>
             </>
           ) : (

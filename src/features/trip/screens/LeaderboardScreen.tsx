@@ -1,4 +1,4 @@
-import { formatPlusMinus } from "@/lib/format";
+import { formatPlusMinus, fmtPts } from "@/lib/format";
 import { buildLeaderboard, getTournamentAwards } from "@/lib/scoring";
 import { Card } from "@/components/ui/Card";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -57,7 +57,7 @@ function Pod({ row, place }: { row: LbRow; place: number }) {
         {row.player.name}
       </p>
       <p className="font-anton text-xl leading-none text-fairway-900">
-        {row.pointsWon}
+        {fmtPts(row.pointsWon)}
         <span className="ml-0.5 font-body text-[10px] font-bold text-slate-400">
           pts
         </span>
@@ -143,7 +143,7 @@ export function LeaderboardScreen() {
         <div className="rounded-2xl border-2 border-fairway-900 bg-white p-3">
           <div className="mb-2 flex items-baseline justify-between">
             <span className="text-xs font-black uppercase tracking-wide text-fairway-900">
-              Live · {live.round.title}
+              {live.round.finishedAt ? "" : "Live · "}{live.round.title}
             </span>
             <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">
               {live.round.finishedAt ? "Final" : "In progress"}
@@ -214,9 +214,9 @@ export function LeaderboardScreen() {
                     ids.map((id) => nameOf(id)).join(" & ");
                   const leader =
                     ms.status === "halved"
-                      ? "Halved"
+                      ? ms.label
                       : ms.standing === 0
-                      ? "All square"
+                      ? ms.style === "stroke" ? "Level" : "All square"
                       : ms.standing > 0
                       ? `${side(m.aPlayers)} ${ms.label}`
                       : `${side(m.bPlayers)} ${ms.label}`;
@@ -318,7 +318,7 @@ export function LeaderboardScreen() {
               </div>
 
               <div className="text-center font-anton text-lg">
-                {row.pointsWon}
+                {fmtPts(row.pointsWon)}
               </div>
               <div className="text-center font-bold text-slate-600">
                 {formatPlusMinus(row.totalNetToPar)}

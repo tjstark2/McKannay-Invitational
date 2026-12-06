@@ -852,9 +852,12 @@ export function calculateTeamPoints(
     { A: 0, B: 0 }
   );
 
+  // Rounded to a millionth: thirds (Nassau legs) summed in a different order
+  // must still compare equal, so a tied trip reads as a tie.
+  const clean = (x: number) => Math.round(x * 1e6) / 1e6;
   return {
-    A: matchPoints.A + netPoints.A,
-    B: matchPoints.B + netPoints.B,
+    A: clean(matchPoints.A + netPoints.A),
+    B: clean(matchPoints.B + netPoints.B),
   };
 }
 
@@ -911,13 +914,30 @@ export function buildLeaderboard(
           : null;
 
         if (!side) return sum;
+        // A Nassau is three bets (front, back, overall) plus any presses, each a
+        // third of the match. Team points already split it that way; crediting
+        // the whole match to the overall winner gave the front-nine and press
+        // winners nothing on the individual board.
+        if (match.resultLabel?.startsWith("Nassau|")) {
+          const third = match.points / 3;
+          return match.resultLabel
+            .split("|")
+            .slice(1)
+            .reduce((s, leg) => {
+              const who = leg.split(":")[1];
+              return s + (who === side ? third : who === "T" ? third / 2 : 0);
+            }, sum);
+        }
         if (result.winner === side) return sum + match.points;
         if (result.winner === "T") return sum + match.points / 2;
 
         return sum;
       }, 0);
       // Individual net points earned in recorded rounds.
-      const pointsWon = matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0);
+      // Rounded so thirds from Nassau legs (1/3 + 1/3 + 1/3) still tie
+      // exactly with a whole point when sorting and picking co-MVPs.
+      const pointsWon =
+        Math.round((matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0)) * 1e6) / 1e6;
       const roundsPlayed = recorded.length + playerScores.length;
       const netRounds = netRecorded.length + netScores.length;
 

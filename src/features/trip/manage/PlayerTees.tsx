@@ -68,7 +68,7 @@ export function PlayerTees({
       if (e) {
         setByPlayer(prev);
         setError("Couldn't save that - try again.");
-      }
+      } else window.dispatchEvent(new CustomEvent("tb-player-tees-changed", { detail: roundId }));
       return;
     }
     setByPlayer({ ...byPlayer, [playerId]: teeId });
@@ -78,7 +78,7 @@ export function PlayerTees({
     if (e) {
       setByPlayer(prev);
       setError("Couldn't save that - try again.");
-    }
+    } else window.dispatchEvent(new CustomEvent("tb-player-tees-changed", { detail: roundId }));
   }
 
   return (

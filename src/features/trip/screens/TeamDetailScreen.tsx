@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import type { Screen, TeamId } from "@/types";
+import { fmtPts } from "@/lib/format";
 
 export function TeamDetailScreen({
   teamId,
@@ -79,7 +80,7 @@ export function TeamDetailScreen({
           </div>
 
           <Pill tone={team.id === "A" ? "red" : "blue"}>
-            {summary?.points ?? 0} pts
+            {fmtPts(summary?.points ?? 0)} pts
           </Pill>
         </div>
 
