@@ -560,17 +560,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         if (c.level === "takeover" || c.level === "celebrate" || c.snowman) {
           try {
             if (others.length > 0) {
-              await fetch("/api/push/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  userIds: others,
-                  title: trip.name,
-                  message: c.text,
-                  category: "live_action",
-                  kind: c.key,
-                  url: `/t/${trip.joinCode}`,
-                }),
+              await notify({
+                userIds: others,
+                title: trip.name,
+                message: c.text,
+                category: "live_action",
+                kind: c.key,
+                url: `/t/${trip.joinCode}`,
+                tripId: trip.id,
               });
             }
           } catch {
@@ -649,17 +646,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           }
           try {
             if (others.length > 0) {
-              await fetch("/api/push/send", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  userIds: others,
-                  title: trip.name,
-                  message: mo.text,
-                  category: "live_action",
-                  kind: mo.key,
-                  url: `/t/${trip.joinCode}`,
-                }),
+              await notify({
+                userIds: others,
+                title: trip.name,
+                message: mo.text,
+                category: "live_action",
+                kind: mo.key,
+                url: `/t/${trip.joinCode}`,
+                tripId: trip.id,
               });
             }
           } catch {

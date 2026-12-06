@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle S is live on main (4791250), SQL run through
-bundleS.sql. Bundle T (no SQL) is the only thing waiting to deploy.
+Everything through Bundle T is live on main, SQL run through bundleS.sql.
+Bundle U (bundleU.sql FIRST) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,44 @@ bundleS.sql. Bundle T (no SQL) is the only thing waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle T - scoring lab, 11 rounds proven against an answer key (no SQL)
+## Bundle U - scoring lab 2: uneven teams, mixed games, after-round edits (bundleU.sql FIRST)
+
+LAB02 (9 players, 5 v 4, par 71, a forward tee rated below par): 3v3 and
+4v4 scramble, 2v1 best ball, a player alone in a tee time, mixed games per
+tee time, 80% singles on 9 holes, net with a three-way tie at the cut, skins
+per group with no carry, shamble 3v2, alternate shot, a handicap changed
+mid-round, a round reopened and fixed, a trip that finished level. Every
+round matched the answer key at halfway and at the end.
+
+- [ ] Each round keeps the max-score cap it was played under (bundleU.sql).
+      Changing the trip's cap rewrote finished rounds on screen.
+- [ ] Moving a player between groups by hand now rebuilds the matchups
+      (stale matches paired people in different tee times).
+- [ ] Wrapped crowned a champion on a level trip; now "All square". A
+      defending champion keeps the trophy on a tie (champion screen too).
+- [ ] Wrapped final card: no more "Wooden Spoon: six names".
+- [ ] Reopen tournament: owner only on the Manage tab too.
+- [ ] Match Center names each match's own game ("3v3 Scramble", "2v1 Best
+      Ball") instead of the round's ("2v2 Best Ball" on everything).
+- [ ] Scramble / alternate-shot players' team scores kept off the
+      individual live boards (a player alone in a tee time stays on).
+- [ ] Level matches name both sides ("Ace & Pat v Kai & Vic: all square").
+- [ ] Countback note only where it moved someone across the points cut.
+- [ ] Awards use the capped score for net (matches the leaderboard).
+- [ ] Most Improved only compares rounds of the same length.
+- [ ] Finished rounds count what they paid out in "X+ wins" (a lost skin
+      no longer inflates the target; presses add to it).
+- [ ] Plus handicaps typed as "+2.1" on the Teams tab (was saved as 2.1).
+- [ ] Push send endpoint requires a signed-in caller in the same trip.
+- [ ] Quiet hours use the player's (or trip's) time zone, not UTC.
+- [ ] Copy: 3-person scramble split; "no match" for a lone player.
+
+Known, not fixed: no UI to override a match result (the code path exists
+but nothing calls it; reopening the round and fixing scores is the way, and
+it works). Custom scramble team split and fixed-count side game points
+exist in the engine but have no setup screen.
+
+## Bundle T - scoring lab, 11 rounds proven against an answer key (no SQL) - DEPLOYED 6 Dec 2026
 
 LAB01 (test trip, 8 players, two tees with different stroke indexes) played
 11 rounds - singles, best ball Nassau with presses, best ball stroke play,

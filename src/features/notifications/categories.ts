@@ -123,10 +123,20 @@ export function wantsCategory(n: Notification, prefsRaw: Partial<Prefs> | null):
 /** When this person's quiet hours next end - when a held notification goes. */
 export function nextQuietEnd(prefsRaw: Partial<Prefs> | null, now = new Date()): string {
   const prefs: Prefs = { ...DEFAULT_PREFS, ...(prefsRaw ?? {}) };
+  // Worked out on the person's own clock. It used to use the server's (UTC),
+  // so a 6am wake-up meant 10pm the next night for someone in California.
+  let hour: number;
+  try {
+    hour = prefs.time_zone
+      ? Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: prefs.time_zone }).format(now)) % 24
+      : now.getHours();
+  } catch {
+    hour = now.getHours();
+  }
+  const hoursAhead = (prefs.quiet_end - hour + 24) % 24 || 24;
   const at = new Date(now);
   at.setMinutes(0, 0, 0);
-  if (at.getHours() >= prefs.quiet_end) at.setDate(at.getDate() + 1);
-  at.setHours(prefs.quiet_end);
+  at.setTime(at.getTime() + hoursAhead * 3600000);
   return at.toISOString();
 }
 

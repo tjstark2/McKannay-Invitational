@@ -48,10 +48,20 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
       ),
     [teams, players, rounds, matches, scores, courses, scoringSettings]
   );
-  const champion = useMemo(
-    () => [...teamSummaries].sort((a, b) => b.points - a.points)[0] ?? null,
-    [teamSummaries]
-  );
+  // The top team - or nobody, on a level trip (unless a defending champion
+  // keeps the trophy). It used to crown whoever sorted first on a 20-20.
+  const champion = useMemo(() => {
+    const sorted = [...teamSummaries].sort((a, b) => b.points - a.points);
+    const top = sorted[0] ?? null;
+    if (!top) return null;
+    const level = sorted.length > 1 && Math.abs(sorted[1].points - top.points) < 1e-6;
+    if (!level) return top;
+    return trip.defendingTeam ? sorted.find((t) => t.teamId === trip.defendingTeam) ?? null : null;
+  }, [teamSummaries, trip.defendingTeam]);
+  const tied = useMemo(() => {
+    const sorted = [...teamSummaries].sort((a, b) => b.points - a.points);
+    return sorted.length > 1 && Math.abs(sorted[1].points - sorted[0].points) < 1e-6;
+  }, [teamSummaries]);
   const championMembers = useMemo(
     () =>
       champion
@@ -110,6 +120,9 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
         const ids = [...t.ids.entries()].filter(([, n]) => n === top).map(([id]) => id);
         return { key: k, title: top > 1 ? `${t.title} x${top}` : t.title, names: ids.map(nameFor), weight: top };
       })
+      // Six people who each won it once is not a trip award - it read
+      // "Wooden Spoon: Twin & TJ & Mo & Ace & Test1 & Hal". Keep clear winners.
+      .filter((a) => a.names.length <= 2)
       .sort((a, b) => b.weight - a.weight)
       .map(({ weight: _w, ...rest }) => rest);
     return [...voted, ...fromScores].slice(0, 6);
@@ -253,18 +266,18 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
             })()
           ) : isChampions ? (
             <>
-              <div className="text-6xl">🏆</div>
+              <div className="text-6xl">{champion ? "🏆" : "🤝"}</div>
               <p className="mt-2 font-anton text-base tracking-[0.2em] text-[#d6b66a]">
-                YOUR CHAMPIONS
+                {champion ? (tied ? "LEVEL - TROPHY RETAINED" : "YOUR CHAMPIONS") : "ALL SQUARE"}
               </p>
               <h2 className="mt-1 font-anton text-5xl">
-                {champion?.teamName ?? "-"}
+                {champion?.teamName ?? "The trip ends level"}
               </h2>
               <p className="mt-4 text-sm text-[#cfe0d6]">
-                {championMembers.join(" · ")}
+                {champion ? championMembers.join(" · ") : teamSummaries.map((t) => t.teamName).join(" and ") + " share it."}
               </p>
               <span className="mt-5 rounded-full bg-accent px-5 py-2 font-anton text-[#10271c]">
-                {fmtPts(champion?.points ?? 0)} pts
+                {champion ? `${fmtPts(champion.points)} pts` : teamSummaries.map((t) => fmtPts(t.points)).join(" - ")}
               </span>
             </>
           ) : (

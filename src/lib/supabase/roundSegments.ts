@@ -107,6 +107,8 @@ export type RoundSetup = {
   sideGames: SideGame[];
   /** The round's game, used for every tee time unless one is set differently. */
   game: Segment | null;
+  /** The max-score cap this round was played under (locked when it starts). Null = the trip's setting. */
+  maxScore?: "double_par" | "net_double_bogey" | "none" | null;
   /** Players with no match this round - they play the net board only. */
   netOnly: string[];
 };
@@ -137,6 +139,11 @@ export async function loadRoundSetups(
   if (list.length === 0) return [];
 
   const ids = list.map((r) => r.id as string);
+  // Each round's own cap arrives with bundleU.sql; until then, none (the trip's).
+  const capRes = await supabase.from("rounds").select("id,max_score").in("id", ids);
+  const capOf = new Map<string, string | null>(
+    capRes.error ? [] : ((capRes.data ?? []) as { id: string; max_score: string | null }[]).map((x) => [x.id, x.max_score])
+  );
   // The Bundle J columns arrive with bundleJ.sql; until it runs, read the old set.
   let segRes = await supabase
     .from("round_segments")
@@ -208,6 +215,10 @@ export async function loadRoundSetups(
       sideGames: parseSideGames(r.side_games),
       game: parseGame(r.game),
       netOnly: Array.isArray(r.net_only) ? (r.net_only as string[]) : [],
+      maxScore: (() => {
+        const m = capOf.get(r.id as string);
+        return m === "double_par" || m === "net_double_bogey" || m === "none" ? m : null;
+      })(),
     };
   });
 }

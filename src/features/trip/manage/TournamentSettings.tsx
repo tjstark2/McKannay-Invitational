@@ -460,8 +460,11 @@ export function TournamentSettings({
           {s.wrappedAt ? (
             <>
               <p className="mt-1 text-[13px] leading-5 text-slate-600">
-                This tournament is finished and wrapped. Reopen it if you need to fix scores.
+                {canManage
+                  ? "This tournament is finished and wrapped. Reopen it if you need to fix scores."
+                  : "This tournament is finished and wrapped. Only the owner can reopen it."}
               </p>
+              {canManage ? (
               <button
                 type="button"
                 onClick={async () => {
@@ -474,6 +477,7 @@ export function TournamentSettings({
               >
                 Reopen tournament
               </button>
+              ) : null}
             </>
           ) : (
             <>

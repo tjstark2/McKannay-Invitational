@@ -10,13 +10,20 @@ export async function notify(args: {
   category: Category;
   kind?: string;
   url?: string;
+  /** The tournament it's about - limits who can be reached and files it there. */
+  tripId?: string;
 }): Promise<void> {
   const userIds = args.userIds.filter((v): v is string => Boolean(v));
   if (userIds.length === 0) return;
   try {
+    // The send route only acts for a signed-in caller.
+    const { getSupabaseClient } = await import("@/lib/supabase/client");
+    const supabase = getSupabaseClient();
+    const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined;
+    if (!token) return;
     await fetch("/api/push/send", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ ...args, userIds }),
     });
   } catch {

@@ -219,14 +219,16 @@ export function TeamsPanel({ tripId }: { tripId: string }) {
                 <input
                   inputMode="decimal"
                   aria-label={`Handicap for ${r.name}`}
-                  defaultValue={r.handicap == null || Number(r.handicap) === 0 ? "" : String(r.handicap)}
+                  defaultValue={r.handicap == null || Number(r.handicap) === 0 ? "" : Number(r.handicap) < 0 ? `+${Math.abs(Number(r.handicap))}` : String(r.handicap)}
                   placeholder="hcp"
                   onBlur={async (e) => {
                     const raw = e.target.value.trim();
                     if (raw === "") return;
-                    const n = Number(raw);
-                    if (!Number.isFinite(n) || n < 0 || n > 54) {
-                      setError(`${raw} is not a handicap between 0 and 54.`);
+                    // Golf writes a plus handicap as "+2.1"; it's stored as -2.1.
+                    // "+2" used to save as an ordinary 2, and "-2" was refused.
+                    const n = raw.startsWith("+") ? -Number(raw.slice(1)) : Number(raw);
+                    if (!Number.isFinite(n) || n < -10 || n > 54) {
+                      setError(`${raw} is not a handicap between +10 and 54.`);
                       return;
                     }
                     const supabase = getSupabaseClient();

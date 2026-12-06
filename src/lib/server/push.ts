@@ -69,6 +69,19 @@ export async function sendPushToUsers(
       p as unknown as Partial<Prefs>,
     ])
   );
+  // Anyone who never saved a time zone gets the tournament's, then Eastern -
+  // never the server's UTC, which put quiet hours across a US afternoon.
+  let fallbackTz = "America/New_York";
+  if (args.tripId) {
+    const { data: t } = await admin.from("trips").select("time_zone").eq("id", args.tripId).maybeSingle();
+    const tz = (t as { time_zone?: string | null } | null)?.time_zone;
+    if (tz) fallbackTz = tz;
+  }
+  for (const id of userIds) {
+    const p = prefById.get(id);
+    if (!p) prefById.set(id, { time_zone: fallbackTz });
+    else if (!p.time_zone) prefById.set(id, { ...p, time_zone: fallbackTz });
+  }
 
   const notification = {
     category: args.category,

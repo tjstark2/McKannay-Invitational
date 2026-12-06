@@ -129,7 +129,19 @@ export function LeaderboardScreen() {
 
   // Scramble / alternate shot: one ball per side, so no per-player board.
   const liveGroups = live.input?.groups ?? [];
-  const teamBallOnly = liveGroups.length > 0 && liveGroups.every((g) => isTeamBall(g.format));
+  // In a mixed round, a scramble or alternate-shot player's "score" is their
+  // side's - it doesn't belong on a board of individual scores.
+  const liveMatches = live.input?.matches ?? [];
+  const teamBallIds = new Set(
+    liveGroups
+      .filter((g) => isTeamBall(g.format))
+      .flatMap((g) => g.playerIds)
+      // Someone alone in a scramble tee time plays their own ball.
+      .filter((id) => liveMatches.some((m) => (m.aPlayers.includes(id) && m.aPlayers.length > 1) || (m.bPlayers.includes(id) && m.bPlayers.length > 1)))
+  );
+  const liveRows = live.rows.filter((r) => !teamBallIds.has(r.playerId));
+  // Nobody playing their own ball: no per-player board at all.
+  const teamBallOnly = liveGroups.length > 0 && liveRows.length === 0;
 
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "-";
   const playerOf = (id: string) => players.find((p) => p.id === id);
@@ -159,7 +171,7 @@ export function LeaderboardScreen() {
             <span className="text-right">Net</span>
           </div>
 
-          {live.rows.map((r) => {
+          {liveRows.map((r) => {
             const p = playerOf(r.playerId);
             return (
               <div
@@ -212,11 +224,14 @@ export function LeaderboardScreen() {
                   if (!m) return null;
                   const side = (ids: string[]) =>
                     ids.map((id) => nameOf(id)).join(" & ");
+                  // A level match names both sides - "All square" on its own
+                  // didn't say which match it was.
+                  const both = `${side(m.aPlayers)} v ${side(m.bPlayers)}`;
                   const leader =
                     ms.status === "halved"
-                      ? ms.label
+                      ? `${both}: ${ms.label}`
                       : ms.standing === 0
-                      ? ms.style === "stroke" ? "Level" : "All square"
+                      ? `${both}: ${ms.style === "stroke" ? "level" : "all square"}`
                       : ms.standing > 0
                       ? `${side(m.aPlayers)} ${ms.label}`
                       : `${side(m.bPlayers)} ${ms.label}`;

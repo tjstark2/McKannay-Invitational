@@ -133,8 +133,12 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
       h.player_ids.map((playerId) => ({ momentId: h.moment_id, playerId }))
     );
     const previousNetToPar: Record<string, number> = {};
+    // Only a round of the same length counts as "last round": a 9-hole round
+    // then an 18 compared +3 over nine with -6 over eighteen and called it
+    // "9 shots better" (Most Improved).
+    const thisLength = setup.holesCount === 9 ? 9 : 18;
     for (const f of ((prevRes.data as { facts?: PlayerFacts[] } | null)?.facts ?? [])) {
-      if (f.holesPlayed >= 9) previousNetToPar[f.playerId] = f.netToPar;
+      if (f.holesPlayed === thisLength) previousNetToPar[f.playerId] = f.netToPar;
     }
 
     const tee = tees.find((x) => x.id === setup.teeId) ?? tees[0] ?? null;

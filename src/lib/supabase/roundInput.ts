@@ -168,7 +168,8 @@ export async function loadRoundInput(
     matches,
     holeScores,
     picks,
-    maxScore: settings.maxScore,
+    // The cap the round was played under; the trip's for a round not started.
+    maxScore: setup.maxScore ?? settings.maxScore,
     netPointOverride: settings.netOverride,
     sideGames: setup.sideGames ?? [],
   };

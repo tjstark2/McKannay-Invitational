@@ -384,7 +384,18 @@ export function OverviewScreen({
               front-nine widgets below only ever populate on a basic 9/18 trip,
               because they read submitted totals - which do not exist until a
               card is signed. */}
-          {live.rows.length > 0 && live.round ? (
+          {(() => {
+            // A scramble / alternate-shot player's score is their side's, so
+            // it stays off this board of individual scores.
+            const lm = live.input?.matches ?? [];
+            const tb = new Set(
+              (live.input?.groups ?? [])
+                .filter((g) => g.format === "scramble" || g.format === "alternate_shot")
+                .flatMap((g) => g.playerIds)
+                .filter((id) => lm.some((m) => (m.aPlayers.includes(id) && m.aPlayers.length > 1) || (m.bPlayers.includes(id) && m.bPlayers.length > 1)))
+            );
+            const ovRows = live.rows.filter((r) => !tb.has(r.playerId));
+            return ovRows.length > 0 && live.round ? (
             <div className="mt-3 rounded-xl border-2 border-fairway-900 bg-white p-3">
               <div className="mb-1.5 flex items-baseline justify-between">
                 <p className="text-xs font-black uppercase tracking-wide text-fairway-900">
@@ -394,7 +405,7 @@ export function OverviewScreen({
                   {live.round.finishedAt ? "Final" : "In progress"}
                 </span>
               </div>
-              {live.rows.slice(0, 5).map((r) => {
+              {ovRows.slice(0, 5).map((r) => {
                 const p = players.find((x) => x.id === r.playerId);
                 return (
                   <div key={r.playerId} className="flex items-center gap-2 py-1">
@@ -429,7 +440,8 @@ export function OverviewScreen({
                 Strokes shot, then net to par after handicap.
               </p>
             </div>
-          ) : null}
+          ) : null;
+          })()}
 
           {/* hot right now */}
           {!isGroupedRound && hot && live.rows.length === 0 ? (

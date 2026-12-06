@@ -96,6 +96,18 @@ export function NotificationSettings() {
           },
           { onConflict: "endpoint" }
         );
+        // Save their clock with the subscription. Without it quiet hours ran
+        // on UTC (10pm-6am UTC is 2pm-10pm in California) for anyone who
+        // never opened these settings - pushes held through the afternoon round.
+        await supabase.from("notification_prefs").upsert(
+          {
+            user_id: user.id,
+            ...prefs,
+            time_zone: prefs.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id" }
+        );
       }
       setEnabled(true);
     } catch (e) {

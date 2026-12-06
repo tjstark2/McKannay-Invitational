@@ -328,7 +328,18 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
                   <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points)}</p>
                 )}
                 {ms.length === 0 && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual" ? (
-                  <p className="mt-1 text-[12px] font-bold text-amber-800">No matchups yet - build them in step 3.</p>
+                  (() => {
+                    // One team only in this group (a player on their own, say):
+                    // there's nobody to play, which isn't a setup gap.
+                    const teams = new Set(g.playerIds.map((id) => data.input.players.find((p) => p.id === id)?.team).filter(Boolean));
+                    return teams.size < 2 && g.playerIds.length > 0 ? (
+                      <p className="mt-1 text-[12px] font-bold text-slate-600">
+                        {g.playerIds.map(name).join(", ")} - no one from the other team in this group, so no match. They play for the net board.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[12px] font-bold text-amber-800">No matchups yet - build them in step 3.</p>
+                    );
+                  })()
                 ) : null}
                 {ms.map((m) => {
                   const lines =

@@ -151,16 +151,25 @@ export function NetBoard({
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-black text-ink">{r.name}</span>
-            {isNetScore && (r.share > 0 || (r.countback && r.share === 0)) ? (
-              <span className="block text-[11px] font-bold text-emerald-700">
-                {r.share >= 1
-                  ? "In the points"
-                  : r.share > 0
-                    ? `Tied on the cut - ${Math.round(r.share * 100) / 100} pt`
-                    : ""}
-                {r.countback && (r.share === 0 || r.share >= 1) ? `${r.share > 0 ? " · " : ""}split on countback` : ""}
-              </span>
-            ) : null}
+            {(() => {
+              if (!isNetScore) return null;
+              // Countback only matters where it moved someone across the cut:
+              // level on net with a card the other side of the line. Two players
+              // tied for 6th with nothing at stake used to read "split on countback".
+              const acrossCut =
+                r.countback && rows.some((o) => o.playerId !== r.playerId && o.netToPar === r.netToPar && (o.share > 0) !== (r.share > 0));
+              if (r.share === 0 && !acrossCut) return null;
+              return (
+                <span className={`block text-[11px] font-bold ${r.share > 0 ? "text-emerald-700" : "text-slate-500"}`}>
+                  {r.share >= 1
+                    ? "In the points"
+                    : r.share > 0
+                      ? `Tied on the cut - ${Math.round(r.share * 100) / 100} pt`
+                      : "Missed the cut on countback"}
+                  {acrossCut && r.share >= 1 ? " · won on countback" : ""}
+                </span>
+              );
+            })()}
           </span>
           <span className="text-[12px] font-bold text-slate-400">{r.complete ? "F" : `thru ${r.thru}`}</span>
           <span

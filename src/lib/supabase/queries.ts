@@ -488,6 +488,10 @@ export async function loadTripState(
     // a casual round is worth nothing, and the stored fallback made a 22-point
     // trip read as 23 ("12+ wins").
     if (worked > 0 || groups.some((g) => g.playerIds.length > 0)) r.pointsAvailable = worked;
+    // A finished round was worth what it actually paid out: presses add to
+    // the plan, a skin nobody won takes away. Planning on the setup number
+    // left LAB02 saying "22.5+ wins" when only 32 points had ever been played.
+    if (r.recorded) r.pointsAvailable = Math.round((r.recorded.a + r.recorded.b) * 1e6) / 1e6;
   }
 
   // Each player's handicap per round, with the engine's maths: their own

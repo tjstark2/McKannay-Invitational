@@ -10,7 +10,7 @@ import {
   netScorePointCount,
   resolveMatch,
 } from "@/lib/scoring";
-import { formatRoundFormat, fmtPts } from "@/lib/format";
+import { formatMatchFormat, fmtPts } from "@/lib/format";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -418,7 +418,13 @@ export function MatchCenterScreen({
                     <h2 className="mt-1 font-black">{match.label}</h2>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      {round ? formatRoundFormat(round.format, round.groupSize) : ""}
+                      {round
+                        ? formatMatchFormat(
+                            round.gameOf?.[match.aPlayers[0]]?.format ?? round.format,
+                            match.aPlayers.length,
+                            match.bPlayers.length
+                          )
+                        : ""}
                       {" · "}
                       {fmtPts(match.points)} {Number(match.points) === 1 ? "pt" : "pts"}
                     </p>

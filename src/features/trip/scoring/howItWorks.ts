@@ -141,7 +141,7 @@ export function gameSummary(
         ? "No handicaps - gross scores."
         : split
           ? `Team handicap: ${split.map((x) => `${Math.round(x * 100)}%`).join(" / ")} of the course handicaps, low to high.`
-          : `Team handicap: ${officialTeamSplit(2).map((x) => `${Math.round(x * 100)}%`).join(" + ")} of the two course handicaps (low + high), or 25/20/15/10% for four.`
+          : `Team handicap: ${officialTeamSplit(2).map((x) => `${Math.round(x * 100)}%`).join(" + ")} of the two course handicaps (low + high) for a pair, 20/15/10% for three, 25/20/15/10% for four.`
     );
   } else if (g.format === "alternate_shot") {
     parts.push(

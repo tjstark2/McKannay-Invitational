@@ -102,7 +102,7 @@ export const WrappedExportCard = forwardRef<HTMLDivElement, { data: WrappedData 
         {/* champions */}
         <div style={{ position: "absolute", left: 64, right: 64, bottom: 72, textAlign: "center" }}>
           <div style={{ fontFamily: "Anton, sans-serif", fontSize: 40, color: "#e7c869" }}>
-            🏆 Champions · {data.championTeam ?? "-"}
+            {data.championTeam ? `🏆 Champions · ${data.championTeam}` : "🤝 All square - the trip ends level"}
           </div>
           <div style={{ fontSize: 30, color: "#9fb6a6", marginTop: 8 }}>
             {data.championMembers.join(" · ")}

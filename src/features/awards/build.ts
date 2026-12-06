@@ -17,6 +17,7 @@ import { selectAwards, type Award } from "@/features/awards/select";
 import type { HoleScoreLite } from "@/features/trip/scoring/liveStandings";
 import {
   allocate,
+  capScore,
   courseHandicap,
   defaultStyle,
   holesInPlay,
@@ -119,15 +120,31 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
     for (const s of scores) if (s.playerId === id) card[s.hole] = s.strokes;
     return card;
   };
+  // The same card after the max-score cap - what the leaderboard and results
+  // count. Net to par and countback come from this; the colour (snowmen,
+  // worst hole, wasted shots) stays on what was actually shot. Before, a 9
+  // capped at 8 made "9 shots better than the field" for a player the results
+  // had 10 better.
+  const parOf = new Map(playable.map((h) => [h.hole, h.par]));
+  const cappedCardOf = (id: string) => {
+    const card = cardOf(id);
+    const st = full.get(id) ?? {};
+    for (const h of Object.keys(card).map(Number)) {
+      card[h] = capScore(card[h], parOf.get(h) ?? 4, st[h] ?? 0, eng.maxScore ?? "none");
+    }
+    return card;
+  };
 
   // First pass without the field, to find the field's day.
   const raw = input.players
-    .map((p) =>
-      computePlayerFacts({
-        playerId: p.id, name: p.name, handicapIndex: p.handicapIndex, team: p.team,
-        holes: playable, scores: cardOf(p.id), strokes: full.get(p.id) ?? {}, fieldMedianNetToPar: 0,
-      })
-    )
+    .map((p) => {
+      const base = { playerId: p.id, name: p.name, handicapIndex: p.handicapIndex, team: p.team, holes: playable, strokes: full.get(p.id) ?? {}, fieldMedianNetToPar: 0 };
+      const shot = computePlayerFacts({ ...base, scores: cardOf(p.id) });
+      const counted = computePlayerFacts({ ...base, scores: cappedCardOf(p.id) });
+      return shot && counted
+        ? { ...shot, netToPar: counted.netToPar, backNineNet: counted.backNineNet, countback: counted.countback }
+        : shot;
+    })
     .filter((f): f is PlayerFacts => f != null);
   // Only cards with at least nine holes set the bar - a two-hole card would
   // drag the median anywhere.

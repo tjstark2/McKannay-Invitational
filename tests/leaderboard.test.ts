@@ -43,3 +43,16 @@ test("team points: a recorded round counts exactly as recorded, rounded", () => 
   assert.equal(t.A, 2.333333);
   assert.equal(t.B, 2);
 });
+
+import { matchesFitGroups } from "../src/features/trip/manage/RoundsTab";
+test("round setup: matchups that no longer fit the groups are spotted", () => {
+  const team = (id: string) => (id.startsWith("a") ? "A" : "B");
+  // Built for [a1 a2 b1 b2] [a3 b3], then b2 moved to the second group.
+  const matches = [["a1", "a2", "b1", "b2"], ["a3", "b3"]];
+  assert.equal(matchesFitGroups(matches, [["a1", "a2", "b1", "b2"], ["a3", "b3"]], team), true);
+  assert.equal(matchesFitGroups(matches, [["a1", "a2", "b1"], ["a3", "b3", "b2"]], team), false);
+  // A spare player on the bigger side is fine.
+  assert.equal(matchesFitGroups([["a1", "b1"]], [["a1", "a2", "b1"]], team), true);
+  // A new pair that could play each other is not.
+  assert.equal(matchesFitGroups([["a1", "b1"]], [["a1", "b1"], ["a2", "b2"]], team), false);
+});

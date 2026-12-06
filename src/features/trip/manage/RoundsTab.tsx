@@ -49,6 +49,31 @@ const inputClass =
   "w-full rounded-xl border-[1.5px] border-sand-200 bg-white px-3 py-2 text-ink outline-none focus:border-fairway-900";
 const labelClass = "block text-xs font-black uppercase tracking-wide text-slate-500";
 
+/**
+ * Do the saved matchups still match the groups? Every match must sit inside
+ * one tee time, and every tee time with players from both teams must have its
+ * players all in a match.
+ */
+export function matchesFitGroups(
+  matches: string[][],
+  groups: string[][],
+  teamOf: (id: string) => string | undefined
+): boolean {
+  for (const ids of matches) {
+    if (ids.length === 0) continue;
+    if (!groups.some((g) => ids.every((id) => g.includes(id)))) return false;
+  }
+  // Someone from each team in the same group, both without a match: they
+  // should have been paired. (One spare player on the bigger side is fine.)
+  const inMatch = new Set(matches.flat());
+  for (const g of groups) {
+    const freeA = g.some((id) => teamOf(id) === "A" && !inMatch.has(id));
+    const freeB = g.some((id) => teamOf(id) === "B" && !inMatch.has(id));
+    if (freeA && freeB) return false;
+  }
+  return true;
+}
+
 export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: string }) {
   const { user } = useAuth();
   const [rounds, setRounds] = useState<RoundSetup[]>([]);
@@ -239,7 +264,16 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       setBusy(false);
       return setError(res.error || "Couldn't save.");
     }
-    if (shapeChanged && !r.startedAt) {
+    // Did anyone move between groups by hand? Then the old matchups pair
+    // people who no longer tee off together - rebuild them too. (Only the
+    // game changing used to trigger it, so a swap left stale matches.)
+    const { data: msNow } = await supabase.from("matches").select("id,match_players(player_id)").eq("round_id", r.id);
+    const groupsMoved = !matchesFitGroups(
+      ((msNow ?? []) as { match_players: { player_id: string }[] }[]).map((m) => m.match_players.map((x) => x.player_id)),
+      r.teeTimes.map((t) => t.playerIds.filter((id) => !r.netOnly.includes(id))),
+      teamOf
+    );
+    if ((shapeChanged || groupsMoved) && !r.startedAt) {
       const m = await buildMatchesFromSegments(supabase, r.id, roster);
       setBusy(false);
       if (!m.ok) return setError(m.error || "Saved, but the matchups couldn't be rebuilt.");

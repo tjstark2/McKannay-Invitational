@@ -40,10 +40,19 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
     setMissing(Boolean(check.error));
     setMaxScore(check.error ? null : ms.maxScore);
     const matches = (mres.data ?? []) as { id: string; round_id: string; points: number | null; match_players: { player_id: string; side: string }[] }[];
+    // Finished rounds count what they paid out (presses add, a lost skin
+    // doesn't) - the same number the standings use.
+    const posted = new Map(
+      (((await sb.from("rounds").select("id,points_a,points_b,results_at,finished_at").eq("trip_id", tripId)).data ?? []) as {
+        id: string; points_a: number | null; points_b: number | null; results_at: string | null; finished_at: string | null;
+      }[])
+        .filter((x) => x.results_at && x.finished_at)
+        .map((x) => [x.id, Number(x.points_a ?? 0) + Number(x.points_b ?? 0)])
+    );
     const t = setups.reduce(
       (sum, r) =>
         sum +
-        roundPointsAvailable({
+        (posted.has(r.id) ? posted.get(r.id)! : roundPointsAvailable({
           format: r.format,
           groups: groupsFor(r),
           netPointOverride: ms.netOverride,
@@ -57,7 +66,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
               aPlayers: m.match_players.filter((x) => x.side === "A").map((x) => x.player_id),
               bPlayers: m.match_players.filter((x) => x.side === "B").map((x) => x.player_id),
             })),
-        }),
+        })),
       0
     );
     setTotal(t);
@@ -101,7 +110,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
       <div className="rounded-2xl border border-line bg-white p-3">
         <p className="text-xs font-black uppercase tracking-wide text-slate-500">Max score per hole</p>
         <p className="mt-1 text-[13px] leading-5 text-slate-600">
-          Applies to every game. With a cap on, the scorecard shows a <b>Pick up</b> button that records the capped score.
+          Applies to every game. With a cap on, the scorecard shows a <b>Pick up</b> button that records the capped score. A finished round keeps the cap it was played under.
         </p>
         {missing ? (
           <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-bold text-amber-900">

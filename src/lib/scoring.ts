@@ -885,7 +885,15 @@ export function buildLeaderboard(
       const isTeamBallRound = (roundId: string) => {
         const rd = rounds.find((x) => x.id === roundId);
         const f = rd?.gameOf?.[player.id]?.format ?? rd?.format;
-        return f === "scramble" || f === "alternate_shot";
+        if (f !== "scramble" && f !== "alternate_shot") return false;
+        // A player on their own in a scramble tee time still played their
+        // own ball - their score is theirs.
+        return matches.some(
+          (m) =>
+            m.roundId === roundId &&
+            ((m.aPlayers.includes(player.id) && m.aPlayers.length > 1) ||
+              (m.bPlayers.includes(player.id) && m.bPlayers.length > 1))
+        );
       };
       const netRecorded = recorded.filter((r) => !isTeamBallRound(r.roundId));
       const netScores = playerScores.filter((sc) => !isTeamBallRound(sc.roundId));

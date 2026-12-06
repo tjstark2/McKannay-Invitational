@@ -1,3 +1,22 @@
+/** One match's game, sized by who is actually in it: "3v3 Scramble", "2v1 Best Ball". */
+export function formatMatchFormat(format: string, aCount: number, bCount: number): string {
+  const size = aCount > 0 && bCount > 0 ? `${aCount}v${bCount} ` : "";
+  switch (format) {
+    case "best_ball":
+      return `${size}Best Ball`;
+    case "scramble":
+      return `${size}Scramble`;
+    case "shamble":
+      return `${size}Shamble`;
+    case "alternate_shot":
+      return `${size}Alternate Shot`;
+    case "match_play":
+      return "1v1 Match Play";
+    default:
+      return formatRoundFormat(format);
+  }
+}
+
 export function formatRoundFormat(
   format: string,
   groupSize?: number | null
