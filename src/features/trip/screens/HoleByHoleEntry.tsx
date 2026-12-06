@@ -269,7 +269,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   // Resume where the card actually is, once, after the first load.
   // A different group (an organizer switching cards) resumes its own card -
   // checked here, in the same effect, so the order of effects can't skip it.
-  const groupKey = groupPlayers.map((p) => p.id).join(",");
+  // The round is part of the key: switching rounds with the same group left
+  // the card on the old round's hole (18) instead of hole 1.
+  const groupKey = `${roundId}:${groupPlayers.map((p) => p.id).join(",")}`;
   const lastGroupRef = useRef(groupKey);
   useEffect(() => {
     if (lastGroupRef.current !== groupKey) {
@@ -325,11 +327,13 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
    * Returns whether the database accepted it, so the caller can tell the
    * difference between "saved" and "queued because we are offline".
    */
+  const refusedRef = useRef(false);
   async function saveScore(pid: string, hole: number, strokes: number): Promise<boolean> {
     const supabase = getSupabaseClient();
     if (!supabase) return false;
     // Was there already a score here? Distinguishes a fix from a first entry.
     const wasScored = scores.some((s) => s.playerId === pid && s.hole === hole);
+    const previous = scores.find((s) => s.playerId === pid && s.hole === hole)?.strokes ?? null;
     setScores((prev) => {
       const rest = prev.filter((s) => !(s.playerId === pid && s.hole === hole));
       return [...rest, { playerId: pid, hole, strokes }];
@@ -359,6 +363,22 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     );
     setBusy(false);
     if (e) {
+      // A refusal is permanent - the card is confirmed or the round is closed.
+      // Put the old number back and say why, instead of showing a score the
+      // database never took (and retrying it forever from the offline queue).
+      const refused = e.code === "23514" || /signed|finished|locked/i.test(e.message ?? "");
+      if (refused) {
+        dequeueScore({ roundId, playerId: pid, hole });
+        setScores((prev) => {
+          const rest = prev.filter((s) => !(s.playerId === pid && s.hole === hole));
+          return previous == null ? rest : [...rest, { playerId: pid, hole, strokes: previous }];
+        });
+        setDraft({});
+        setError(/signed/i.test(e.message ?? "") ? "That card is confirmed - only an organizer can change it now." : e.message);
+        refusedRef.current = true;
+        refreshCount();
+        return false;
+      }
       // Still queued, so don't alarm anyone - just say what's happening.
       setError(null);
       refreshCount();
@@ -654,8 +674,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     // Which of these are actually different from what is already saved?
     const changed = entered.filter((e) => scoreFor(e.pid, hole) !== e.strokes);
 
+    refusedRef.current = false;
     for (const e of changed) {
       await saveScore(e.pid, hole, e.strokes);
+    }
+    // The database said no (a confirmed card): no callouts, stay on the hole.
+    if (refusedRef.current) {
+      setConfirming(false);
+      return;
     }
 
     const listAfter: HoleScore[] = [

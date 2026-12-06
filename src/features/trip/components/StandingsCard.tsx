@@ -24,8 +24,13 @@ export function StandingsCard() {
   );
 
   // Nassau presses can add points beyond the plan - never show a negative.
-  const remaining = Math.max(0, trip.totalPoints - totals.A - totals.B);
-  const extra = Math.max(0, totals.A + totals.B - trip.totalPoints);
+  // Remaining = what the unfinished rounds put in play. Working it out as
+  // "total minus points posted" undercounted once presses had added points
+  // (a 4-point round showed "2 points remaining").
+  const openRounds = rounds.filter((r) => !r.finishedAt);
+  const remaining = Math.max(0, openRounds.reduce((s, r) => s + (r.pointsAvailable || 0), 0));
+  const playedPlan = rounds.filter((r) => r.finishedAt).reduce((s, r) => s + (r.pointsAvailable || 0), 0);
+  const extra = Math.max(0, Math.round((totals.A + totals.B - playedPlan) * 100) / 100);
 
   const teamAName = teams.find((team) => team.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((team) => team.id === "B")?.name ?? "Team B";

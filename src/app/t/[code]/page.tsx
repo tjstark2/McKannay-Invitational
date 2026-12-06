@@ -13,6 +13,7 @@ import {
   getMembership,
   canViewTrip,
   requestToJoin,
+  respondInvitation,
   setMyHandicap,
   type TripRef,
   type MembershipState,
@@ -23,7 +24,8 @@ type Gate =
   | { kind: "notfound" }
   | { kind: "view" }
   | { kind: "handicap"; trip: TripRef }
-  | { kind: "join"; trip: TripRef; status: "none" | "pending" };
+  | { kind: "join"; trip: TripRef; status: "none" | "pending" }
+  | { kind: "invited"; trip: TripRef; membershipId: string };
 
 export default function TripCodePage() {
   const params = useParams();
@@ -33,6 +35,7 @@ export default function TripCodePage() {
   const [gate, setGate] = useState<Gate>({ kind: "loading" });
   const [viewer, setViewer] = useState({ canManage: false, isOwner: false });
   const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (loading) return;
@@ -62,6 +65,8 @@ export default function TripCodePage() {
         } else {
           setGate({ kind: "view" });
         }
+      } else if (m.status === "invited" && m.membershipId) {
+        setGate({ kind: "invited", trip, membershipId: m.membershipId });
       } else {
         setGate({
           kind: "join",
@@ -73,7 +78,7 @@ export default function TripCodePage() {
     return () => {
       active = false;
     };
-  }, [user, loading, code, router]);
+  }, [user, loading, code, router, refresh]);
 
   if (gate.kind === "loading") {
     return (
@@ -120,6 +125,47 @@ export default function TripCodePage() {
         trip={gate.trip}
         onDone={() => setGate({ kind: "view" })}
       />
+    );
+  }
+
+  if (gate.kind === "invited") {
+    const answer = async (accept: boolean) => {
+      const supabase = getSupabaseClient();
+      if (!supabase || busy) return;
+      setBusy(true);
+      const ok = await respondInvitation(supabase, gate.membershipId, accept);
+      setBusy(false);
+      if (!accept) return router.push("/home");
+      if (ok) {
+        setGate({ kind: "loading" });
+        setRefresh((n) => n + 1); // re-check: next stop is the handicap screen
+      }
+    };
+    return (
+      <AuthShell>
+        <div className="text-center">
+          <p className="text-4xl">🏌️</p>
+          <h1 className="mt-3 text-2xl font-black text-ink">You&apos;re invited</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            <b className="text-ink">{gate.trip.name}</b>
+            {gate.trip.location || gate.trip.dates ? ` · ${[gate.trip.location, gate.trip.dates].filter(Boolean).join(" · ")}` : ""}
+          </p>
+          <button
+            onClick={() => void answer(true)}
+            disabled={busy}
+            className="mt-6 w-full rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50"
+          >
+            {busy ? "Joining…" : "Accept and join"}
+          </button>
+          <button
+            onClick={() => void answer(false)}
+            disabled={busy}
+            className="mt-3 w-full rounded-2xl border border-sand-100 bg-white px-4 py-3 text-sm font-bold text-slate-500"
+          >
+            No thanks
+          </button>
+        </div>
+      </AuthShell>
     );
   }
 
@@ -187,12 +233,17 @@ function HandicapSetup({
   onDone: () => void;
 }) {
   const [value, setValue] = useState("");
+  const [plus, setPlus] = useState(false);
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const num = Number(value);
-  const valid = value.trim() !== "" && !Number.isNaN(num) && num >= -10 && num <= 54;
+  // A plus handicap is stored as a negative index. Phones' number pads have no
+  // + or - key, and "+2.5" used to be saved as a 2.5 - five shots the wrong way.
+  const mag = Number(value);
+  const num = plus ? -Math.abs(mag) : mag;
+  const valid = value.trim() !== "" && !Number.isNaN(mag) && num >= -10 && num <= 54;
+  const outOfRange = value.trim() !== "" && !Number.isNaN(mag) && !valid;
   const canConfirm = valid && ack && !busy;
 
   async function confirm() {
@@ -228,12 +279,21 @@ function HandicapSetup({
             inputMode="decimal"
             value={value}
             onChange={(e) => {
-              setValue(e.target.value.replace(/[^0-9.\-]/g, ""));
+              const raw = e.target.value;
+              if (/^\s*[+-]/.test(raw)) setPlus(true);
+              setValue(raw.replace(/[^0-9.]/g, ""));
               setError(null);
             }}
             placeholder="e.g. 12.4"
             className="mt-1.5 w-full rounded-2xl border-[1.5px] border-sand-200 bg-white px-4 py-3.5 text-base outline-none focus:border-fairway-900"
           />
+          <label className="mt-2 flex items-center gap-2 text-[13px] font-bold text-slate-600">
+            <input type="checkbox" checked={plus} onChange={(e) => setPlus(e.target.checked)} />
+            I&apos;m a plus handicap{plus && value ? ` (+${value})` : ""}
+          </label>
+          {outOfRange ? (
+            <p className="mt-1 text-[12px] font-bold text-red-700">Handicaps run from +10 to 54.</p>
+          ) : null}
         </div>
 
         <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">

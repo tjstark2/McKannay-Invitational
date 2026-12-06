@@ -511,7 +511,21 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         }, 0);
         const fieldPlayers = r.teeTimes.reduce((n, t) => n + (isFieldFormat(segFor(r, t.id).format) ? t.playerIds.length : 0), 0);
         const fieldTotal = fieldPlayers > 0 ? (netOverride && netOverride > 0 ? netOverride : Math.floor(fieldPlayers / 2)) : 0;
-        const total = matchTotal + fieldTotal;
+        // Bonus games count too (the review below adds them), or the header
+        // read "2 pts" over a review saying 41.
+        const everyone = r.teeTimes.reduce((n, t) => n + t.playerIds.length, 0);
+        const holes = r.holesCount === 9 ? 9 : 18;
+        const sideTotal = (sideDraft[r.id] ?? r.sideGames).reduce((n, sg) => {
+          if (sg.kind === "skins") {
+            if (sg.points !== "per_skin") return n;
+            const pots = sg.scope === "group" ? r.teeTimes.filter((t) => t.playerIds.length > 1).length : 1;
+            return n + pots * holes;
+          }
+          if (sg.points === "none" || sg.points === "per_skin") return n;
+          if (typeof sg.points === "number") return n + Math.max(0, Math.min(everyone, sg.points));
+          return n + Math.floor(everyone / 2);
+        }, 0);
+        const total = matchTotal + fieldTotal + sideTotal;
         // Only a head-to-head game with no points is worth a warning - field
         // games score from the whole round, and casual is 0 on purpose.
         const zeroPoint = r.teeTimes.filter((t) => {

@@ -1096,7 +1096,7 @@ function HandicapEditor({
         <input
           inputMode="decimal"
           value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^0-9.\-]/g, ""))}
+          onChange={(e) => setValue(e.target.value.replace(/^\s*\+/, "-").replace(/[^0-9.\-]/g, ""))}
           className="w-16 rounded-lg border border-sand-200 px-2 py-1.5 text-sm outline-none focus:border-fairway-900"
           placeholder="HCP"
           autoFocus

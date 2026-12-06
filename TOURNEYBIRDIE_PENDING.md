@@ -119,7 +119,22 @@ run through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle R - engine cross-check + new formats (no SQL)
+## Bundle S - the player's side (bundleS.sql FIRST)
+
+Played as Test1 (a regular member): invite, join, handicap, tour, mid-round, confirm, vote. Plus Stableford / partner-rule / skins / alternate-shot rounds as organizer, all hand-checked.
+
+- SQL: the confirmed-card lock. A player could confirm, reopen and change a hole, and the database took it. Once a card is confirmed only an organizer can change it; once a round is finished only an organizer can change anything. The app's server is never blocked.
+- The scorecard puts the old number back and says "That card is confirmed - only an organizer can change it now" (it used to show the new number and retry forever).
+- Invite link dead end: an unaccepted invite read as "in", so the link went to Set Your Handicap and failed. Now "You're invited - Accept and join", then the handicap.
+- Plus handicaps: "I'm a plus handicap" box (phone keypads have no +; "+2.5" was saved as 2.5). Clear "+10 to 54" message. Organizer edit maps "+" to plus too.
+- Late joiners: the tour goes first (awards no longer stack on it); with 3+ unseen rounds only the latest reveal auto-shows.
+- Checklist: "N joined but not on a team yet - add them on the Players tab" (a late joiner was invisible).
+- Switching to another live round with the same group opened on hole 18 - now resumes at the first open hole.
+- "Points remaining" counts the unfinished rounds (presses made a 4-point round read 2).
+- Manage round header includes bonus games (said 2 pts over a 41-point review).
+- Finish/start confirm counts as a takeover (awards reveal waits for it).
+
+## Bundle R - engine cross-check + new formats (no SQL) - DEPLOYED 6 Dec 2026 (9149bbb)
 
 Independent calculator vs the engine on 20,000 random rounds (every format, allowance, 9/18, Nassau + presses, skins, tees, plus handicaps, caps, partial rounds, dead heats): 0 mismatches. Browser: fix-a-score after the tournament ended (re-crowned correctly), Stableford on the back nine, alternate shot 4 v 3.
 

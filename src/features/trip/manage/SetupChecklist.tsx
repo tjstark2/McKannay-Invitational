@@ -22,11 +22,12 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
   const load = useCallback(async () => {
     const sb = getSupabaseClient();
     if (!sb) return;
-    const [{ data: trip }, { data: players }, { data: teams }, setups] = await Promise.all([
-      sb.from("trips").select("scoring_mode,wrapped_at").eq("id", tripId).maybeSingle(),
-      sb.from("players").select("id,display_name,handicap_index,team_id").eq("trip_id", tripId),
+    const [{ data: trip }, { data: players }, { data: teams }, setups, { data: members }] = await Promise.all([
+      sb.from("trips").select("scoring_mode,wrapped_at,owner_id").eq("id", tripId).maybeSingle(),
+      sb.from("players").select("id,display_name,handicap_index,team_id,account_id").eq("trip_id", tripId),
       sb.from("teams").select("id,code").eq("trip_id", tripId),
       loadRoundSetups(sb, tripId),
+      sb.from("trip_members").select("user_id,role").eq("trip_id", tripId).eq("status", "active"),
     ]);
     const holeByHole = (trip as { scoring_mode?: string } | null)?.scoring_mode === "hole_by_hole";
     const ps = (players ?? []) as { id: string; display_name: string; handicap_index: number | null; team_id: string | null }[];
@@ -64,15 +65,25 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
             : `${ps.length} in, every handicap set`,
       tab: "players",
     });
+    // Someone who joined (or accepted an invite) but was never put on a team
+    // has no player row at all, so they didn't show up anywhere here - a late
+    // joiner just silently wasn't playing.
+    const ownerId = (trip as { owner_id?: string } | null)?.owner_id ?? null;
+    const placed = new Set(((players ?? []) as { account_id?: string | null }[]).map((p) => p.account_id).filter(Boolean));
+    const waiting = ((members ?? []) as { user_id: string; role: string }[]).filter(
+      (m) => m.user_id !== ownerId && m.role !== "owner" && !placed.has(m.user_id)
+    ).length;
     const unteamed = ps.filter((p) => !teamOf(p.id));
     const a = ps.filter((p) => teamOf(p.id) === "A").length;
     const b = ps.filter((p) => teamOf(p.id) === "B").length;
     out.push({
       key: "teams",
       label: "Teams",
-      ok: ps.length > 0 && unteamed.length === 0 && a > 0 && b > 0,
-      detail: unteamed.length ? `${unteamed.length} not on a team yet` : a && b ? `${a} v ${b}${a !== b ? " - uneven is fine, the round setup handles the extra player" : ""}` : "Put players on both teams",
-      tab: "teams",
+      ok: ps.length > 0 && unteamed.length === 0 && waiting === 0 && a > 0 && b > 0,
+      detail: waiting
+        ? `${waiting} joined but not on a team yet - add them on the Players tab`
+        : unteamed.length ? `${unteamed.length} not on a team yet` : a && b ? `${a} v ${b}${a !== b ? " - uneven is fine, the round setup handles the extra player" : ""}` : "Put players on both teams",
+      tab: waiting ? "players" : "teams",
     });
     const holesOkFor = (c: string) => {
       const holes = holesBy.get(c) ?? [];

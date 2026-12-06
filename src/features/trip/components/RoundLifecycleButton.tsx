@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { setOverlayOpen } from "@/features/trip/tour/overlayState";
 import type { Round } from "@/types/domain";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useViewer } from "@/features/trip/state/ViewerContext";
@@ -47,6 +48,11 @@ export function RoundLifecycleButton({
   const { canManage } = useViewer();
   const live = useLiveRound();
   const [confirm, setConfirm] = useState<null | "start" | "finish">(null);
+  // The confirm owns the screen - an awards reveal or vote waits for it.
+  useEffect(() => {
+    setOverlayOpen(`lifecycle-${round.id}`, Boolean(confirm));
+    return () => setOverlayOpen(`lifecycle-${round.id}`, false);
+  }, [confirm, round.id]);
   const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

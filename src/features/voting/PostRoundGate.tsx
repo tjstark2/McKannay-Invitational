@@ -139,6 +139,20 @@ export function PostRoundGate() {
   // Another takeover (a birdie, the round guide) owns the screen - wait for it.
   const [overlayTick, setOverlayTick] = useState(0);
   useEffect(() => onOverlayChange(() => setOverlayTick((n) => n + 1)), []);
+  // The app tour (first visit) goes first - it's how a new player learns the
+  // tabs. The awards wait for it instead of opening on top of it.
+  useEffect(() => {
+    const h = () => setOverlayTick((n) => n + 1);
+    window.addEventListener("tb-tour-change", h);
+    return () => window.removeEventListener("tb-tour-change", h);
+  }, []);
+  const touring = (() => {
+    try {
+      return typeof window !== "undefined" && Boolean(window.sessionStorage.getItem("tb_spot"));
+    } catch {
+      return false;
+    }
+  })();
 
   // Mid-round, a "the awards are in" takeover for an earlier round gets in the
   // way of scoring (it stacked under birdie callouts in testing). Hold it until
@@ -159,8 +173,8 @@ export function PostRoundGate() {
     if (!user?.id || revealRoundId || !trip.isPro) return;
     if (wrappedFirst || trip.wrappedAt) return;
     // Never stack on another takeover (birdie, round guide, champion screen).
-    if (scoringNow || isOtherOverlayOpen("postRoundGate")) return;
-    const due = rounds.find((r) => {
+    if (scoringNow || touring || isOtherOverlayOpen("postRoundGate")) return;
+    const dueList = rounds.filter((r) => {
       if (!unseenFinal.includes(r.id)) return false;
       const a = awardsByRound[r.id];
       if (a && a.count > 0) {
@@ -169,16 +183,24 @@ export function PostRoundGate() {
       }
       return roundHasVotes(votes, r.id);
     });
+    // Someone joining mid-trip would otherwise sit through every past round's
+    // reveal back to back. Show the latest; the rest stay in Trip > Schedule.
+    if (dueList.length >= 3) {
+      for (const r of dueList.slice(0, -1)) markRoundSeen(r.id, user.id);
+      setRevealRoundId(dueList[dueList.length - 1].id);
+      return;
+    }
+    const due = dueList[0];
     if (due) setRevealRoundId(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick, wrappedFirst, trip.wrappedAt, scoringNow, overlayTick]);
+  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick, wrappedFirst, trip.wrappedAt, scoringNow, overlayTick, touring]);
 
   // Vote: my score is in, voting still open, and I haven't voted yet.
   useEffect(() => {
     if (!user?.id || !me || revealRoundId || voteRoundId) return;
     if (!trip.isPro || !votingEnabled) return;
     if (confirmedRounds === null) return;
-    if (isOtherOverlayOpen("postRoundGate")) return;
+    if (touring || isOtherOverlayOpen("postRoundGate")) return;
     const due = rounds.find((r) => {
       if (!votingOpen(r, rounds)) return false;
       if (voteDismissed.includes(r.id)) return false;
@@ -193,7 +215,7 @@ export function PostRoundGate() {
     }
     setVoteRoundId(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, me, revealRoundId, voteRoundId, voteDismissed, confirmDismissed, confirmedRounds, trip.isPro, votingEnabled, rounds, scores, votes, overlayTick]);
+  }, [user?.id, me, revealRoundId, voteRoundId, voteDismissed, confirmDismissed, confirmedRounds, trip.isPro, votingEnabled, rounds, scores, votes, overlayTick, touring]);
 
   if (revealRoundId && user?.id) {
     const round = rounds.find((r) => r.id === revealRoundId);

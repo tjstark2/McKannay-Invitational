@@ -13,7 +13,9 @@ export type TripRef = {
 
 export type MembershipState = {
   role: "owner" | "admin" | "member" | null;
-  status: "active" | "pending" | null;
+  status: "active" | "pending" | "invited" | null;
+  /** The trip_members row, for accepting an invitation. */
+  membershipId?: string | null;
   isOwner: boolean;
   canManage: boolean;
   handicap: number | null;
@@ -56,7 +58,7 @@ export async function getMembership(
   const isOwner = trip.ownerId === userId;
   const { data } = await supabase
     .from("trip_members")
-    .select("role,status,handicap,handicap_confirmed")
+    .select("id,role,status,handicap,handicap_confirmed")
     .eq("trip_id", trip.id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -71,6 +73,7 @@ export async function getMembership(
     };
   }
   const d = data as {
+    id: string;
     role: string;
     status: string;
     handicap: number | null;
@@ -78,10 +81,14 @@ export async function getMembership(
   };
   const role =
     d.role === "owner" ? "owner" : d.role === "admin" ? "admin" : "member";
-  const status = d.status === "pending" ? "pending" : "active";
+  // Only "active" lets someone in. An invitation not yet accepted used to read
+  // as active, so the invitee landed on "Set your handicap", which the
+  // database then refused ("You must be an approved member").
+  const status = d.status === "active" ? "active" : d.status === "pending" ? "pending" : d.status === "invited" ? "invited" : null;
   return {
     role,
     status,
+    membershipId: d.id,
     isOwner,
     canManage: isOwner || (role === "admin" && status === "active"),
     handicap: d.handicap ?? null,
