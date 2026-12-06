@@ -119,7 +119,26 @@ run through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle P - full-event fixes (bundleP.sql first)
+## Bundle Q - found playing the Desert Classic as a player (no SQL)
+
+Full 5-round, 22-point Ryder Cup test (DESERT1), every number hand-checked: strokes, nets, best ball, top-4 net points, 9-hole scramble call, singles, final 12.5-9.5.
+
+- Points math: a casual round counted as 1 point (stored default), so 22 read as 23, "12+ wins", and "1 points remaining" at the end. Set-up rounds now use the worked number, even 0.
+- Manage round list showed an individual-net round as "0 pts" - now match points + net points.
+- No stacked takeovers: the awards reveal and the vote wait for birdie popups and the round guide; birdies don't pop over a vote. An earlier round's awards no longer interrupt you mid-round - they wait until your card is in.
+- Birdie popups clear themselves after a few seconds (aces, eagles, snowmen still wait for a tap).
+- Vote asked twice: confirming your card no longer reopens a vote you already sent; the button reads "Confirm your card" once you've voted.
+- Organizer banner when every card in a live round is in: "Finish it" right there (rounds don't close on their own without the round clock).
+- Scramble: "2 still to score" (sides, not people); no per-player "true net" board (it put a 28 at -18); "Matches" header instead of "Best ball"; gross games drop the stroke-dot and "net" lines.
+- Callouts: double-bogey streak posts once, not every hole; a match levelled on the last hole "halves the match" (was "start again"); "wins it on 18"; "leads" grammar.
+- Award lines: no "Jake M.." double periods.
+- Wrapped / Overview MVP left out individual-net points (Chris 4.5 instead of 5.5).
+- Stroke lists: "one on every hole, plus a 2nd on 1, 3" instead of 18 numbers.
+- Copy: "retains" only when someone is defending the trophy (else "11 each is a tie"); singles no longer says the match "ends" early; "Rebuild awards"; "1 pt"; "Net points" instead of "0 matches out"; "Cards in" on a final round; review shows a game's explanation once, not per tee time.
+
+Still open from this test: name-only test players can't confirm their own card (test-only); Round 4 (scramble) has no Wrapped slide since team-ball rounds give no score awards.
+
+## Bundle P - full-event fixes (bundleP.sql first) - DEPLOYED 6 Dec 2026 (43d04d2)
 
 Built 6 Dec 2026 from a full three-round trip run in the browser (Deep Test
 Cup: create, courses, 4 v 3 teams, best ball + skins, scramble, singles

@@ -20,7 +20,7 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
     const out = res.matches.filter((st) => st.thru > 0).length;
     const netIn = res.rows.some((r) => res.shares.has(r.playerId));
     if (out === 0 && !netIn) return null;
-    return { a: res.points.a, b: res.points.b, live: out };
+    return { a: res.points.a, b: res.points.b, live: out, netIn };
   })();
   void matches;
 
@@ -47,7 +47,12 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
               If the round ended now
             </span>
             <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">
-              {tentative.live} match{tentative.live === 1 ? "" : "es"} out
+              {/* An individual net round has no matches - "0 matches out" read as broken. */}
+              {tentative.live > 0
+                ? `${tentative.live} match${tentative.live === 1 ? "" : "es"} out`
+                : tentative.netIn
+                ? "Net points"
+                : null}
             </span>
           </div>
           <div className="grid grid-cols-3 items-center text-center">
@@ -62,8 +67,8 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-slate-500">
-            Tentative. Nothing counts until the cards are signed - a hole on 18
-            can move a point across.
+            Tentative. Nothing counts until the round is finished - one hole
+            can still move a point across.
           </p>
         </div>
       ) : null}

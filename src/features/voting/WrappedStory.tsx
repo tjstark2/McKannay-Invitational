@@ -25,6 +25,7 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
     courses,
     scoringSettings,
     votes,
+    roundResults,
   } = useTripState();
 
   const exportRef = useRef<HTMLDivElement>(null);
@@ -60,8 +61,8 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
 
   const awards = useMemo(
     () =>
-      getTournamentAwards(players, rounds, matches, scores, courses, scoringSettings),
-    [players, rounds, matches, scores, courses, scoringSettings]
+      getTournamentAwards(players, rounds, matches, scores, courses, scoringSettings, roundResults ?? []),
+    [players, rounds, matches, scores, courses, scoringSettings, roundResults]
   );
   const mvpName = awards.mvp?.player.name ?? null;
   const mvpDetail = awards.mvp ? `Most points · ${awards.mvp.pointsWon} pts` : null;

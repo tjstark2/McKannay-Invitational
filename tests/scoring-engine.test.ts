@@ -234,6 +234,9 @@ test("round points: halved match splits, net points go to the top half of those 
 test("stroke sentence for the round preview", () => {
   assert.equal(strokesSentence("Jake", { 3: 1, 7: 1 }), "Jake gets 2: holes 3, 7.");
   assert.equal(strokesSentence("Ace", {}), "Ace plays off scratch here - no strokes.");
+  const all: Record<number, number> = {};
+  for (let h = 1; h <= 18; h++) all[h] = h === 1 || h === 3 ? 2 : 1;
+  assert.equal(strokesSentence("Ben", all), "Ben gets 20: one on every hole, plus a 2nd on 1, 3.");
 });
 
 import { planGroups } from "../src/features/trip/manage/RoundQuickSetup";

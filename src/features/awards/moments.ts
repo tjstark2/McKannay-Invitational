@@ -701,7 +701,10 @@ export function variantFor(moment: Moment, ctx: LineContext): VariantKey {
 
 /** Fill a template from the facts. Any placeholder without a value is left out. */
 export function fill(template: string, vars: Record<string, string | number>): string {
-  return template.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ""));
+  // A name like "Jake M." already ends in a period: "goes to Jake M.." read as a typo.
+  return template
+    .replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ""))
+    .replace(/(?<!\.)\.\.(?!\.)/g, ".");
 }
 
 /**

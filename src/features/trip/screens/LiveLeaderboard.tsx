@@ -5,6 +5,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { wonOnCountback, type LiveRow } from "@/features/trip/scoring/liveStandings";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
+import { isTeamBall } from "@/features/trip/scoring/engine";
 
 type Row = {
   playerId: string;
@@ -31,6 +32,10 @@ export function LiveLeaderboard({ roundId }: { roundId: string }) {
   const round = liveRound.round?.id === roundId ? liveRound.round : null;
   const result = round ? liveRound.result : null;
   if (liveRound.loading) return null;
+  // Scramble / alternate shot: everyone carries their side's one ball, so a
+  // per-player "true net" ranks nothing real (it put a 28 at -18).
+  const groups = liveRound.input?.groups ?? [];
+  if (round && groups.length > 0 && groups.every((g) => isTeamBall(g.format))) return null;
   return (
     <NetBoard
       rows={round ? liveRound.rows : []}

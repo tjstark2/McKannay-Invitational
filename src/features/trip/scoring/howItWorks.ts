@@ -79,7 +79,7 @@ export function gameSummary(
     parts.push(
       winLine(
         style,
-        `Singles, ${styleName(style)}: you against one opponent. Win more holes than them - the match ends as soon as one side can't catch up.`,
+        `Singles, ${styleName(style)}: you against one opponent. Win more holes than them - it's decided as soon as one side can't catch up, but keep scoring every hole.`,
         "Singles, stroke play: you against one opponent. Lowest net total over the round wins."
       )
     );

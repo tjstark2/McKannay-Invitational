@@ -7,6 +7,7 @@ import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import { toParLabel } from "@/features/trip/scoring/liveStandings";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { AvatarWithFrame } from "@/features/cosmetics/AvatarWithFrame";
+import { isTeamBall } from "@/features/trip/scoring/engine";
 
 type LbRow = ReturnType<typeof buildLeaderboard>[number];
 
@@ -116,7 +117,8 @@ export function LeaderboardScreen() {
     matches,
     scores,
     courses,
-    scoringSettings
+    scoringSettings,
+    roundResults ?? []
   );
 
   const [p1, p2, p3] = leaderboard;
@@ -124,6 +126,10 @@ export function LeaderboardScreen() {
   // on zeros ("Worst net avg" before anyone has finished a hole).
   const anyResults =
     rounds.some((r) => r.finishedAt) || scores.some((s) => s.grossScore != null);
+
+  // Scramble / alternate shot: one ball per side, so no per-player board.
+  const liveGroups = live.input?.groups ?? [];
+  const teamBallOnly = liveGroups.length > 0 && liveGroups.every((g) => isTeamBall(g.format));
 
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "-";
   const playerOf = (id: string) => players.find((p) => p.id === id);
@@ -144,6 +150,8 @@ export function LeaderboardScreen() {
             </span>
           </div>
 
+          {teamBallOnly ? null : (
+          <>
           <div className="grid grid-cols-[1fr_2.6rem_2.6rem_2.6rem] gap-x-2 border-b border-sand-200 pb-1 text-[10px] font-black uppercase tracking-wide text-slate-400">
             <span>Player</span>
             <span className="text-right">Score</span>
@@ -189,10 +197,13 @@ export function LeaderboardScreen() {
             );
           })}
 
+          </>
+          )}
+
           {live.matchStates.length > 0 && live.round ? (
-            <div className="mt-3 border-t border-sand-200 pt-2">
+            <div className={teamBallOnly ? "" : "mt-3 border-t border-sand-200 pt-2"}>
               <p className="mb-1 text-[10px] font-black uppercase tracking-wide text-slate-400">
-                Best ball - how each pair stands
+                Matches - where each one stands
               </p>
               {live.matchStates
                 .filter((ms) => ms.thru > 0)
@@ -202,7 +213,9 @@ export function LeaderboardScreen() {
                   const side = (ids: string[]) =>
                     ids.map((id) => nameOf(id)).join(" & ");
                   const leader =
-                    ms.standing === 0
+                    ms.status === "halved"
+                      ? "Halved"
+                      : ms.standing === 0
                       ? "All square"
                       : ms.standing > 0
                       ? `${side(m.aPlayers)} ${ms.label}`
@@ -221,10 +234,12 @@ export function LeaderboardScreen() {
             </div>
           ) : null}
 
-          <p className="mt-2 text-[11px] leading-4 text-slate-400">
-            Score is what they shot, Par is that against the holes played, Net
-            takes their strokes off. Net decides the match.
-          </p>
+          {teamBallOnly ? null : (
+            <p className="mt-2 text-[11px] leading-4 text-slate-400">
+              Score is what they shot, Par is that against the holes played, Net
+              takes their strokes off.
+            </p>
+          )}
         </div>
       ) : null}
 

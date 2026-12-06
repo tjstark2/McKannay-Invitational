@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import { BALLOT_KEYS } from "@/features/voting/awards";
@@ -10,7 +10,7 @@ import { ConfirmScoreModal } from "@/features/voting/ConfirmScoreModal";
 import { onSigned } from "@/features/voting/signedSignal";
 import { onOpenAwards } from "@/features/voting/awardsSignal";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { setOverlayOpen } from "@/features/trip/tour/overlayState";
+import { isOtherOverlayOpen, onOverlayChange, setOverlayOpen } from "@/features/trip/tour/overlayState";
 
 /**
  * After a round closes on its own, the AI gets one pass at the award lines on
@@ -68,13 +68,18 @@ export function PostRoundGate() {
   }
 
   // Signing says so directly - the most reliable moment to ask for the vote.
+  // Not twice: the vote often popped up (and got answered) before the card
+  // was confirmed.
+  const votesRef = useRef(votes);
+  votesRef.current = votes;
   useEffect(() => {
     return onSigned((roundId) => {
       if (!trip.isPro || !votingEnabled) return;
       setConfirmedRounds((c) => ((c ?? []).includes(roundId) ? c : [...(c ?? []), roundId]));
-      setVoteRoundId(roundId);
+      const voted = votesRef.current.some((v) => v.roundId === roundId && v.voterAccount === user?.id && BALLOT_KEYS.includes(v.awardKey));
+      if (!voted) setVoteRoundId(roundId);
     });
-  }, [trip.isPro, votingEnabled]);
+  }, [trip.isPro, votingEnabled, user?.id]);
 
   // "See the awards" from anywhere - replays a round's reveal on demand.
   useEffect(() => {
@@ -131,10 +136,30 @@ export function PostRoundGate() {
     return () => window.removeEventListener("tb-open-wrapped", h);
   }, []);
 
+  // Another takeover (a birdie, the round guide) owns the screen - wait for it.
+  const [overlayTick, setOverlayTick] = useState(0);
+  useEffect(() => onOverlayChange(() => setOverlayTick((n) => n + 1)), []);
+
+  // Mid-round, a "the awards are in" takeover for an earlier round gets in the
+  // way of scoring (it stacked under birdie callouts in testing). Hold it until
+  // my own card for the live round is in.
+  const scoringNow = Boolean(
+    me &&
+      rounds.some(
+        (r) =>
+          r.startedAt &&
+          !r.finishedAt &&
+          r.teeTimes.some((t) => t.players.includes(me.id)) &&
+          !scores.some((s) => s.roundId === r.id && s.playerId === me.id && s.grossScore != null)
+      )
+  );
+
   // Reveal.
   useEffect(() => {
     if (!user?.id || revealRoundId || !trip.isPro) return;
     if (wrappedFirst || trip.wrappedAt) return;
+    // Never stack on another takeover (birdie, round guide, champion screen).
+    if (scoringNow || isOtherOverlayOpen("postRoundGate")) return;
     const due = rounds.find((r) => {
       if (!unseenFinal.includes(r.id)) return false;
       const a = awardsByRound[r.id];
@@ -146,13 +171,14 @@ export function PostRoundGate() {
     });
     if (due) setRevealRoundId(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick, wrappedFirst, trip.wrappedAt]);
+  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick, wrappedFirst, trip.wrappedAt, scoringNow, overlayTick]);
 
   // Vote: my score is in, voting still open, and I haven't voted yet.
   useEffect(() => {
     if (!user?.id || !me || revealRoundId || voteRoundId) return;
     if (!trip.isPro || !votingEnabled) return;
     if (confirmedRounds === null) return;
+    if (isOtherOverlayOpen("postRoundGate")) return;
     const due = rounds.find((r) => {
       if (!votingOpen(r, rounds)) return false;
       if (voteDismissed.includes(r.id)) return false;
@@ -167,7 +193,7 @@ export function PostRoundGate() {
     }
     setVoteRoundId(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, me, revealRoundId, voteRoundId, voteDismissed, confirmDismissed, confirmedRounds, trip.isPro, votingEnabled, rounds, scores, votes]);
+  }, [user?.id, me, revealRoundId, voteRoundId, voteDismissed, confirmDismissed, confirmedRounds, trip.isPro, votingEnabled, rounds, scores, votes, overlayTick]);
 
   if (revealRoundId && user?.id) {
     const round = rounds.find((r) => r.id === revealRoundId);

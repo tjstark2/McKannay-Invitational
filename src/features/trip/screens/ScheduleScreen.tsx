@@ -103,7 +103,7 @@ export function ScheduleScreen({
                 <span className={`rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wide ${lifeTone}`}>
                   {lifecycleLabel[life]}
                 </span>
-                <Pill tone="green">{round.pointsAvailable} pts</Pill>
+                <Pill tone="green">{round.pointsAvailable} {round.pointsAvailable === 1 ? "pt" : "pts"}</Pill>
                 <Pill tone="blue">{formatRoundFormat(round.format)}</Pill>
                 <Pill tone="purple">{course.rating}/{course.slope}</Pill>
                 <Pill tone="purple">

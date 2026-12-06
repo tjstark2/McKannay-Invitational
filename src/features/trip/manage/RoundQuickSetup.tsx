@@ -314,7 +314,10 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
             const ms = data.input.matches.filter((m) => [...m.aPlayers, ...m.bPlayers].some((id) => g.playerIds.includes(id)));
             return (
               <div key={g.teeTimeId ?? gi} className="rounded-xl bg-[#f7f6f1] p-2.5">
-                <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points)}</p>
+                {/* Same game as the tee time above: don't repeat the whole explanation. */}
+                {gi > 0 && gameSummary(data.input.groups[gi - 1], data.input.matches.find((m) => [...m.aPlayers, ...m.bPlayers].some((id) => data.input.groups[gi - 1].playerIds.includes(id)))?.points) === gameSummary(g, ms[0]?.points) ? null : (
+                  <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points)}</p>
+                )}
                 {ms.length === 0 && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual" ? (
                   <p className="mt-1 text-[12px] font-bold text-amber-800">No matchups yet - build them in step 3.</p>
                 ) : null}

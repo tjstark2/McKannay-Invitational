@@ -95,13 +95,16 @@ export function RoundConfirm({
   onLocked?: () => void;
 }) {
   const { user } = useAuth();
-  const { upsertScore } = useTripState();
+  const { upsertScore, votes } = useTripState();
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
 
   const me = groupPlayers.find((p) => p.accountId && p.accountId === user?.id);
+  // The vote can pop up on its own as soon as the card is in, before anyone
+  // confirms. Once they've voted, the button is only about the card.
+  const votedAlready = Boolean(user?.id && votes.some((v) => v.roundId === roundId && v.voterAccount === user.id));
 
   const load = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -244,7 +247,7 @@ export function RoundConfirm({
           onClick={() => setShowPreview(true)}
           className="mt-3 w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white"
         >
-          Check your card and vote
+          {votedAlready ? "Confirm your card" : "Check your card and vote"}
         </button>
       ) : me ? (
         <p className="mt-3 text-[13px] font-bold text-slate-500">

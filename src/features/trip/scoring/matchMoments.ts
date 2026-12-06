@@ -22,9 +22,12 @@ export function detectLeadChange(
   after: number,
   aName: string,
   bName: string,
-  hole: number
+  hole: number,
+  /** This hole finished the match - level is a halve, not "start again". */
+  finished = false
 ): MatchMoment | null {
   if (before === after) return null;
+  const plural = (n: string) => / & | and /.test(n);
 
   const leaderOf = (n: number) => (n > 0 ? "A" : n < 0 ? "B" : "T");
   const wasLeader = leaderOf(before);
@@ -35,7 +38,16 @@ export function detectLeadChange(
   if (nowLeader === "T") {
     return {
       key: "all_square",
-      text: `⚖️ All square through ${hole}. ${aName} and ${bName} start again.`,
+      text: finished
+        ? `⚖️ ${aName} and ${bName} level it on ${hole} and halve the match.`
+        : `⚖️ All square through ${hole}. ${aName} and ${bName} start again.`,
+    };
+  }
+  if (finished) {
+    const name = nowLeader === "A" ? aName : bName;
+    return {
+      key: "lead_change",
+      text: `🏆 ${name} ${plural(name) ? "win" : "wins"} it on ${hole}, ${up} up.`,
     };
   }
   // Only a genuine turnover, not going from level to a lead.
@@ -78,7 +90,7 @@ export function detectCloseAtTurn(
   const chaser = standing > 0 ? bName : aName;
   return {
     key: "close_at_turn",
-    text: `🔥 ${leader} lead ${chaser} by one at the turn. Anyone's match.`,
+    text: `🔥 ${leader} ${/ & | and /.test(leader) ? "lead" : "leads"} ${chaser} by one at the turn. Anyone's match.`,
   };
 }
 

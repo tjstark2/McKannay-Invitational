@@ -484,7 +484,10 @@ export async function loadTripState(
       sideGames: parseSideGames(raw?.side_games),
       holesCount: raw?.holes_count === 9 ? 9 : 18,
     });
-    if (worked > 0) r.pointsAvailable = worked;
+    // A round that's set up (has groups) uses the worked number even when it's 0 -
+    // a casual round is worth nothing, and the stored fallback made a 22-point
+    // trip read as 23 ("12+ wins").
+    if (worked > 0 || groups.some((g) => g.playerIds.length > 0)) r.pointsAvailable = worked;
   }
 
   // Each player's handicap per round, with the engine's maths: their own

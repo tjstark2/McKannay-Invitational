@@ -60,6 +60,7 @@ export function OverviewScreen({
     courses,
     scoringSettings,
     currentRoundId,
+    roundResults,
   } = useTripState();
   const anyPlayed = rounds.some((r) => r.startedAt);
 
@@ -107,7 +108,8 @@ export function OverviewScreen({
     matches,
     scores,
     courses,
-    scoringSettings
+    scoringSettings,
+    roundResults ?? []
   );
 
   const bestNet = getBestNetRound(
@@ -334,11 +336,11 @@ export function OverviewScreen({
             {live.rows.length > 0 ? (
               <>
                 <div className="rounded-xl bg-[#f3efe6] p-3">
-                  <p className="text-xs font-bold text-slate-500">Cards going</p>
+                  <p className="text-xs font-bold text-slate-500">{live.round?.finishedAt ? "Cards in" : "Cards going"}</p>
                   <p className="mt-1 font-anton text-2xl">{live.rows.length}</p>
                 </div>
                 <div className="rounded-xl bg-[#f3efe6] p-3">
-                  <p className="text-xs font-bold text-slate-500">Furthest thru</p>
+                  <p className="text-xs font-bold text-slate-500">{live.round?.finishedAt ? "Holes" : "Furthest thru"}</p>
                   <p className="mt-1 font-anton text-2xl">
                     {Math.max(...live.rows.map((r) => r.thru))} / {live.holeCount}
                   </p>

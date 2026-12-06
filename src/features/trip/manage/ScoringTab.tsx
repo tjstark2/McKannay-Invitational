@@ -136,7 +136,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
           {total == null ? "Working it out…" : (
             <>
               <b>{total} points</b> are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
-              <b>{win || autoWin}</b> to win; level on <b>{retain || autoRetain}</b> means last year&apos;s champion keeps it.
+              <b>{win || autoWin}</b> to win; level on <b>{retain || autoRetain}</b> each is a tie (if a team is defending the trophy, they keep it).
             </>
           )}
         </p>

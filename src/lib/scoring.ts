@@ -1032,7 +1032,9 @@ export function getTournamentAwards(
   matches: Match[],
   scores: ScoreEntry[],
   courses: Course[],
-  scoringSettings: ScoringSettings
+  scoringSettings: ScoringSettings,
+  /** Recorded results - without them individual-net points were left out (Wrapped MVP read 4.5 for a 5.5). */
+  roundResults: RoundResultRow[] = []
 ) {
   const leaderboard = buildLeaderboard(
     players,
@@ -1040,7 +1042,8 @@ export function getTournamentAwards(
     matches,
     scores,
     courses,
-    scoringSettings
+    scoringSettings,
+    roundResults
   );
 
   const mvp = leaderboard[0] ?? null;
@@ -1086,7 +1089,8 @@ export function getOverviewAwards(
   matches: Match[],
   scores: ScoreEntry[],
   courses: Course[],
-  scoringSettings: ScoringSettings
+  scoringSettings: ScoringSettings,
+  roundResults: RoundResultRow[] = []
 ): { mvp: AwardResult; clutch: AwardResult; coldest: AwardResult } {
   const leaderboard = buildLeaderboard(
     players,
@@ -1094,7 +1098,8 @@ export function getOverviewAwards(
     matches,
     scores,
     courses,
-    scoringSettings
+    scoringSettings,
+    roundResults
   );
 
   // MVP - most points won; tiebreak best (lowest) average net.

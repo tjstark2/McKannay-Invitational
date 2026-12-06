@@ -48,7 +48,7 @@ export function RoundAwardsButtons({ round }: { round: Round }) {
             disabled={busy}
             className="rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-black text-fairway-900 disabled:opacity-60"
           >
-            {busy ? "Building..." : "Rebuild"}
+            {busy ? "Building..." : "Rebuild awards"}
           </button>
         ) : null}
       </div>

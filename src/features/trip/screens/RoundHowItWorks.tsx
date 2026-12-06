@@ -45,6 +45,8 @@ export function RoundHowItWorks({
   autoOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Gross games (handicaps off): no dots, no "net" talk.
+  const anyStrokes = Object.values(strokes).some((byHole) => Object.values(byHole ?? {}).some((v) => v !== 0));
 
   // First time only, and never on top of the app tour, the tournament
   // rundown, or a takeover - it waits its turn, then opens.
@@ -170,7 +172,9 @@ export function RoundHowItWorks({
                       {strokesSentence(p.id === myPlayerId ? "You" : p.name, strokes[p.id] ?? {}).replace(/^You gets/, "You get").replace(/^You plays/, "You play")}
                     </p>
                   ))}
-              <p className="mt-2 text-[11px] font-semibold text-slate-500">A dot on the scorecard marks each hole where a stroke applies.</p>
+              {anyStrokes ? (
+                <p className="mt-2 text-[11px] font-semibold text-slate-500">A dot on the scorecard marks each hole where a stroke applies.</p>
+              ) : null}
             </div>
 
             <ul className="mt-3 space-y-1.5 text-[13px] leading-5 text-slate-700">
@@ -181,7 +185,10 @@ export function RoundHowItWorks({
               {sideGames.map((sg) => (
                 <li key={sg.kind}>• {sideGameSummary(sg, fieldSize)}</li>
               ))}
-              <li>• Enter your gross on every hole - the app works out the net, the match and the points.</li>
+              <li>
+                • {game.format === "scramble" || game.format === "alternate_shot" ? "Enter each side's score" : "Enter your gross"} on every hole -{" "}
+                {anyStrokes ? "the app works out the net, the match and the points." : "the app works out the match and the points."}
+              </li>
               <li>• Keep scoring every hole, even once your match is decided. House rules are on the Rules screen.</li>
             </ul>
 

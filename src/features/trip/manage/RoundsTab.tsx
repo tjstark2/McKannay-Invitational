@@ -6,7 +6,8 @@ import { GameEditor } from "@/features/trip/manage/GameEditor";
 import { PlayerTees } from "@/features/trip/manage/PlayerTees";
 import { GroupBuilder, RoundReview } from "@/features/trip/manage/RoundQuickSetup";
 import { SideGamesEditor } from "@/features/trip/manage/SideGamesEditor";
-import { defaultStyle, isMatchFormat, officialAllowance, type SideGame } from "@/features/trip/scoring/engine";
+import { defaultStyle, isFieldFormat, isMatchFormat, officialAllowance, type SideGame } from "@/features/trip/scoring/engine";
+import { loadMaxScore } from "@/lib/supabase/roundInput";
 import { GAME_NAMES, SIDE_GAME_NAMES, styleName } from "@/features/trip/scoring/howItWorks";
 import { useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -78,6 +79,8 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   const [confirmReopen, setConfirmReopen] = useState<string | null>(null);
   // Tee-time lists get long with ten players; keep them foldable.
   const [teeOpen, setTeeOpen] = useState<Record<string, boolean>>({});
+  // Trip-wide override for individual net / Stableford points (null = top half).
+  const [netOverride, setNetOverride] = useState<number | null>(null);
   // How complete each round's scoring is, so finishing and reopening can warn
   // rather than silently doing something destructive.
   const [scoreState, setScoreState] = useState<
@@ -87,12 +90,14 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   const refresh = useCallback(async () => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
-    const [rs, ros, cs, settings] = await Promise.all([
+    const [rs, ros, cs, settings, ms] = await Promise.all([
       loadRoundSetups(supabase, tripId),
       loadRoster(supabase, tripId),
       loadCoursesWithHoleStatus(supabase, tripId),
       loadTripSettings(supabase, tripId),
+      loadMaxScore(supabase, tripId).catch(() => ({ netOverride: null })),
     ]);
+    setNetOverride(ms.netOverride ?? null);
     setRounds(rs);
     setRoster(ros);
     setCourses(cs);
@@ -496,8 +501,23 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
 
       {rounds.map((r) => {
         const isOpen = open === r.id;
-        const total = r.teeTimes.reduce((sum, t) => sum + Number(segFor(r, t.id).points || 0), 0);
-        const zeroPoint = r.teeTimes.filter((t) => Number(segFor(r, t.id).points || 0) === 0).length;
+        // Same sum the Scoring tab and standings use: match points for head-to-head
+        // tee times, plus the individual net / Stableford points (top half of
+        // everyone on those cards, or the organizer's override). Summing only
+        // segment points showed an individual-net round as "0 pts".
+        const matchTotal = r.teeTimes.reduce((sum, t) => {
+          const sg = segFor(r, t.id);
+          return sum + (isMatchFormat(sg.format) ? Number(sg.points || 0) : 0);
+        }, 0);
+        const fieldPlayers = r.teeTimes.reduce((n, t) => n + (isFieldFormat(segFor(r, t.id).format) ? t.playerIds.length : 0), 0);
+        const fieldTotal = fieldPlayers > 0 ? (netOverride && netOverride > 0 ? netOverride : Math.floor(fieldPlayers / 2)) : 0;
+        const total = matchTotal + fieldTotal;
+        // Only a head-to-head game with no points is worth a warning - field
+        // games score from the whole round, and casual is 0 on purpose.
+        const zeroPoint = r.teeTimes.filter((t) => {
+          const sg = segFor(r, t.id);
+          return isMatchFormat(sg.format) && Number(sg.points || 0) === 0;
+        }).length;
         const course = courses.find((c) => c.id === r.courseId);
         const tees = r.courseId ? teesByCourse[r.courseId] ?? [] : [];
         const status = r.finishedAt ? "Finished" : r.startedAt ? "In progress" : "Not started";
@@ -535,18 +555,18 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         const badTimes = r.teeTimes.filter((t) => !isValidClock(t.time)).length;
         if (badTimes > 0)
           startBlockers.push(
-            `${badTimes} tee time${badTimes === 1 ? " has" : "s have"} no valid time set`
+            `${badTimes} tee time${badTimes === 1 ? " has" : "s have"} no valid time set - fix it in step 3`
           );
         if (!r.teeTimes.some((t) => (t.playerIds?.length ?? 0) > 0))
           startBlockers.push("nobody is in a group yet - build them in step 3");
-        if (!r.courseId) startBlockers.push("this round has no course picked");
+        if (!r.courseId) startBlockers.push("this round has no course picked - pick one in step 1");
         else if (!course) startBlockers.push("the course for this round is missing");
         else {
           if (!course.rating || !course.slope)
-            startBlockers.push(`${course.name} is missing its rating or slope`);
+            startBlockers.push(`${course.name} is missing its rating or slope - add it on the Courses tab`);
           if (holeByHole && course.holeCount < 18)
             startBlockers.push(
-              `${course.name} only has ${course.holeCount} of 18 holes entered`
+              `${course.name} only has ${course.holeCount} of 18 holes entered - finish them on the Courses tab`
             );
         }
         const canStart = startBlockers.length === 0;
@@ -954,7 +974,9 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                     <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5">
                       <p className="text-[13px] font-black text-amber-900">Can&apos;t start this round yet</p>
                       <p className="mt-0.5 text-[13px] leading-5 text-amber-900">
-                        {startBlockers.join("; ")}. Fix it in step 1 or on the Courses tab and this will unlock.
+                        {/* Each blocker names its own fix - a generic "step 1 or Courses" sent
+                            people to the wrong place for an empty group. */}
+                        {startBlockers.map((b) => b.charAt(0).toUpperCase() + b.slice(1)).join(". ")}. This unlocks as soon as it&apos;s fixed.
                       </p>
                     </div>
                   ) : null}

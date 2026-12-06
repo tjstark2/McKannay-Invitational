@@ -15,6 +15,23 @@ export function setOverlayOpen(key: string, isOpen: boolean) {
   }
 }
 
+export function isOverlayOpen(key: string): boolean {
+  return open.has(key);
+}
+
+/** Calls `fn` whenever any overlay opens or closes. Returns a cleanup. */
+export function onOverlayChange(fn: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(EVENT, fn);
+  return () => window.removeEventListener(EVENT, fn);
+}
+
+/** True when any overlay other than `key` is up. */
+export function isOtherOverlayOpen(key: string): boolean {
+  for (const k of open) if (k !== key) return true;
+  return false;
+}
+
 export function isAnyOverlayOpen(): boolean {
   return open.size > 0;
 }

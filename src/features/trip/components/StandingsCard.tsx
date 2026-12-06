@@ -57,8 +57,9 @@ export function StandingsCard() {
         </div>
 
         <p className="mt-4 rounded-xl bg-sand-50 p-3 text-center text-sm font-semibold text-slate-600">
-          {remaining > 0 ? `${remaining} points remaining` : "All points played"} · {trip.winningNumber}+ wins ·{" "}
-          {trip.retainNumber} retains
+          {remaining > 0 ? `${remaining} point${remaining === 1 ? "" : "s"} remaining` : "All points played"} · {trip.winningNumber}+ wins
+          {/* "Retains" only means something when someone is defending the trophy. */}
+          {trip.defendingTeam ? ` · ${trip.retainNumber} retains` : trip.retainNumber > 0 && trip.retainNumber < trip.winningNumber ? ` · ${trip.retainNumber} each is a tie` : ""}
           {extra > 0 ? ` · includes ${Math.round(extra * 100) / 100} from Nassau presses` : ""}
         </p>
       </Card>

@@ -86,12 +86,16 @@ export function detectCallouts(e: ScoreEvent): Callout[] {
     });
   }
 
-  // Double bogey streak: this hole plus the two before it.
+  // Double bogey streak: this hole plus the two before it. Only when the run
+  // first hits three - it used to post again on every hole the run continued
+  // (four identical lines in a row for one bad stretch).
   const sorted = [...e.roundScores].sort((a, b) => a.hole - b.hole);
   const idx = sorted.findIndex((s) => s.hole === e.hole);
   if (idx >= 2) {
     const last3 = sorted.slice(idx - 2, idx + 1);
-    if (last3.length === 3 && last3.every((s) => s.strokes - s.par >= 2)) {
+    const before = idx >= 3 ? sorted[idx - 3] : null;
+    const alreadyRunning = before != null && before.strokes - before.par >= 2;
+    if (!alreadyRunning && last3.length === 3 && last3.every((s) => s.strokes - s.par >= 2)) {
       out.push({
         key: "streak",
         level: "chat",

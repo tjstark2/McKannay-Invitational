@@ -27,11 +27,31 @@ function opensAt(clock: string | undefined): string | null {
 // Not ready -> exactly what's missing and where to fix it. Ready -> when
 // scoring opens by itself, with the option to open early.
 export function RoundTodayBanner() {
-  const { rounds, players, matches, trip } = useTripState();
+  const { rounds, players, matches, trip, scores } = useTripState();
   const { canManage } = useViewer();
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   if (!canManage) return null;
+  // A live round where every card is in: nothing posts until someone finishes
+  // it (the automatic close needs the round clock running), so say so.
+  const allIn = rounds.find((r) => {
+    if (roundLifecycle(r) !== "live") return false;
+    const ids = r.teeTimes.flatMap((t) => t.players ?? []);
+    return ids.length > 0 && ids.every((id) => scores.some((s) => s.roundId === r.id && s.playerId === id && s.grossScore != null));
+  });
+  if (allIn) {
+    return (
+      <div className="mx-5 mt-4 rounded-2xl border-[1.5px] border-emerald-300 bg-emerald-50 p-4">
+        <p className="text-sm font-black text-ink">✅ Every card is in for {allIn.title}</p>
+        <p className="mt-0.5 text-xs leading-5 text-slate-700">
+          Give everyone a minute to confirm and vote, then finish it - that posts the points and drops the awards.
+        </p>
+        <div className="mt-3">
+          <RoundLifecycleButton round={allIn} compact />
+        </div>
+      </div>
+    );
+  }
   // While a round is being played the scorecard owns the screen; the next
   // round's reminder can wait until this one is over.
   if (rounds.some((r) => roundLifecycle(r) === "live")) return null;

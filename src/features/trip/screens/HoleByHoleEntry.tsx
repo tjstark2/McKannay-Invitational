@@ -43,6 +43,7 @@ import {
 import { useRoundEngine } from "@/features/trip/scoring/useRoundEngine";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import { RoundHowItWorks } from "@/features/trip/screens/RoundHowItWorks";
+import { isOverlayOpen, setOverlayOpen } from "@/features/trip/tour/overlayState";
 
 type HoleScore = { playerId: string; hole: number; strokes: number };
 
@@ -72,6 +73,26 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   // wait their turn rather than the second one replacing the first before you
   // have read it.
   const [celebrationQueue, setCelebrationQueue] = useState<Callout[]>([]);
+  // Tell other takeovers (awards reveal, tour) the screen is taken.
+  useEffect(() => {
+    setOverlayOpen("scoreCelebration", Boolean(celebration));
+    return () => setOverlayOpen("scoreCelebration", false);
+  }, [celebration]);
+  // Birdies clear themselves after a few seconds so the scorer isn't tapping
+  // through a takeover per player per hole. Aces, eagles and snowmen still wait
+  // for a tap - those are the moments worth stopping for.
+  useEffect(() => {
+    if (!celebration) return;
+    const k = celebration.key;
+    if (k === "ace" || k === "snowman" || k === "eagle" || k === "albatross") return;
+    const t = setTimeout(() => {
+      setCelebrationQueue((q) => {
+        setCelebration(q[0] ?? null);
+        return q.slice(1);
+      });
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [celebration]);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoReview, setPhotoReview] = useState<
     { name: string; playerId: string; holes: { hole: number; strokes: number }[] }[] | null
@@ -532,7 +553,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       }
     }
 
-    if (bigMoments.length > 0) {
+    // Never stack a takeover on another one (a vote sheet or awards reveal) -
+    // the callouts still land in the Clubhouse feed.
+    if (bigMoments.length > 0 && !isOverlayOpen("postRoundGate")) {
       setCelebration(bigMoments[0]);
       setCelebrationQueue(bigMoments.slice(1));
     }
@@ -551,7 +574,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         const teamAName = m.aPlayers.map(nameOf).join(" & ");
         const teamBName = m.bPlayers.map(nameOf).join(" & ");
         const moments = [
-          detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole),
+          detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole, (b.status === "live" || b.status === "dormie") && (a.status === "halved" || a.status === "final" || a.status === "won")),
           detectCloseAtTurn(a.thru, a.standing, teamAName, teamBName),
         ].filter((x): x is NonNullable<typeof x> => Boolean(x));
         for (const mo of moments) {
@@ -760,6 +783,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     (p) => (draft[p.id] ?? scoreFor(p.id, current)) != null
   ).length;
   const allDrafted = groupPlayers.length > 0 && draftedCount === groupPlayers.length;
+  // Scramble / alternate shot: one score per side, so count sides, not people
+  // ("4 still to score" with two boxes on screen).
+  const sidesLeft = isSideBall
+    ? myMatches
+        .flatMap((m) => [m.aPlayers, m.bPlayers])
+        .map((ids) => ids.filter((id) => groupIds.includes(id)))
+        .filter((ids) => ids.length > 0 && ids.some((id) => (draft[id] ?? scoreFor(id, current)) == null)).length
+    : 0;
 
   const strokesOn = (pid: string, hole: number) => strokesMap[pid]?.[hole] ?? 0;
 
@@ -1153,7 +1184,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               {confirming
                 ? "Saving…"
                 : !allDrafted
-                ? `${groupPlayers.length - draftedCount} still to score`
+                ? `${isSideBall ? sidesLeft : groupPlayers.length - draftedCount} still to score`
                 : autoPending
                 ? "Saving - next hole…"
                 : allInForHole(holeInfo.hole) && !Object.keys(draft).length
@@ -1269,9 +1300,11 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
             ))}
       </div>
 
-      <div className="rounded-2xl bg-[#f7f6f1] p-3">
-        <LiveLeaderboard roundId={roundId} />
-      </div>
+      {isSideBall ? null : (
+        <div className="rounded-2xl bg-[#f7f6f1] p-3">
+          <LiveLeaderboard roundId={roundId} />
+        </div>
+      )}
 
       <RoundGameBoards roundId={roundId} />
 
