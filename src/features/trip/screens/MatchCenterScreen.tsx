@@ -19,7 +19,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import type { Screen, TeamId } from "@/types";
 import { focusRound } from "@/features/trip/scoring/roundPhase";
-import { matchHeadline, recordedHeadline } from "@/features/trip/scoring/engine";
+import { matchHeadline, nassauLine, recordedHeadline } from "@/features/trip/scoring/engine";
 import { NetBoard } from "@/features/trip/screens/LiveLeaderboard";
 import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
 
@@ -450,11 +450,17 @@ export function MatchCenterScreen({
                         Live
                       </span>
                       <span className="flex-1 text-[13px] font-black text-ink">
-                        {matchHeadline(
+                        {/* A Nassau shows every leg and press, not just the overall. */}
+                        {nassauLine(
                           ls,
                           match.aPlayers.map(getPlayerName).join(" & "),
                           match.bPlayers.map(getPlayerName).join(" & ")
-                        )}
+                        ) ??
+                          matchHeadline(
+                            ls,
+                            match.aPlayers.map(getPlayerName).join(" & "),
+                            match.bPlayers.map(getPlayerName).join(" & ")
+                          )}
                       </span>
                       <span className="text-[12px] font-bold text-slate-500">
                         thru {ls.thru}

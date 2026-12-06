@@ -7,7 +7,7 @@ import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import { toParLabel } from "@/features/trip/scoring/liveStandings";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { AvatarWithFrame } from "@/features/cosmetics/AvatarWithFrame";
-import { isTeamBall } from "@/features/trip/scoring/engine";
+import { isTeamBall, nassauLine } from "@/features/trip/scoring/engine";
 
 type LbRow = ReturnType<typeof buildLeaderboard>[number];
 
@@ -227,17 +227,18 @@ export function LeaderboardScreen() {
                   // A level match names both sides - "All square" on its own
                   // didn't say which match it was.
                   const both = `${side(m.aPlayers)} v ${side(m.bPlayers)}`;
-                  const leader =
+                  const legs = nassauLine(ms, side(m.aPlayers), side(m.bPlayers));
+                  const leader = legs ?? (
                     ms.status === "halved"
                       ? `${both}: ${ms.label}`
                       : ms.standing === 0
                       ? `${both}: ${ms.style === "stroke" ? "level" : "all square"}`
                       : ms.standing > 0
                       ? `${side(m.aPlayers)} ${ms.label}`
-                      : `${side(m.bPlayers)} ${ms.label}`;
+                      : `${side(m.bPlayers)} ${ms.label}`);
                   return (
                     <div key={ms.matchId} className="flex items-center gap-2 py-1">
-                      <span className="flex-1 truncate text-[13px] font-black text-ink">
+                      <span className="flex-1 text-[13px] leading-5 font-black text-ink">
                         {leader}
                       </span>
                       <span className="text-[12px] font-bold text-slate-400">

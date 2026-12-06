@@ -102,6 +102,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   const loadedOnceRef = useRef(false);
   // Scores typed for the hole on screen, held locally until confirmed.
   const [draft, setDraft] = useState<Record<string, number>>({});
+  // Which row has the "more than the buttons" stepper open.
+  const [typing, setTyping] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmedHoles, setConfirmedHoles] = useState<number[]>([]);
   // On a completed card the hole entry is hidden behind a button so signing is
@@ -341,7 +343,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     const ruleOn = Boolean(game && game.minUses > 0 && (hasDrivePick || game.partnerPick === "team")) || (isAlt && current === firstHole);
     const all = groupPlayers.length > 0 && groupPlayers.every((p) => (draft[p.id] ?? scoreFor(p.id, current)) != null);
     const changed = groupPlayers.some((p) => draft[p.id] != null && draft[p.id] !== scoreFor(p.id, current));
-    if (ruleOn || hold || confirming || !all || !changed) {
+    // The stepper is open: they're still counting - wait for Done.
+    if (ruleOn || hold || confirming || !all || !changed || typing !== null) {
       setAutoPending(false);
       return;
     }
@@ -353,7 +356,10 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     return () => clearTimeout(t);
     // confirmHole reads the latest state when it runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, hold, confirming, current, groupPlayers, scores, game]);
+  }, [draft, hold, confirming, current, groupPlayers, scores, game, typing]);
+  useEffect(() => {
+    setTyping(null);
+  }, [current]);
 
   /**
    * Write one score. Deliberately silent: no callouts, no pushes, no clubhouse
@@ -743,6 +749,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     }
     setConfirming(false);
     setConfirmedHoles((prev) => (prev.includes(hole) ? prev : [...prev, hole]));
+    // The round header ("thru 5", "2 up") reads the shared live round - pull
+    // it now rather than waiting on the realtime echo, which can lag a hole.
+    liveRound.refresh();
 
     // Straight on to the next hole - that is what you want standing on a tee.
     const idx = playable.findIndex((h) => h.hole === hole);
@@ -1093,17 +1102,44 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                         Pick up ({pickUp})
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const raw = window.prompt(`${label} - how many shots on hole ${holeInfo.hole}?`);
-                        const n = Number((raw ?? "").trim());
-                        if (Number.isFinite(n) && n >= 1 && n <= 20) setVal(n);
-                      }}
-                      className="flex-1 text-[11px] font-bold text-slate-400"
-                    >
-                      Something else? Type it
-                    </button>
+                    {typing === row.key ? (
+                      // An on-screen stepper, not the browser's prompt box -
+                      // that froze the page in some phones' home-screen apps.
+                      <span className="flex flex-1 items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          aria-label={`${label}: one fewer`}
+                          onClick={() => setVal(Math.max(1, (val ?? opts[opts.length - 1]?.strokes ?? holeInfo.par) - 1))}
+                          className="h-8 w-8 rounded-lg border-[1.5px] border-sand-200 bg-white font-black"
+                        >
+                          −
+                        </button>
+                        <span className="w-8 text-center text-[16px] font-black text-ink">{val ?? "-"}</span>
+                        <button
+                          type="button"
+                          aria-label={`${label}: one more`}
+                          onClick={() => setVal(Math.min(20, (val ?? opts[opts.length - 1]?.strokes ?? holeInfo.par) + 1))}
+                          className="h-8 w-8 rounded-lg border-[1.5px] border-sand-200 bg-white font-black"
+                        >
+                          +
+                        </button>
+                        <button type="button" onClick={() => setTyping(null)} className="px-1 text-[11px] font-black text-fairway-900">
+                          Done
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTyping(row.key);
+                          // Start one past the last button: that's why they're here.
+                          if (val == null) setVal((opts[opts.length - 1]?.strokes ?? holeInfo.par + 4) + 1);
+                        }}
+                        className="flex-1 text-[11px] font-bold text-slate-400"
+                      >
+                        Something else? Type it
+                      </button>
+                    )}
                   </div>
                 </div>
               );
