@@ -175,8 +175,13 @@ export function OverviewScreen({
   const projTotal = projTotalA + projTotalB;
   const aPct = projTotal > 0 ? (projTotalA / projTotal) * 100 : 50;
   const ballPct = Math.min(94, Math.max(6, aPct));
-  const momentumNote =
-    projTotalA > projTotalB
+  // Once every round is in nothing is "projected" any more.
+  const allDone = rounds.length > 0 && rounds.every((r) => r.finishedAt);
+  const momentumNote = allDone
+    ? projTotalA === projTotalB
+      ? `Final: all square, ${projTotalA}-${projTotalB}`
+      : `Final: ${projTotalA > projTotalB ? teamAName : teamBName} ${Math.max(projTotalA, projTotalB)}-${Math.min(projTotalA, projTotalB)}`
+    : projTotalA > projTotalB
       ? `${teamAName} ahead in the projected race`
       : projTotalB > projTotalA
       ? `${teamBName} ahead in the projected race`
@@ -255,7 +260,8 @@ export function OverviewScreen({
       <TripItineraryCard />
 
       {/* 1.5 - team momentum */}
-      <section>
+      {anyPlayed ? (
+      <>      <section>
         <h2 className="mb-3 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink">
           <span className="h-5 w-2 rounded-[3px] bg-mint" />
           Team Momentum
@@ -291,6 +297,8 @@ export function OverviewScreen({
           </p>
         </Card>
       </section>
+      </>
+      ) : null}
 
       {/* 2 - who's winning */}
       <StandingsCard />
@@ -358,7 +366,9 @@ export function OverviewScreen({
           <div className="mt-3 rounded-xl bg-sand-50 p-3 text-sm">
             <p className="font-black">📈 Team Momentum</p>
             <p className="mt-1 text-slate-600">
-              {momentumLeader
+              {dispStatus === "complete" && momentumLeader
+                ? `${momentumLeader} took this round by ${momentumMargin} ${momentumMargin === 1 ? "point" : "points"} (${projA}-${projB}).`
+                : momentumLeader
                 ? `${momentumLeader} projected to take this round by ${momentumMargin} ${
                     momentumMargin === 1 ? "point" : "points"
                   } (${projA}-${projB}).`
@@ -583,7 +593,7 @@ export function OverviewScreen({
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-anton text-2xl">
-                Projected: {race.projectedTotalPoints.A} -{" "}
+                {allDone ? "Final" : "Projected"}: {race.projectedTotalPoints.A} -{" "}
                 {race.projectedTotalPoints.B}
               </h3>
               <p className="mt-1 text-sm text-slate-500">
@@ -621,7 +631,10 @@ export function OverviewScreen({
 
       {/* 5 - stat highlights */}
       <section>
-        <h2 className="mb-3 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink"><span className="h-5 w-2 rounded-[3px] bg-mint" />Highlights</h2>
+        <h2 className="mb-1 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink"><span className="h-5 w-2 rounded-[3px] bg-mint" />Highlights</h2>
+        {/* These use each round's handicap share (90% in best ball, say);
+            the live board on the round uses full handicaps. Say which. */}
+        <p className="mb-3 text-[12px] font-semibold text-slate-500">Net here uses each round&apos;s handicap share, the same as the matches.</p>
         <div className="grid grid-cols-2 gap-3">
           <div className="flex items-center gap-2.5 rounded-[18px] border border-line bg-white p-3 shadow-[0_10px_24px_-20px_rgba(14,76,48,0.5)]">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden">
@@ -695,14 +708,16 @@ export function OverviewScreen({
       ) : null}
 
       {/* 7 - progress */}
-      <section>
+      {anyPlayed ? (
+      <>      <section>
         <h2 className="mb-3 flex items-center gap-2 font-anton text-2xl tracking-tight text-ink"><span className="h-5 w-2 rounded-[3px] bg-mint" />
           Official Progress
         </h2>
         <Card className="p-5">
           <div className="flex items-center justify-between">
             <p className="text-sm text-slate-500">
-              {progress.awardedPoints} / {trip.totalPoints} points awarded
+              {progress.awardedPoints} / {Math.max(trip.totalPoints, progress.awardedPoints)} points awarded
+              {progress.awardedPoints > trip.totalPoints ? " (with Nassau presses)" : ""}
             </p>
             <p className="text-sm font-black text-fairway-900">
               {Math.round(progress.progressPercent)}%
@@ -732,6 +747,8 @@ export function OverviewScreen({
           </div>
         </Card>
       </section>
+      </>
+      ) : null}
     </div>
   );
 }

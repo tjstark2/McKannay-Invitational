@@ -64,7 +64,7 @@ export function maxScoreLine(m: MaxScore | undefined): string | null {
 /** How a head-to-head game is won, for its style. */
 function winLine(style: ScoringStyle, matchText: string, strokeText: string): string {
   if (style === "nassau")
-    return `${matchText.replace(/\.$/, "")} - counted three times: the front 9, the back 9 and the full 18 are each their own match, worth a third of the points.`;
+    return `${matchText.replace(/\.$/, "")}. It's three matches at once - the front 9, the back 9 and the full 18 - each worth a third of the points.`;
   return style === "match" ? matchText : strokeText;
 }
 

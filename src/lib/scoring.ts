@@ -877,9 +877,18 @@ export function buildLeaderboard(
           score.playerId === player.id && hasFinalScore(score) && !recordedRounds.has(score.roundId)
       );
 
+      // A scramble or alternate-shot score is the pair's, not the player's -
+      // leave those rounds out of individual net (points still count).
+      const isTeamBallRound = (roundId: string) => {
+        const rd = rounds.find((x) => x.id === roundId);
+        const f = rd?.gameOf?.[player.id]?.format ?? rd?.format;
+        return f === "scramble" || f === "alternate_shot";
+      };
+      const netRecorded = recorded.filter((r) => !isTeamBallRound(r.roundId));
+      const netScores = playerScores.filter((sc) => !isTeamBallRound(sc.roundId));
       const totalNetToPar =
-        recorded.reduce((sum, r) => sum + (r.netToPar ?? 0), 0) +
-        playerScores.reduce((sum, score) => {
+        netRecorded.reduce((sum, r) => sum + (r.netToPar ?? 0), 0) +
+        netScores.reduce((sum, score) => {
           const round = getRound(rounds, score.roundId);
           if (!round) return sum;
           return sum + playerNetToPar(player, round, score.grossScore, courses, scoringSettings);
@@ -910,13 +919,14 @@ export function buildLeaderboard(
       // Individual net points earned in recorded rounds.
       const pointsWon = matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0);
       const roundsPlayed = recorded.length + playerScores.length;
+      const netRounds = netRecorded.length + netScores.length;
 
       return {
         player,
         roundsPlayed,
         pointsWon,
         totalNetToPar,
-        averageNetToPar: roundsPlayed ? totalNetToPar / roundsPlayed : null,
+        averageNetToPar: netRounds ? totalNetToPar / netRounds : null,
       };
     })
     .sort((a, b) => {
@@ -1181,6 +1191,9 @@ export function getBestNetRound(
     const player = getPlayer(players, score.playerId);
     const round = getRound(rounds, score.roundId);
     if (!player || !round) return;
+    // A team ball (scramble, alternate shot) isn't anyone's own round.
+    const f = round.gameOf?.[player.id]?.format ?? round.format;
+    if (f === "scramble" || f === "alternate_shot") return;
     const netToPar = playerNetToPar(
       player,
       round,
@@ -1214,7 +1227,8 @@ export function getBiggestMover(
         .map((s) => ({ s, round: getRound(rounds, s.roundId) }))
         .filter(
           (x): x is { s: ScoreEntry & { grossScore: number }; round: Round } =>
-            Boolean(x.round)
+            Boolean(x.round) &&
+            !["scramble", "alternate_shot"].includes(x.round!.gameOf?.[player.id]?.format ?? x.round!.format)
         )
         .sort((a, b) => a.round.roundNumber - b.round.roundNumber);
 

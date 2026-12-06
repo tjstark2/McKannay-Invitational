@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useViewer } from "@/features/trip/state/ViewerContext";
 import { WrappedStory } from "@/features/voting/WrappedStory";
@@ -9,6 +9,13 @@ export function WrappedBanner() {
   const { trip, reopenTournament } = useTripState();
   const { isOwner } = useViewer();
   const [open, setOpen] = useState(false);
+
+  // "See the Wrapped" on the champions screen.
+  useEffect(() => {
+    const h = () => setOpen(true);
+    window.addEventListener("tb-open-wrapped", h);
+    return () => window.removeEventListener("tb-open-wrapped", h);
+  }, []);
 
   if (!trip.wrappedAt) return null;
 

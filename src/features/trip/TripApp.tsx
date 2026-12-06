@@ -149,7 +149,7 @@ function TripAppInner() {
   useEffect(() => {
     if (midRound && trip?.id) markTripHowSeen(trip.id);
   }, [midRound, trip?.id]);
-  const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("photos");
+  const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("feed");
   const [unread, setUnread] = useState<ClubhouseUnread>({ photos: 0, chat: 0, feed: 0 });
   const [activityBanner, setActivityBanner] = useState<
     "photo" | "message" | "comment" | "feed_comment" | null
@@ -405,7 +405,7 @@ function TripAppInner() {
               title="This is your round"
               body={
                 activeRound.holeByHole
-                  ? "Your match is at the top. Below it, tap a number for everyone in your group - when the last one's in, the hole saves and the card moves on by itself. A dot means that player gets a stroke on the hole."
+                  ? "Your match is at the top. Below it, tap a number for everyone in your group - when the last one's in, the hole saves and moves on by itself. If it asks whose score or drive counts, pick and tap Save. A dot means that player gets a stroke on the hole."
                   : "Your match is at the top. After the round, enter your gross total below - the app takes off your strokes and settles the match."
               }
             />

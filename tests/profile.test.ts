@@ -107,3 +107,13 @@ test("profile: someone who hasn't played has an empty, honest profile", () => {
   assert.equal(p.scoring.average18, null);
   assert.equal(p.bestPartner, null);
 });
+
+test("profile: a trip that ended without a recorded result says Finished; one not begun says Coming up", () => {
+  const input = base();
+  input.trips = input.trips.map((t) => (t.id === "t2" ? { ...t, finished: true } : t));
+  assert.equal(computeProfile(input).trips.find((t) => t.tripId === "t2")?.outcome, "finished");
+  input.trips = input.trips.map((t) => (t.id === "t2" ? { ...t, finished: false, upcoming: true } : t));
+  assert.equal(computeProfile(input).trips.find((t) => t.tripId === "t2")?.outcome, "upcoming");
+  // A recorded winner always wins over the round state.
+  assert.equal(computeProfile(input).trips.find((t) => t.tripId === "t1")?.outcome, "won");
+});

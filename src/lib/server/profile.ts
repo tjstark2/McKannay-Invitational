@@ -75,7 +75,19 @@ export async function loadProfile(admin: SupabaseClient, viewerId: string, subje
   }
 
   const { data: myRows } = await admin.from("players").select("id,trip_id,team_id,handicap_index").eq("account_id", subjectId);
-  const me = (myRows ?? []) as { id: string; trip_id: string; team_id: string | null; handicap_index: number | null }[];
+  const allMine = (myRows ?? []) as { id: string; trip_id: string; team_id: string | null; handicap_index: number | null }[];
+  // Test tournaments (test mode, made-up players) never count toward a
+  // profile. Without bundleP.sql the column isn't there - then nothing is
+  // a test and everything counts, as before.
+  const testTrips = new Set<string>();
+  {
+    const ids = [...new Set(allMine.map((m) => m.trip_id))];
+    if (ids.length) {
+      const { data: t, error } = await admin.from("trips").select("id,is_test").in("id", ids);
+      if (!error) for (const r of (t ?? []) as { id: string; is_test: boolean | null }[]) if (r.is_test) testTrips.add(r.id);
+    }
+  }
+  const me = allMine.filter((m) => !testTrips.has(m.trip_id));
   const tripIds = [...new Set(me.map((m) => m.trip_id))];
 
   let shared = false;
@@ -105,7 +117,7 @@ export async function loadProfile(admin: SupabaseClient, viewerId: string, subje
     admin.from("teams").select("id,trip_id,code,name").in("trip_id", tripIds.length ? tripIds : ["00000000-0000-0000-0000-000000000000"]),
     admin
       .from("rounds")
-      .select("id,trip_id,title,course_id,holes_count,nine,round_date,finished_at,courses(name)")
+      .select("id,trip_id,title,course_id,holes_count,nine,round_date,started_at,finished_at,format,courses(name)")
       .in("trip_id", tripIds.length ? tripIds : ["00000000-0000-0000-0000-000000000000"]),
   ]);
   const teamRows = (teams ?? []) as { id: string; trip_id: string; code: string; name: string | null }[];
@@ -156,12 +168,29 @@ export async function loadProfile(admin: SupabaseClient, viewerId: string, subje
   );
   const nameOf = new Map(names.map((n) => [n.id, [n.first_name, n.last_name].filter(Boolean).join(" ") || n.username || ""]));
   const tripOfRound = new Map(roundRows.map((r) => [r.id, r.trip_id]));
+  const teamBallRounds = new Set(
+    (roundRows as { id: string; format?: string | null }[])
+      .filter((r) => r.format === "scramble" || r.format === "alternate_shot")
+      .map((r) => r.id)
+  );
   const startOf = new Map<string, string>();
   for (const r of roundRows) {
     if (!r.round_date) continue;
     const cur = startOf.get(r.trip_id);
     if (!cur || r.round_date < cur) startOf.set(r.trip_id, r.round_date);
   }
+
+  // Whether each trip is over or not started, from its rounds - a trip
+  // that finished without a recorded result isn't "in progress".
+  const tripState = (id: string) => {
+    const rs = (roundRows as { trip_id: string; started_at?: string | null; finished_at?: string | null }[]).filter(
+      (r) => r.trip_id === id
+    );
+    return {
+      finished: rs.length > 0 && rs.every((r) => r.finished_at),
+      upcoming: rs.length === 0 || rs.every((r) => !r.started_at && !r.finished_at),
+    };
+  };
 
   const input: ProfileInput = {
     trips: ((trips ?? []) as Record<string, unknown>[]).map((t) => ({
@@ -173,6 +202,7 @@ export async function loadProfile(admin: SupabaseClient, viewerId: string, subje
       finalA: t.final_points_a == null ? null : Number(t.final_points_a),
       finalB: t.final_points_b == null ? null : Number(t.final_points_b),
       startDate: startOf.get(t.id as string) ?? null,
+      ...tripState(t.id as string),
     })),
     teams: teamRows.map((t) => ({ tripId: t.trip_id, code: t.code, name: t.name ?? `Team ${t.code}` })),
     me: me.map((m) => ({ id: m.id, tripId: m.trip_id, team: m.team_id ? codeOfTeam.get(m.team_id) ?? null : null, handicapIndex: m.handicap_index })),
@@ -205,12 +235,15 @@ export async function loadProfile(admin: SupabaseClient, viewerId: string, subje
         finished: Boolean(r.finished_at),
       };
     }),
-    holes: holeRows.map((h) => ({ roundId: h.round_id, hole: h.hole_number, strokes: h.strokes })),
+    // Scramble and alternate-shot cards are the pair's ball, not this
+    // player's golf - they stay out of scoring average, best round and the
+    // hole stats (match records and points still count).
+    holes: holeRows.filter((h) => !teamBallRounds.has(h.round_id)).map((h) => ({ roundId: h.round_id, hole: h.hole_number, strokes: h.strokes })),
     pars: parRows.map((x) => ({ courseId: x.course_id, hole: x.hole_number, par: x.par })),
-    totals: totalRows.filter((t) => t.gross_score != null).map((t) => ({ roundId: t.round_id, gross: Number(t.gross_score) })),
+    totals: totalRows.filter((t) => t.gross_score != null && !teamBallRounds.has(t.round_id)).map((t) => ({ roundId: t.round_id, gross: Number(t.gross_score) })),
     results: resultRows.map((x) => ({
       roundId: x.round_id as string,
-      netToPar: x.net_to_par == null ? null : Number(x.net_to_par),
+      netToPar: x.net_to_par == null || teamBallRounds.has(x.round_id as string) ? null : Number(x.net_to_par),
       share: Number(x.share ?? 0),
       stableford: x.stableford == null ? null : Number(x.stableford),
       skins: Number(x.skins ?? 0),

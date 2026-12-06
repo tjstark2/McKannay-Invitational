@@ -86,7 +86,28 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
 
     // Everyone seated in a tee time, plus anyone who somehow has scores.
     const seated = new Set([...setup.teeTimes.flatMap((tt) => tt.playerIds), ...holeScores.map((s) => s.playerId)]);
-    const field = players.filter((p) => seated.has(p.id));
+    // A scramble or alternate-shot score belongs to the pair, not to either
+    // player - judged on it alone, a partner "shot 71 off 26" and won
+    // Sandbagger. Leave pairs on a team ball out of the score-based awards
+    // (a lone player there still played his own ball, so he stays in).
+    const teamBallFormats = new Set(["scramble", "alternate_shot"]);
+    const matchRows = (mRes.data ?? []) as { id: string; match_players: { player_id: string; side: string }[] }[];
+    const teamBallIds = new Set<string>();
+    for (const tt of setup.teeTimes) {
+      const fmt = setup.segments.find((sg) => sg.teeTimeId === tt.id)?.format ?? setup.format;
+      if (!teamBallFormats.has(fmt)) continue;
+      for (const m of matchRows) {
+        for (const side of ["A", "B"]) {
+          const ids = m.match_players.filter((x) => x.side === side).map((x) => x.player_id);
+          if (ids.length > 1 && ids.every((id) => tt.playerIds.includes(id))) ids.forEach((id) => teamBallIds.add(id));
+        }
+      }
+    }
+    let field = players.filter((p) => seated.has(p.id) && !teamBallIds.has(p.id));
+    // Too few individual cards left to rank fairly - no score awards this round.
+    if (teamBallIds.size > 0 && field.length < 3) field = [];
+    const fieldIds = new Set(field.map((p) => p.id));
+    const individualScores = holeScores.filter((s) => fieldIds.has(s.playerId));
 
     const ordered = [...setups].sort((a, b) => a.roundNumber - b.roundNumber);
     const earlier = ordered.filter((s) => s.roundNumber < setup.roundNumber);
@@ -127,7 +148,7 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
         const code = p.team_id ? codeOf.get(p.team_id) : null;
         return { id: p.id, name: p.display_name, handicapIndex: p.handicap_index ?? 0, team: code === "A" || code === "B" ? code : null };
       }),
-      { holeScores }
+      { holeScores: individualScores }
     );
     const built = buildRoundAwards({
       engineInput: loaded?.input,
@@ -138,7 +159,7 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
       tee: { rating: tee?.rating ?? null, slope: tee?.slope ?? null, par: holes.reduce((s, h) => s + h.par, 0) || 72 },
       format: setup.format,
       groups: setup.teeTimes.map((tt) => ({
-        playerIds: tt.playerIds,
+        playerIds: tt.playerIds.filter((id) => fieldIds.has(id)),
         allowancePct: setup.segments.find((sg) => sg.teeTimeId === tt.id)?.allowancePct ?? 100,
       })),
       players: field.map((p) => ({
@@ -147,8 +168,8 @@ export async function writeRoundAwards(admin: SupabaseClient, roundId: string): 
         handicapIndex: p.handicap_index ?? 0,
         team: p.team_id ? codeOf.get(p.team_id) ?? null : null,
       })),
-      holeScores,
-      matches: ((mRes.data ?? []) as { id: string; match_players: { player_id: string; side: string }[] }[]).map((m) => ({
+      holeScores: individualScores,
+      matches: matchRows.filter((m) => !m.match_players.some((x) => teamBallIds.has(x.player_id))).map((m) => ({
         id: m.id,
         aPlayers: m.match_players.filter((x) => x.side === "A").map((x) => x.player_id),
         bPlayers: m.match_players.filter((x) => x.side === "B").map((x) => x.player_id),

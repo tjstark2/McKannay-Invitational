@@ -56,13 +56,19 @@ export function RoundHome({
 
   const tally = useMemo(() => {
     const t = { won: 0, lost: 0, halved: 0 };
-    for (const h of myState?.holes ?? []) {
+    // A match won "5&4" was over after 14 holes - count only those, or the
+    // tally disagrees with the result right above it.
+    const closed = myState?.style === "match" ? /(\d+)&(\d+)/.exec(myState.label ?? "") : null;
+    const total = round.holesCount === 9 ? 9 : 18;
+    const upTo = closed ? total - Number(closed[2]) : Infinity;
+    for (const [i, h] of (myState?.holes ?? []).entries()) {
+      if (i >= upTo) break;
       if (h.winner === "T") t.halved += 1;
       else if (h.winner === mySide) t.won += 1;
       else t.lost += 1;
     }
     return t;
-  }, [myState, mySide]);
+  }, [myState, mySide, round.holesCount]);
 
   return (
     <div className="space-y-3">

@@ -68,17 +68,35 @@ function extreme<T>(items: T[], by: (t: T) => number, pick: "max" | "min"): T | 
   return items.reduce((a, b) => ((pick === "max" ? by(b) > by(a) : by(b) < by(a)) ? b : a));
 }
 
+/** Lowest (or highest) net to par, ties broken on the net back nine. */
+function pickWithCountback(field: PlayerFacts[], want: "low" | "high"): PlayerFacts | null {
+  if (field.length === 0) return null;
+  const sign = want === "low" ? 1 : -1;
+  const cb = (a: PlayerFacts, b: PlayerFacts) => {
+    for (let i = 0; i < 4; i++) {
+      const d = (a.countback?.[i] ?? 0) - (b.countback?.[i] ?? 0);
+      if (d) return d;
+    }
+    return 0;
+  };
+  return [...field].sort((a, b) => sign * (a.netToPar - b.netToPar) || sign * cb(a, b))[0];
+}
+
 export const MOMENTS: Moment[] = [
   // ------------------------------------------------------------ the scorecard
   {
     id: "medalist",
     title: "Medalist",
     detect: (r) => {
-      const best = extreme(r.players.filter((p) => p.holesPlayed >= 9), (p) => -p.netToPar, "max");
+      // Ties go to the better net back nine (golf's countback), and the stat
+      // says so - "best in the field" was claimed by one of three tied players.
+      const field = r.players.filter((p) => p.holesPlayed >= 9);
+      const best = pickWithCountback(field, "low");
       if (!best) return [];
+      const tied = field.filter((p) => p.netToPar === best.netToPar).length > 1;
       return [{
         momentId: "medalist", playerIds: [best.playerId], score: 55 + Math.max(0, best.vsField) * 4,
-        stat: `Net ${fmtPar(best.netToPar)}, best in the field`,
+        stat: tied ? `Net ${fmtPar(best.netToPar)} - tied, won on countback` : `Net ${fmtPar(best.netToPar)}, best in the field`,
         vars: { name: best.name, net: fmtPar(best.netToPar) },
       }];
     },
@@ -120,11 +138,13 @@ export const MOMENTS: Moment[] = [
     id: "wooden_spoon",
     title: "Wooden Spoon",
     detect: (r) => {
-      const worst = extreme(r.players.filter((p) => p.holesPlayed >= 9), (p) => p.netToPar, "max");
+      const field = r.players.filter((p) => p.holesPlayed >= 9);
+      const worst = pickWithCountback(field, "high");
       if (!worst || r.players.length < 3) return [];
+      const tied = field.filter((p) => p.netToPar === worst.netToPar).length > 1;
       return [{
         momentId: "wooden_spoon", playerIds: [worst.playerId], score: 45 + Math.max(0, -worst.vsField) * 3,
-        stat: `Net ${fmtPar(worst.netToPar)}, last in the field`,
+        stat: tied ? `Net ${fmtPar(worst.netToPar)} - tied, lost on countback` : `Net ${fmtPar(worst.netToPar)}, last in the field`,
         vars: { name: worst.name, net: fmtPar(worst.netToPar) },
       }];
     },

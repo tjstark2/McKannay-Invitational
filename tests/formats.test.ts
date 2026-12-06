@@ -293,6 +293,6 @@ test("game moments: skins, Nassau legs and presses are posted once, when they ha
   assert.ok(h4.some((x) => x.text === "💰 B wins the skin on 4."));
   // B is 2 up with 1 to play after 8: the front settles there (2&1), posted once.
   const h8 = gameMoments(mk(7), mk(8), { matchIds: ["m"], nameOf });
-  assert.deepEqual(h8.filter((x) => x.key === "nassau_front").map((x) => x.text), ["B take the front nine 2&1."]);
+  assert.deepEqual(h8.filter((x) => x.key === "nassau_front").map((x) => x.text), ["B takes the front nine 2&1."]);
   assert.equal(gameMoments(mk(8), mk(9), { matchIds: ["m"], nameOf }).filter((x) => x.key === "nassau_front").length, 0);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { addCourseTee } from "@/lib/supabase/courseHoles";
 import { startUpgrade, upgradeOrCheckout, useBillingConfig } from "@/lib/billing";
 import { PRO_HEADLINES } from "@/features/pro/proFeatures";
 import { useEffect, useMemo, useState } from "react";
@@ -30,14 +31,14 @@ type FmtOpt = {
 
 const FORMATS: FmtOpt[] = [
   { id: "casual", label: "Casual", format: "casual", groupSize: null, teePer: 4, increment: 1, desc: "Just track scores - no points or head-to-head." },
-  { id: "scramble_2", label: "Scramble · 2 v 2", format: "scramble", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs play one ball; one combined score per pair." },
-  { id: "scramble_4", label: "Scramble · 4 v 4", format: "scramble", groupSize: 4, teePer: 8, increment: 8, desc: "Foursomes play one ball; one combined score per group." },
-  { id: "bestball_2", label: "Best Ball · 2 v 2", format: "best_ball", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs; one combined score per pair." },
-  { id: "bestball_4", label: "Best Ball · 4 v 4", format: "best_ball", groupSize: 4, teePer: 8, increment: 8, desc: "Foursomes; one combined score per group." },
-  { id: "match_play", label: "Singles Match Play", format: "match_play", groupSize: null, teePer: 4, increment: 1, desc: "Head-to-head pairings for points." },
+  { id: "scramble_2", label: "Scramble · 2 v 2", format: "scramble", groupSize: 2, teePer: 4, increment: 4, desc: "Both partners hit, pick the best shot, play from there - one score per pair." },
+  { id: "scramble_4", label: "Scramble · 4 v 4", format: "scramble", groupSize: 4, teePer: 8, increment: 8, desc: "All four hit, pick the best shot, play from there - one score per team." },
+  { id: "bestball_2", label: "Best Ball · 2 v 2", format: "best_ball", groupSize: 2, teePer: 4, increment: 4, desc: "Everyone plays their own ball; the better net score of each pair counts on every hole." },
+  { id: "bestball_4", label: "Best Ball · 4 v 4", format: "best_ball", groupSize: 4, teePer: 8, increment: 8, desc: "Everyone plays their own ball; the best net score of each foursome counts on every hole." },
+  { id: "match_play", label: "Singles Match Play", format: "match_play", groupSize: null, teePer: 4, increment: 1, desc: "One against one - win more holes than your opponent to win the point." },
   { id: "alternate_shot", label: "Alternate Shot · 2 v 2", format: "alternate_shot", groupSize: 2, teePer: 4, increment: 4, desc: "Pairs play one ball, taking turns; one score per pair." },
   { id: "shamble", label: "Shamble · 2 v 2", format: "shamble", groupSize: null, teePer: 4, increment: 4, desc: "Best drive, then everyone plays their own ball in; better net counts." },
-  { id: "net_score", label: "Net Stroke Play", format: "net_score", groupSize: null, teePer: 4, increment: 1, desc: "Individual net leaderboard." },
+  { id: "net_score", label: "Net Stroke Play", format: "net_score", groupSize: null, teePer: 4, increment: 1, desc: "Everyone plays their own ball; the lowest net cards score points for their team." },
   { id: "stableford", label: "Stableford", format: "stableford", groupSize: null, teePer: 4, increment: 1, desc: "Points per hole from net score; most points wins. Needs hole-by-hole scoring (Pro)." },
 ];
 
@@ -384,6 +385,16 @@ export default function CreatePage() {
           imageUrl: c.bg ?? undefined,
         });
         courseIds.push(id);
+        // Rating and slope typed here are a real tee set - save it as one, so
+        // the organizer doesn't have to type it again in Manage > Courses.
+        if (Number(c.rating) > 0 && Number(c.slope) > 0) {
+          await addCourseTee(supabase, id, {
+            name: c.tees?.trim() || "Blue",
+            yardage: c.yardage ? Number(c.yardage) : null,
+            rating: Number(c.rating),
+            slope: Number(c.slope),
+          });
+        }
       }
 
       if (setRoundsNow) {
@@ -440,11 +451,21 @@ export default function CreatePage() {
   if (createdCode) {
     const isPro = upgradedNow;
     const joinUrl = `https://www.tourneybirdie.com/t/${createdCode}`;
-    const share = async () => {
-      const text = `Join my tournament "${name}" on TourneyBirdie - code ${createdCode}\n${joinUrl}`;
+    const share = async (e: React.MouseEvent<HTMLButtonElement>) => {
+      const btn = e.currentTarget;
+      const text = `Join my tournament "${name}" on TourneyBirdie - code ${createdCode}`;
       try {
+        // The share sheet adds the link itself; putting it in the text too
+        // showed it twice in iMessage.
         if (navigator.share) await navigator.share({ title: "TourneyBirdie", text, url: joinUrl });
-        else await navigator.clipboard.writeText(text);
+        else {
+          await navigator.clipboard.writeText(`${text}\n${joinUrl}`);
+          const was = btn.textContent;
+          btn.textContent = "✓ Copied - paste it in your group chat";
+          setTimeout(() => {
+            btn.textContent = was;
+          }, 2500);
+        }
       } catch { /* ignore */ }
     };
     const upgradeNow = async () => {

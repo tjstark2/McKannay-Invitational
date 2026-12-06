@@ -75,7 +75,7 @@ export function detectCallouts(e: ScoreEvent): Callout[] {
       snowman: true,
       text:
         e.strokes === 8
-          ? `⛄ ${e.playerName} snowmanned hole ${e.hole}. Ice in his veins.`
+          ? `⛄ ${e.playerName} snowmanned hole ${e.hole}. Ice in the veins.`
           : `⛄ ${e.playerName} carded a ${e.strokes} on hole ${e.hole}. Frosty out there.`,
     });
   } else if (over >= 3) {
@@ -95,7 +95,7 @@ export function detectCallouts(e: ScoreEvent): Callout[] {
       out.push({
         key: "streak",
         level: "chat",
-        text: `📉 ${e.playerName} has three straight doubles or worse. Someone check on them.`,
+        text: `📉 ${e.playerName} ${e.playerName.includes(" & ") ? "have" : "has"} three straight doubles or worse. Someone check on them.`,
       });
     }
   }

@@ -23,12 +23,12 @@ These are the things that stop you inviting people who are not you.
 - **Pro billing - built (Bundles F and I), not switched on.** Needs Stripe
   keys in Vercel; see "Turning on payments". Kept off on purpose for now.
 
-## Deployed 29 Nov 2026
+## Deployed (as of 6 Dec 2026)
 
-Catch-up (H2, I, I2, J), then K, L and M - all live on main, SQL run
-through bundleL.sql. Nothing built is waiting to deploy.
+Catch-up (H2, I, I2, J), then K through O - all live on main (4f3126c), SQL
+run through bundleL.sql. Nothing built is waiting to deploy.
 
-## Before inviting real groups (status 29 Nov 2026)
+## Before inviting real groups (status 6 Dec 2026)
 
 - [ ] **Full test pass on real phones** (TourneyBirdie_Full_Test.xlsx). Not
   run yet - nothing since Bundle I has been tried on a device.
@@ -53,7 +53,6 @@ through bundleL.sql. Nothing built is waiting to deploy.
 ## Known incomplete in the app
 
 - Coin toss uses team colours and names - teams have no logo field to draw.
-- Landing page has a "Coming soon" block.
 - Pro and Birdie Boss are free until billing is switched on (Bundle F).
 
 ## Engineering debt
@@ -120,7 +119,41 @@ through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle O - smooth and fast (no SQL)
+## Bundle P - full-event fixes (bundleP.sql first)
+
+Built 6 Dec 2026 from a full three-round trip run in the browser (Deep Test
+Cup: create, courses, 4 v 3 teams, best ball + skins, scramble, singles
+Nassau + presses + individual net, finish, end, Wrapped). Every score,
+match, skin and press was checked by hand against the app.
+
+- Database (also in seed_all_tests.sql): round formats rule allowed only the
+  old formats (alternate shot / Stableford / shamble couldn't save); the
+  series/result columns from bundle4 were never added (profiles and the
+  end-of-trip result were failing). bundleP.sql adds trips.is_test.
+- Awards: scramble / alternate-shot team scores no longer feed individual
+  awards, leaderboard net, best round, biggest mover or profile stats.
+  Medalist / Wooden Spoon ties go to countback and say so.
+- Feed: pairs credited in scramble posts; singular/plural fixed ("takes");
+  no double full stops after initials.
+- Setup: Create saves the typed tee set; checklist refreshes itself and names
+  exactly what a course needs; no browser confirm on Build groups; can't
+  start a round with nobody placed; one tee set shows as picked; singles
+  rebuilt by handicap (was list order - a 4 v a 22); 2 v 1 explained in the
+  review and the round's How it works; Open spots jump to the invite box.
+- Round screen: hole card straight under your match; organizer group switch
+  opens that group's next hole; tally stops where the match ended.
+- Finish: sticky "Finishing..." with spinner; finish-line prompt on Home and
+  in the checklist; "All points played" / no negative remaining; Final
+  wording instead of projected; See the Wrapped goes straight to Wrapped;
+  Wrapped includes the score awards for every round.
+- Test mode (TJ's two accounts, TEST_MODE_EMAILS overrides): add a player by
+  name in Manage > Players; marks the trip is_test (out of all stats).
+- Smaller: Clubhouse opens on Feed; Standings podium/awards wait for data;
+  organizer banner hidden while a round is live; Home empty boxes hidden;
+  members' tab title; branded 404; profile Finished / Coming up; share link
+  not duplicated; Nassau wording; plural strokes sentences; typos.
+
+## Bundle O - smooth and fast (no SQL) - DEPLOYED
 
 Built 29 Nov 2026, on top of N.
 

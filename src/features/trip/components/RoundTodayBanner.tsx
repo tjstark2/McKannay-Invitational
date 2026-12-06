@@ -32,6 +32,28 @@ export function RoundTodayBanner() {
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   if (!canManage) return null;
+  // While a round is being played the scorecard owns the screen; the next
+  // round's reminder can wait until this one is over.
+  if (rounds.some((r) => roundLifecycle(r) === "live")) return null;
+
+  // Every round is in but nobody has called it: say what's left to do, or
+  // the trip just sits there with "projected" on everything.
+  if (rounds.length > 0 && rounds.every((r) => r.finishedAt) && !trip.wrappedAt) {
+    return (
+      <div className="rounded-2xl border-[1.5px] border-amber-300 bg-amber-50 p-4">
+        <p className="text-[14px] font-black text-ink">🏆 Every round is in</p>
+        <p className="mt-1 text-[13px] leading-5 text-slate-700">
+          Check the cards, then end the tournament - it crowns the champions, locks the scores and opens Trip Wrapped for everyone.
+        </p>
+        <a
+          href={`/manage/${trip.joinCode}`}
+          className="mt-2 inline-block rounded-xl bg-fairway-900 px-3 py-2 text-xs font-black text-white"
+        >
+          End it in Manage ›
+        </a>
+      </div>
+    );
+  }
 
   const ymd = todayYMD();
   const maxYmd = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);

@@ -366,6 +366,18 @@ export async function buildMatchesFromSegments(
   const no = await supabase.from("rounds").select("net_only").eq("id", roundId).maybeSingle();
   const netOnly = new Set(no.error ? [] : (((no.data as { net_only?: string[] | null } | null)?.net_only ?? []) as string[]));
 
+  // Singles pair best with best, next with next - the same rule as building
+  // the groups - so a rebuild never pairs a 4 with a 22 by accident of order.
+  const allIds = ((tts ?? []) as Record<string, unknown>[]).flatMap((raw) =>
+    ((raw.tee_time_players ?? []) as { player_id: string }[]).map((x) => x.player_id)
+  );
+  const hcpOf = new Map<string, number>();
+  if (allIds.length) {
+    const { data: hp } = await supabase.from("players").select("id,handicap_index").in("id", allIds);
+    for (const r of (hp ?? []) as { id: string; handicap_index: number | null }[]) hcpOf.set(r.id, Number(r.handicap_index ?? 54));
+  }
+  const byHcp = (x: string, y: string) => (hcpOf.get(x) ?? 54) - (hcpOf.get(y) ?? 54);
+
   await supabase.from("matches").delete().eq("round_id", roundId);
 
   let order = 0;
@@ -383,6 +395,10 @@ export async function buildMatchesFromSegments(
     // so a 2 v 1 is a real match (the single against the pair's better ball)
     // instead of silently dropping a player.
     const count = format === "match_play" ? Math.min(a.length, b.length) : 1;
+    if (format === "match_play") {
+      a.sort(byHcp);
+      b.sort(byHcp);
+    }
 
     for (let i = 0; i < count; i++) {
       order += 1;

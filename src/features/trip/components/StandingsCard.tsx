@@ -23,7 +23,9 @@ export function StandingsCard() {
     scoringSettings
   );
 
-  const remaining = trip.totalPoints - totals.A - totals.B;
+  // Nassau presses can add points beyond the plan - never show a negative.
+  const remaining = Math.max(0, trip.totalPoints - totals.A - totals.B);
+  const extra = Math.max(0, totals.A + totals.B - trip.totalPoints);
 
   const teamAName = teams.find((team) => team.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((team) => team.id === "B")?.name ?? "Team B";
@@ -55,8 +57,9 @@ export function StandingsCard() {
         </div>
 
         <p className="mt-4 rounded-xl bg-sand-50 p-3 text-center text-sm font-semibold text-slate-600">
-          {remaining} points remaining · {trip.winningNumber}+ wins ·{" "}
+          {remaining > 0 ? `${remaining} points remaining` : "All points played"} · {trip.winningNumber}+ wins ·{" "}
           {trip.retainNumber} retains
+          {extra > 0 ? ` · includes ${Math.round(extra * 100) / 100} from Nassau presses` : ""}
         </p>
       </Card>
     </section>

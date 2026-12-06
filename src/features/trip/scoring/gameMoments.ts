@@ -5,6 +5,11 @@
 
 import { matchState, skinsFor, type RoundInput } from "@/features/trip/scoring/engine";
 
+/** "Nick takes", "Nick & Pete take". */
+const verb = (who: string, one: string, many: string) => (/ & | and /.test(who) ? many : one);
+/** End with one full stop, even after an initial ("Nick B."). */
+const endSentence = (t: string) => (t.endsWith(".") ? t : `${t}.`);
+
 export type GameMoment = { key: string; text: string };
 
 const LEG = { front: "the front nine", back: "the back nine", overall: "the overall" } as const;
@@ -34,14 +39,14 @@ export function gameMoments(
         key: `nassau_${leg}`,
         text:
           pa.winner === "T"
-            ? `${upper(LEG[leg])} is halved - ${names.A} v ${names.B}.`
-            : `${names[pa.winner]} take ${LEG[leg]} ${pa.label.replace(/^Won /, "")}.`,
+            ? endSentence(`${upper(LEG[leg])} is halved - ${names.A} v ${names.B}`)
+            : `${names[pa.winner]} ${verb(names[pa.winner], "takes", "take")} ${LEG[leg]} ${pa.label.replace(/^Won /, "")}.`,
       });
     }
     for (const p of a.nassau.presses.slice(b.nassau.presses.length)) {
       out.push({
         key: "nassau_press",
-        text: `Press! ${names.A} v ${names.B} - a new bet from hole ${p.startHole} to the end of the ${p.nine} nine.`,
+        text: `Press! ${names.A} v ${names.B} - a new bet from hole ${p.startHole} to the end of the ${p.nine} nine.`.replace(/\.\. /g, ". "),
       });
     }
   }

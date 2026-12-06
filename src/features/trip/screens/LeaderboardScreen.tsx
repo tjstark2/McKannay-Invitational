@@ -120,6 +120,10 @@ export function LeaderboardScreen() {
   );
 
   const [p1, p2, p3] = leaderboard;
+  // Until a round is in, the podium and the award cards would crown people
+  // on zeros ("Worst net avg" before anyone has finished a hole).
+  const anyResults =
+    rounds.some((r) => r.finishedAt) || scores.some((s) => s.grossScore != null);
 
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "-";
   const playerOf = (id: string) => players.find((p) => p.id === id);
@@ -237,7 +241,13 @@ export function LeaderboardScreen() {
         />
       </div>
 
-      {leaderboard.length >= 3 ? (
+      {!anyResults ? (
+        <p className="rounded-2xl border border-line bg-white px-4 py-3 text-[13px] font-bold text-slate-500">
+          The podium and awards fill in once the first round is signed off.
+        </p>
+      ) : null}
+
+      {anyResults && leaderboard.length >= 3 ? (
         <div className="flex items-end justify-center gap-2 px-1 pt-3">
           <Pod row={p2} place={2} />
           <Pod row={p1} place={1} />
@@ -245,11 +255,13 @@ export function LeaderboardScreen() {
         </div>
       ) : null}
 
+      {anyResults ? (
       <div className="grid grid-cols-3 gap-2">
         <AwardCard img="/brand/mvp.png" name={awards.mvp?.player.name} detail="Most points" />
         <AwardCard img="/brand/clutch.png" name={awards.clutch?.player.name} detail="Point impact" />
         <AwardCard img="/brand/coldest.png" name={awards.coldest?.player.name} detail="Worst net avg" />
       </div>
+      ) : null}
 
       <Card className="p-4">
         <div className="grid grid-cols-5 border-b border-line pb-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">

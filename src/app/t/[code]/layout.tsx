@@ -17,7 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   const where = [trip?.location, trip?.dates].filter(Boolean).join(" · ");
   const description = `${where ? `${where}. ` : ""}Tap to join with code ${joinCode} - pick your bird, set your handicap, and you're in.`;
   return {
-    title,
+    // The browser tab just names the tournament; the "Join ..." wording is
+    // for the link preview people see in a text.
+    title: trip?.name ? `${trip.name} - TourneyBirdie` : "TourneyBirdie",
     description,
     robots: { index: false, follow: false },
     openGraph: { title, description, images: [{ url: "/og.png", width: 1200, height: 630 }] },

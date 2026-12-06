@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import { fetchRoundAwards, type RoundAward } from "@/lib/supabase/roundAwards";
 import { toPng } from "html-to-image";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { AWARDS } from "@/features/voting/awards";
@@ -64,17 +66,53 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
   const mvpName = awards.mvp?.player.name ?? null;
   const mvpDetail = awards.mvp ? `Most points · ${awards.mvp.pointsWon} pts` : null;
 
-  const cumulative = useMemo(
-    () =>
-      // Only awards this trip actually voted on - the ballot changed over
-      // time, and a grid of "No winner" tiles is not a flex.
-      AWARDS.map((a) => {
-        const w = tripAwardWinners(votes, a.key);
-        return { key: a.key, title: a.title, names: w.winnerIds.map(nameFor) };
-      }).filter((a) => a.names.length > 0).slice(0, 6),
+  // The awards the scores handed out each round (Medalist, Sandbagger...).
+  // Wrapped used to show only the voted ones, so a trip nobody voted in
+  // wrapped up as one lonely MVP.
+  const [scoreAwards, setScoreAwards] = useState<Record<string, RoundAward[]>>({});
+  useEffect(() => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    let live = true;
+    (async () => {
+      const out: Record<string, RoundAward[]> = {};
+      for (const r of rounds.filter((x) => x.finishedAt)) {
+        out[r.id] = await fetchRoundAwards(sb, r.id).catch(() => []);
+      }
+      if (live) setScoreAwards(out);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [rounds]);
+
+  const cumulative = useMemo(() => {
+    // Voted trip awards first - the group's verdict.
+    const voted = AWARDS.map((a) => {
+      const w = tripAwardWinners(votes, a.key);
+      return { key: a.key, title: a.title, names: w.winnerIds.map(nameFor) };
+    }).filter((a) => a.names.length > 0);
+    // Then the scores' verdicts, most-won first, to fill the card.
+    const tally = new Map<string, { title: string; ids: Map<string, number> }>();
+    for (const list of Object.values(scoreAwards)) {
+      for (const a of list) {
+        const t = tally.get(a.momentId) ?? { title: a.title, ids: new Map<string, number>() };
+        for (const id of a.playerIds) t.ids.set(id, (t.ids.get(id) ?? 0) + 1);
+        tally.set(a.momentId, t);
+      }
+    }
+    const fromScores = [...tally.entries()]
+      .filter(([k]) => !voted.some((v) => v.key === k))
+      .map(([k, t]) => {
+        const top = Math.max(...t.ids.values());
+        const ids = [...t.ids.entries()].filter(([, n]) => n === top).map(([id]) => id);
+        return { key: k, title: top > 1 ? `${t.title} x${top}` : t.title, names: ids.map(nameFor), weight: top };
+      })
+      .sort((a, b) => b.weight - a.weight)
+      .map(({ weight: _w, ...rest }) => rest);
+    return [...voted, ...fromScores].slice(0, 6);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [votes, players]
-  );
+  }, [votes, players, scoreAwards]);
 
   const exportData: WrappedData = {
     tripName: trip.name,
@@ -87,8 +125,8 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
   };
 
   // Screens: cover, one per round (with votes), champions, final.
-  const roundScreens = rounds.filter((r) =>
-    votes.some((v) => v.roundId === r.id)
+  const roundScreens = rounds.filter(
+    (r) => votes.some((v) => v.roundId === r.id) || (scoreAwards[r.id]?.length ?? 0) > 0
   );
   const total = 1 + roundScreens.length + 2;
   const [idx, setIdx] = useState(0);
@@ -174,6 +212,15 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
                   </p>
                   <p className="mt-1 text-sm text-[#9fb6a6]">Award winners</p>
                   <div className="mt-6 w-full space-y-3">
+                    {(scoreAwards[r.id] ?? []).slice(0, 4).map((a) => (
+                      <div key={a.momentId} className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
+                        <div className="text-left">
+                          <div className="font-anton text-xs tracking-wide text-[#d6b66a]">{a.title}</div>
+                          <div className="font-anton text-lg">{a.playerIds.map(nameFor).join(" & ")}</div>
+                          {a.stat ? <div className="text-[12px] text-[#9fb6a6]">{a.stat}</div> : null}
+                        </div>
+                      </div>
+                    ))}
                     {AWARDS.map((a) => {
                       const w = roundAwardWinners(votes, r.id, a.key);
                       if (w.winnerIds.length === 0) return null;

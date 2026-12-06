@@ -23,7 +23,7 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
     const sb = getSupabaseClient();
     if (!sb) return;
     const [{ data: trip }, { data: players }, { data: teams }, setups] = await Promise.all([
-      sb.from("trips").select("scoring_mode").eq("id", tripId).maybeSingle(),
+      sb.from("trips").select("scoring_mode,wrapped_at").eq("id", tripId).maybeSingle(),
       sb.from("players").select("id,display_name,handicap_index,team_id").eq("trip_id", tripId),
       sb.from("teams").select("id,code").eq("trip_id", tripId),
       loadRoundSetups(sb, tripId),
@@ -74,16 +74,23 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
       detail: unteamed.length ? `${unteamed.length} not on a team yet` : a && b ? `${a} v ${b}${a !== b ? " - uneven is fine, the round setup handles the extra player" : ""}` : "Put players on both teams",
       tab: "teams",
     });
-    const badCourses = courseIds.filter((c) => {
+    const holesOkFor = (c: string) => {
       const holes = holesBy.get(c) ?? [];
-      const holesOk = !holeByHole || (holes.length >= 18 && new Set(holes.map((h) => h.si)).size >= 18);
-      return !holesOk || !teesOk.get(c);
-    });
+      return !holeByHole || (holes.length >= 18 && new Set(holes.map((h) => h.si)).size >= 18);
+    };
+    const badCourses = courseIds.filter((c) => !holesOkFor(c) || !teesOk.get(c));
+    const needHoles = courseIds.filter((c) => !holesOkFor(c)).length;
+    const needTees = courseIds.filter((c) => !teesOk.get(c)).length;
+    // Say exactly what's missing - rating and slope are often in already.
+    const courseNeeds = [
+      needHoles ? `${courseIds.length === 1 ? "needs" : `${needHoles} ${needHoles === 1 ? "needs" : "need"}`} every hole's par and stroke index` : "",
+      needTees ? `${courseIds.length === 1 ? "needs" : `${needTees} ${needTees === 1 ? "needs" : "need"}`} a tee's rating and slope` : "",
+    ].filter(Boolean);
     out.push({
       key: "courses",
       label: "Courses",
       ok: courseIds.length > 0 && badCourses.length === 0,
-      detail: courseIds.length === 0 ? "Add a course and pick it for each round" : badCourses.length ? `${badCourses.length} course${badCourses.length === 1 ? " needs" : "s need"} ${holeByHole ? "every hole's par and stroke index, and " : ""}tee rating and slope` : "Hole data and tees in",
+      detail: courseIds.length === 0 ? "Add a course and pick it for each round" : badCourses.length ? `${courseIds.length === 1 ? "The course" : "Courses:"} ${courseNeeds.join("; ")}` : "Hole data and tees in",
       tab: "courses",
     });
     for (const r of setups.filter((x) => !x.finishedAt)) {
@@ -110,6 +117,17 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
       });
     }
     if (setups.length === 0) out.push({ key: "rounds", label: "Rounds", ok: false, detail: "Add your first round", tab: "rounds" });
+    // The finish line: every round played, tournament not yet called.
+    const wrapped = Boolean((trip as { wrapped_at?: string | null } | null)?.wrapped_at);
+    if (setups.length > 0 && setups.every((x) => x.finishedAt)) {
+      out.push({
+        key: "finish",
+        label: "Crown the champions",
+        ok: wrapped,
+        detail: wrapped ? "Tournament ended - Trip Wrapped is out" : "Every round is in. End the tournament on Basics to lock scores and open Trip Wrapped",
+        tab: "basics",
+      });
+    }
     setLines(out);
   }, [tripId]);
 
@@ -117,18 +135,40 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
     void load();
   }, [load, refreshKey]);
 
+  // Edits inside a tab (a team pick, a handicap, a course hole) don't change
+  // the tab, so also re-check every few seconds while the page is in view
+  // and whenever the window comes back into focus.
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const id = window.setInterval(tick, 8000);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", tick);
+    };
+  }, [load]);
+
   if (!lines) return null;
   const done = lines.filter((l) => l.ok).length;
   const all = done === lines.length;
   const isOpen = open ?? !all;
+  const finishLine = lines.find((l) => l.key === "finish");
 
   return (
     <section data-tour="mng-checklist" className={`mt-6 rounded-3xl border-[1.5px] ${all ? "border-emerald-200 bg-emerald-50/60" : "border-accent/50 bg-white"} p-4`}>
       <button type="button" onClick={() => setOpen(!isOpen)} className="flex w-full items-center justify-between text-left">
         <span>
-          <span className="block font-anton text-xl tracking-tight text-ink">{all ? "Ready to tee off ✓" : "Ready to tee off?"}</span>
+          <span className="block font-anton text-xl tracking-tight text-ink">{finishLine ? (finishLine.ok ? "Tournament complete ✓" : "The finish line") : all ? "Ready to tee off ✓" : "Ready to tee off?"}</span>
           <span className="block text-[12.5px] font-bold text-slate-500">
-            {all ? "Everything's set. Rounds open by themselves 30 minutes before the first tee." : `${done} of ${lines.length} ready - tap a line to fix it`}
+            {finishLine
+              ? finishLine.ok
+                ? "Every round played and the champions crowned."
+                : "Every round is in - one step left."
+              : all
+              ? "Everything's set. Rounds open by themselves 30 minutes before the first tee."
+              : `${done} of ${lines.length} ready - tap a line to fix it`}
           </span>
         </span>
         <span className="font-black text-slate-300">{isOpen ? "▾" : "›"}</span>

@@ -120,11 +120,20 @@ export function GroupBuilder({
   const hasLeftover = loneLeftover(teamCounts.a, teamCounts.b, game.format);
   const singlesExtra = game.format === "match_play" ? Math.abs(teamCounts.a - teamCounts.b) : 0;
 
+  const hasGroups = round.teeTimes.some((t) => (t.playerIds?.length ?? 0) > 0);
+  const [confirmRebuild, setConfirmRebuild] = useState(false);
+
   async function build() {
     const sb = getSupabaseClient();
     if (!sb) return;
     if (round.startedAt) return setError("This round has started - change groups one at a time below instead.");
-    if (round.teeTimes.length > 0 && !confirm("This replaces this round's tee times and matchups. Scores already entered for this round stay, but check the groups after. Go ahead?")) return;
+    // Only ask when there are real groups to replace - a template's empty
+    // tee times aren't worth a warning. Ask in the page, not a browser box.
+    if (hasGroups && !confirmRebuild) {
+      setConfirmRebuild(true);
+      return;
+    }
+    setConfirmRebuild(false);
     setBusy(true);
     setError(null);
     const { data: hp } = await sb.from("players").select("id,handicap_index").eq("trip_id", tripId);
@@ -224,7 +233,13 @@ export function GroupBuilder({
         Players are paired by handicap: the two best on each team together, then the next two, and so on - so every match is even. Swap anyone afterwards by tapping names below, or run a fun draw.
       </p>
       <button type="button" disabled={busy || round.startedAt != null} onClick={() => void build()} className="w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
-        {busy ? "Building…" : round.teeTimes.length ? "Rebuild groups and matchups" : "Build groups and matchups"}
+        {busy
+          ? "Building…"
+          : confirmRebuild
+          ? "Tap again to replace the groups"
+          : hasGroups
+          ? "Rebuild groups and matchups"
+          : "Build groups and matchups"}
       </button>
       {error ? <p className="text-[12px] font-bold text-red-700">{error}</p> : null}
     </div>
@@ -313,6 +328,12 @@ export function RoundReview({ round, tripId, roster }: { round: RoundSetup; trip
                       <p className="text-[12.5px] font-black text-ink">
                         {m.aPlayers.map(name).join(" & ")} vs {m.bPlayers.map(name).join(" & ")} · {m.points} pt{m.points === 1 ? "" : "s"}
                       </p>
+                      {m.aPlayers.length !== m.bPlayers.length && Math.min(m.aPlayers.length, m.bPlayers.length) === 1 ? (
+                        <p className="text-[11.5px] font-bold text-amber-800">
+                          {name((m.aPlayers.length === 1 ? m.aPlayers : m.bPlayers)[0])} plays alone against the pair&apos;s{" "}
+                          {g.format === "scramble" || g.format === "alternate_shot" ? "team ball" : "better ball"} - the odd number out.
+                        </p>
+                      ) : null}
                       {lines.map((l, i) => (
                         <p key={i} className="text-[11.5px] text-slate-600">{l}</p>
                       ))}

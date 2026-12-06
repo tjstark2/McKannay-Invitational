@@ -246,7 +246,17 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   // Every earlier hole must be complete before moving on.
   const firstIncomplete = playable.find((h) => !allInForHole(h.hole));
   // Resume where the card actually is, once, after the first load.
+  // A different group (an organizer switching cards) resumes its own card -
+  // checked here, in the same effect, so the order of effects can't skip it.
+  const groupKey = groupPlayers.map((p) => p.id).join(",");
+  const lastGroupRef = useRef(groupKey);
   useEffect(() => {
+    if (lastGroupRef.current !== groupKey) {
+      lastGroupRef.current = groupKey;
+      resumedRef.current = false;
+      setShowAllHoles(false);
+      setDraft({});
+    }
     if (resumedRef.current || loading || playable.length === 0) return;
     if (groupPlayers.length === 0) return;
     const next = playable.find(
@@ -254,12 +264,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     );
     setCurrent(next ? next.hole : playable[playable.length - 1].hole);
     resumedRef.current = true;
-  }, [loading, playable, groupPlayers, scores]);
-
-  // Switching group as an organizer means resuming that group's card instead.
-  useEffect(() => {
-    resumedRef.current = false;
-  }, [adminTeeTimeId]);
+  }, [loading, playable, groupPlayers, scores, groupKey]);
 
   const canAdvance = holeInfo ? allInForHole(holeInfo.hole) : false;
   const completedHoles = playable.filter((h) => allInForHole(h.hole)).length;
@@ -440,8 +445,17 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           par: playable.find((h) => h.hole === x.hole)?.par ?? 4,
           strokes: x.strokes,
         }));
+      // A scramble or alternate shot is the pair's ball - credit the pair.
+      const sideIds = isSideBall
+        ? (() => {
+            const m = myMatches.find((x) => x.aPlayers.includes(pid) || x.bPlayers.includes(pid));
+            return m ? (m.aPlayers.includes(pid) ? m.aPlayers : m.bPlayers) : [pid];
+          })()
+        : [pid];
+      const creditName =
+        sideIds.length > 1 ? sideIds.map((id) => players.find((x) => x.id === id)?.name ?? "").filter(Boolean).join(" & ") : who.name;
       const events = detectCallouts({
-        playerName: who.name,
+        playerName: creditName,
         hole,
         par,
         strokes,
@@ -782,106 +796,6 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         </div>
       ) : null}
 
-      {canManage && (round?.teeTimes.length ?? 0) > 0 ? (
-        <div className="rounded-2xl border-[1.5px] border-sand-200 bg-white p-3">
-          <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-            Scoring group
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(round?.teeTimes ?? []).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setAdminTeeTimeId(t.id === myTeeTime?.id ? null : t.id)}
-                className={`rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-black ${
-                  t.id === myTeeTime?.id
-                    ? "border-fairway-900 bg-fairway-900 text-white"
-                    : "border-sand-200 bg-white text-slate-600"
-                }`}
-              >
-                {t.time || "No time"}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[12px] leading-4 text-slate-500">
-            As an organizer you can fix any group&apos;s card, even after it is signed.
-          </p>
-        </div>
-      ) : null}
-
-      {/* How it works: this round's game, strokes and rules, written from the
-          real settings. Pops up by itself the first time. */}
-      {localInput && game ? (
-        <RoundHowItWorks
-          roundId={roundId}
-          roundTitle={round?.title ?? "This round"}
-          game={game}
-          points={myMatches[0]?.points}
-          groupPlayers={groupPlayers.map((p) => ({ id: p.id, name: p.name }))}
-          strokes={strokesMap}
-          maxScore={maxScore}
-          myPlayerId={myPlayer?.id ?? null}
-          bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
-          matches={myMatches}
-          sideGames={localInput?.sideGames ?? []}
-          fieldSize={localInput ? new Set(localInput.groups.flatMap((g) => g.playerIds)).size : undefined}
-        />
-      ) : null}
-
-      {/* strokes explainer */}
-      <div className="rounded-2xl bg-[#f7f6f1] p-3">
-        <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-          {isSideBall ? "Team strokes this round" : "Strokes this round"}
-        </p>
-        {isSideBall
-          ? myMatches.flatMap((m) =>
-              (["A", "B"] as const).map((side) => {
-                const ids = side === "A" ? m.aPlayers : m.bPlayers;
-                const label = ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
-                return (
-                  <p key={`${m.id}-${side}`} className="mt-1 text-[13px] leading-5 text-slate-600">
-                    {strokesSentence(label, strokesMap[ids[0]] ?? {})}
-                  </p>
-                );
-              })
-            )
-          : groupPlayers.map((p) => (
-              <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-600">
-                {strokesSentence(p.name, strokesMap[p.id] ?? {})}
-              </p>
-            ))}
-      </div>
-
-      <div className="rounded-2xl bg-[#f7f6f1] p-3">
-        <LiveLeaderboard roundId={roundId} />
-      </div>
-
-      <RoundGameBoards roundId={roundId} />
-
-      <div>
-        <input
-          ref={photoRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) readScorecard(f);
-          }}
-        />
-        <button
-          type="button"
-          disabled={photoBusy}
-          onClick={() => photoRef.current?.click()}
-          className="w-full rounded-2xl border-2 border-dashed border-sand-200 px-4 py-3 font-black text-slate-500 disabled:opacity-50"
-        >
-          {photoBusy ? "Reading the card…" : "📷 Fill from a scorecard photo"}
-        </button>
-        <p className="mt-1 text-center text-[12px] leading-5 text-slate-500">
-          Works on the paper card or a screenshot from whatever app you use. You check it before it saves.
-        </p>
-      </div>
-
       {/* Progress, not navigation. You play a round one hole at a time, and
           letting people jump around was producing holes scored out of order. */}
       <div className="flex gap-1 overflow-x-auto pb-1" aria-label="Holes completed">
@@ -959,10 +873,12 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                           : "Match decided - keep scoring every hole for the net board and awards."}
                       </p>
                     ) : null}
-                    {game && game.minUses > 0 && needs.length > 0 ? (
+                    {game && game.minUses > 0 && needs.some((n) => n.needed > 0) ? (
                       <p className="mt-0.5 text-[11px] font-bold text-slate-600">
-                        {hasDrivePick ? "Drives still needed: " : "Holes still needed: "}
-                        {needs.map((n) => `${nm(n.playerId)} ${n.needed === 0 ? "done" : `${n.needed} more`}`).join(" · ")}
+                        {hasDrivePick
+                          ? `Each player's drive must be used ${game.minUses} times - still needed: `
+                          : `Each player's score must count on ${game.minUses} holes - still needed: `}
+                        {needs.filter((n) => n.needed > 0).map((n) => `${nm(n.playerId)} ${n.needed} more`).join(" · ")}
                         {` · ${left} hole${left === 1 ? "" : "s"} left`}
                       </p>
                     ) : null}
@@ -1280,6 +1196,108 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           )}
         </div>
       ) : null}
+
+      {/* Everything else about the round sits under the card - during
+          play the hole you're on is what you came for. */}
+      {canManage && (round?.teeTimes.length ?? 0) > 0 ? (
+        <div className="rounded-2xl border-[1.5px] border-sand-200 bg-white p-3">
+          <p className="text-xs font-black uppercase tracking-wide text-slate-500">
+            Scoring group
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(round?.teeTimes ?? []).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAdminTeeTimeId(t.id === myTeeTime?.id ? null : t.id)}
+                className={`rounded-full border-[1.5px] px-3 py-1.5 text-[13px] font-black ${
+                  t.id === myTeeTime?.id
+                    ? "border-fairway-900 bg-fairway-900 text-white"
+                    : "border-sand-200 bg-white text-slate-600"
+                }`}
+              >
+                {t.time || "No time"}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[12px] leading-4 text-slate-500">
+            As an organizer you can fix any group&apos;s card, even after it is signed.
+          </p>
+        </div>
+      ) : null}
+
+      {/* How it works: this round's game, strokes and rules, written from the
+          real settings. Pops up by itself the first time. */}
+      {localInput && game ? (
+        <RoundHowItWorks
+          roundId={roundId}
+          roundTitle={round?.title ?? "This round"}
+          game={game}
+          points={myMatches[0]?.points}
+          groupPlayers={groupPlayers.map((p) => ({ id: p.id, name: p.name }))}
+          strokes={strokesMap}
+          maxScore={maxScore}
+          myPlayerId={myPlayer?.id ?? null}
+          bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
+          matches={myMatches}
+          sideGames={localInput?.sideGames ?? []}
+          fieldSize={localInput ? new Set(localInput.groups.flatMap((g) => g.playerIds)).size : undefined}
+        />
+      ) : null}
+
+      {/* strokes explainer */}
+      <div className="rounded-2xl bg-[#f7f6f1] p-3">
+        <p className="text-xs font-black uppercase tracking-wide text-slate-500">
+          {isSideBall ? "Team strokes this round" : "Strokes this round"}
+        </p>
+        {isSideBall
+          ? myMatches.flatMap((m) =>
+              (["A", "B"] as const).map((side) => {
+                const ids = side === "A" ? m.aPlayers : m.bPlayers;
+                const label = ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
+                return (
+                  <p key={`${m.id}-${side}`} className="mt-1 text-[13px] leading-5 text-slate-600">
+                    {strokesSentence(label, strokesMap[ids[0]] ?? {})}
+                  </p>
+                );
+              })
+            )
+          : groupPlayers.map((p) => (
+              <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-600">
+                {strokesSentence(p.name, strokesMap[p.id] ?? {})}
+              </p>
+            ))}
+      </div>
+
+      <div className="rounded-2xl bg-[#f7f6f1] p-3">
+        <LiveLeaderboard roundId={roundId} />
+      </div>
+
+      <RoundGameBoards roundId={roundId} />
+
+      <div>
+        <input
+          ref={photoRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) readScorecard(f);
+          }}
+        />
+        <button
+          type="button"
+          disabled={photoBusy}
+          onClick={() => photoRef.current?.click()}
+          className="w-full rounded-2xl border-2 border-dashed border-sand-200 px-4 py-3 font-black text-slate-500 disabled:opacity-50"
+        >
+          {photoBusy ? "Reading the card…" : "📷 Fill from a scorecard photo"}
+        </button>
+        <p className="mt-1 text-center text-[12px] leading-5 text-slate-500">
+          Works on the paper card or a screenshot from whatever app you use. You check it before it saves.
+        </p>
+      </div>
 
       {photoReview ? (
         <div className="fixed inset-0 z-[175] flex items-end justify-center bg-black/70 sm:items-center">

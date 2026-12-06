@@ -17,6 +17,10 @@ export type PTrip = {
   finalB: number | null;
   /** First round date (yyyy-mm-dd), for ordering. */
   startDate: string | null;
+  /** Every round closed (the trip is over even if no result was recorded). */
+  finished?: boolean;
+  /** No round has started yet. */
+  upcoming?: boolean;
 };
 
 export type PTeam = { tripId: string; code: string; name: string };
@@ -82,7 +86,7 @@ export type TripLine = {
   teamName: string | null;
   team: string | null;
   /** How the trip went for the subject's team. */
-  outcome: "won" | "lost" | "tied" | "in_progress";
+  outcome: "won" | "lost" | "tied" | "in_progress" | "finished" | "upcoming";
   /** Final score from the subject's side, e.g. "9 - 6". */
   score: string | null;
   record: Record3;
@@ -269,7 +273,17 @@ export function computeProfile(input: ProfileInput): ProfileStats {
       const t = tripOf.get(me.tripId);
       if (!t) return null;
       const side = me.team;
-      const outcome: TripLine["outcome"] = !t.winner ? "in_progress" : t.winner === "T" ? "tied" : t.winner === side ? "won" : "lost";
+      const outcome: TripLine["outcome"] = t.winner
+        ? t.winner === "T"
+          ? "tied"
+          : t.winner === side
+          ? "won"
+          : "lost"
+        : t.finished
+        ? "finished"
+        : t.upcoming
+        ? "upcoming"
+        : "in_progress";
       const mineScore = side === "A" ? t.finalA : side === "B" ? t.finalB : null;
       const theirScore = side === "A" ? t.finalB : side === "B" ? t.finalA : null;
       const tripCards = cards.filter((c) => c.holes === 18 && roundOf.get(c.roundId)?.tripId === t.id);

@@ -135,6 +135,23 @@ export function RoundHowItWorks({
                 <p className="mt-1 text-[14px] font-black text-ink">
                   {mine.aPlayers.map(nameOf).join(" & ")} vs {mine.bPlayers.map(nameOf).join(" & ")}
                 </p>
+                {mine.aPlayers.length !== mine.bPlayers.length && Math.min(mine.aPlayers.length, mine.bPlayers.length) === 1 ? (
+                  <p className="mt-1 text-[12.5px] leading-5 text-slate-600">
+                    {(() => {
+                      const solo = (mine.aPlayers.length === 1 ? mine.aPlayers : mine.bPlayers)[0];
+                      // What a lone player is up against depends on the game.
+                      const theirs =
+                        game.format === "scramble" || game.format === "alternate_shot"
+                          ? "team ball"
+                          : game.format === "shamble" || game.format === "best_ball"
+                          ? "better ball"
+                          : "score";
+                      return solo === myPlayerId
+                        ? `The teams are uneven, so you play your own ball against their ${theirs}, with your full strokes.`
+                        : `The teams are uneven, so ${nameOf(solo)} plays alone against your pair's ${theirs}.`;
+                    })()}
+                  </p>
+                ) : null}
               </div>
             ) : null}
 

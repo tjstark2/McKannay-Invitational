@@ -58,6 +58,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [busyNote, setBusyNote] = useState<string | null>(null);
   const [allowanceInfo, setAllowanceInfo] = useState(false);
   const [teamNames, setTeamNames] = useState<{ A: string; B: string }>({ A: "Team A", B: "Team B" });
   // Step 2 edits, per round, until saved.
@@ -157,7 +158,9 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   async function doFinishRound(roundId: string, title: string) {
     const sb = getSupabaseClient();
     if (!sb) { setError("No connection to the database."); return; }
-    note("Finishing…");
+    // Closing takes a few seconds (matches, points, awards) - keep saying so
+    // until it's done instead of a toast that vanishes halfway.
+    setBusyNote(`Finishing ${title} - working out points and awards…`);
     // Runs the same close as the automatic one - resolves matches, publishes
     // every card's total, confirms outstanding cards, advances to the next
     // round and tells everyone. Stamping the round finished directly skipped
@@ -172,6 +175,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       body: JSON.stringify({ roundId }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
+    setBusyNote(null);
     if (!res || !res.ok || !body.ok) {
       setError(`Couldn't finish ${title}: ${body.error ?? "no connection"}`);
       return;
@@ -520,7 +524,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
             matchupBlockers.push(
               `${unassigned.length} player${unassigned.length === 1 ? " is" : "s are"} not in a tee time: ${unassigned
                 .map((p) => p.name)
-                .join(", ")}.`
+                .join(", ")}`.replace(/\.?$/, ".")
             );
         }
         const matchupsReady = matchupBlockers.length === 0;
@@ -533,6 +537,8 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
           startBlockers.push(
             `${badTimes} tee time${badTimes === 1 ? " has" : "s have"} no valid time set`
           );
+        if (!r.teeTimes.some((t) => (t.playerIds?.length ?? 0) > 0))
+          startBlockers.push("nobody is in a group yet - build them in step 3");
         if (!r.courseId) startBlockers.push("this round has no course picked");
         else if (!course) startBlockers.push("the course for this round is missing");
         else {
@@ -550,7 +556,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         const others = rounds.filter((x) => x.id !== r.id && (x.game || x.segments.length > 0));
         const teamCountA = roster.filter((p) => p.team === "A").length;
         const teamCountB = roster.filter((p) => p.team === "B").length;
-        const step1Done = Boolean(r.courseId && r.roundDate && (r.teeId || tees.length === 0));
+        const step1Done = Boolean(r.courseId && r.roundDate && (r.teeId || tees.length <= 1));
         const step2Done = Boolean(r.game || r.segments.length > 0);
         const step3Done = r.teeTimes.length > 0 && unassigned.length === 0 && missingTimes === 0;
         return (
@@ -630,7 +636,9 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                     </label>
                     <label className="col-span-2">
                       <span className={labelClass}>Tees for this round</span>
-                      <select className={inputClass} value={r.teeId ?? ""}
+                      {/* One tee set is the one they play - the engine uses it anyway,
+                          so show it as picked rather than asking. */}
+                      <select className={inputClass} value={r.teeId ?? (tees.length === 1 ? tees[0].id : "")}
                         onChange={(e) => patchRound(r.id, { tee_id: e.target.value || null }, "Tees set")}>
                         <option value="">
                           {tees.length ? "Pick a tee set" : "Add tee sets on the Courses tab"}
@@ -1026,7 +1034,14 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
           </button>
         </div>
       ) : null}
-      {toast ? (
+      {busyNote ? (
+        <div className="fixed inset-x-0 bottom-8 z-[200] flex justify-center" role="status" aria-live="polite">
+          <span className="flex items-center gap-2 rounded-full bg-fairway-900 px-5 py-2 text-sm font-black text-white shadow-lg">
+            <span className="h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />
+            {busyNote}
+          </span>
+        </div>
+      ) : toast ? (
         <div className="fixed inset-x-0 bottom-8 z-[200] flex justify-center">
           <span className="rounded-full bg-fairway-900 px-5 py-2 text-sm font-black text-white shadow-lg">
             {toast}

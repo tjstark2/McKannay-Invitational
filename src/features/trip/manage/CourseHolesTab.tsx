@@ -302,7 +302,7 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
 
         {missing.length > 0 && courses.length > 0 ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-900">
-            {missing.length} course{missing.length === 1 ? "" : "s"} still need hole data. Rounds on those
+            {missing.length} course{missing.length === 1 ? " still needs" : "s still need"} hole data. Rounds on those
             courses cannot start in hole-by-hole mode until it is added.
           </div>
         ) : null}
@@ -541,7 +541,7 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
       ) : null}
 
       <p className="rounded-xl bg-[#f3efe6] px-3 py-2 text-[12px] leading-5 text-slate-600">
-        Type the par and it jumps straight to the course handicap. Course handicap can be two digits, so
+        Type the par and it jumps straight to the course handicap. Course handicap can be two digits, so{" "}
         <b>press enter to advance</b> to the next hole.
       </p>
 

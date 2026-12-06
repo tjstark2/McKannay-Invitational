@@ -32,6 +32,10 @@ export type PlayerFacts = {
   eagles: number;
   frontNine: number | null;
   backNine: number | null;
+  /** Net strokes on the back nine - the golf tiebreak (countback). */
+  backNineNet: number | null;
+  /** Countback, lower is better: net on the last 9, 6, 3 and 1 holes played. */
+  countback: number[];
   /** Longest run of par or better. */
   parStreak: number;
   /** Longest run of double bogey or worse. */
@@ -76,6 +80,8 @@ export function computePlayerFacts(input: {
   let gross = 0;
   let par = 0;
   let given = 0;
+  let backGiven = 0;
+  const netHoles: number[] = [];
   let snowmen = 0;
   let birdies = 0;
   let eagles = 0;
@@ -91,6 +97,7 @@ export function computePlayerFacts(input: {
   for (const h of played) {
     const s = input.scores[h.hole];
     const shots = input.strokes[h.hole] ?? 0;
+    netHoles.push(s - shots);
     gross += s;
     par += h.par;
     given += shots;
@@ -109,7 +116,10 @@ export function computePlayerFacts(input: {
     if (shots > 0 && over >= 2) wastedShots += 1;
 
     if (h.hole <= 9) front = (front ?? 0) + s;
-    else back = (back ?? 0) + s;
+    else {
+      back = (back ?? 0) + s;
+      backGiven += shots;
+    }
   }
 
   const netToPar = gross - given - par;
@@ -128,6 +138,8 @@ export function computePlayerFacts(input: {
     eagles,
     frontNine: front,
     backNine: back,
+    backNineNet: back == null ? null : back - backGiven,
+    countback: [9, 6, 3, 1].map((n) => netHoles.slice(-n).reduce((a, b) => a + b, 0)),
     parStreak,
     doubleStreak,
     wastedShots,

@@ -2,6 +2,7 @@
 
 import { OrganizerGuideButton } from "@/features/trip/guide/OrganizerGuide";
 import { SetupChecklist } from "@/features/trip/manage/SetupChecklist";
+import { TestPlayersBox } from "@/features/trip/manage/TestPlayersBox";
 import { upgradeOrCheckout } from "@/lib/billing";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
@@ -737,6 +738,15 @@ export default function ManagePage() {
         )}
       </section>
 
+      {/* test mode - the server decides who sees it */}
+      <TestPlayersBox
+        tripId={trip.id}
+        teamNames={{
+          a: teams.find((t) => t.code === "A")?.name ?? "Team A",
+          b: teams.find((t) => t.code === "B")?.name ?? "Team B",
+        }}
+      />
+
       {/* roster */}
       <section data-tour="mng-roster" className="mt-9">
         <div className="flex items-end justify-between gap-3">
@@ -788,17 +798,23 @@ export default function ManagePage() {
           {admitted.map((m) => memberCard(m, false))}
 
           {Array.from({ length: openSpots }).map((_, i) => (
-            <div
+            <button
+              type="button"
               key={`open-${i}`}
-              className="flex items-center gap-3 rounded-2xl border border-dashed border-sand-200 bg-white/50 px-4 py-4"
+              onClick={() => {
+                const box = document.querySelector('[data-tour="mng-invite"]');
+                box?.scrollIntoView({ behavior: "smooth", block: "start" });
+                (box?.querySelector("input") as HTMLInputElement | null)?.focus();
+              }}
+              className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-sand-200 bg-white/50 px-4 py-4 text-left"
             >
               <span className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-sand-200 text-slate-300">
                 +
               </span>
               <span className="text-sm font-bold text-slate-400">
-                Open Spot
+                Open spot - invite someone, or send them code {code}
               </span>
-            </div>
+            </button>
           ))}
         </div>
 

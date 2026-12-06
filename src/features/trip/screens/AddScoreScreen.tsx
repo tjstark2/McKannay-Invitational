@@ -120,30 +120,57 @@ export function AddScoreScreen() {
 
   // Hole-by-hole tournaments use the per-hole card instead of 9/18 totals.
   if (trip.scoringMode === "hole_by_hole") {
+    // During play the scorecard goes straight to the top; the big header and
+    // round picker only show when there's no live round on screen.
+    const compact = life === "live";
     return (
       <div className="space-y-4">
-        <ScreenHeader
-          img="/brand/tee-it-up.png"
-          title="Tee It Up"
-          subtitle="Enter every hole as you play. Anyone in your tee time can fill in the group."
-        />
-        <Card className="p-4">
-          <label className="text-xs font-black uppercase text-slate-500">Round</label>
-          <select
-            value={selectedRound.id}
-            onChange={(event) => setRoundId(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-slate-200 p-3 font-bold"
-          >
-            {rounds.map((round) => (
-              <option key={round.id} value={round.id}>
-                {round.title}
-              </option>
-            ))}
-          </select>
-        </Card>
+        {compact ? (
+          rounds.length > 1 ? (
+            <div className="flex items-center justify-end">
+              <label className="sr-only" htmlFor="round-pick">Round</label>
+              <select
+                id="round-pick"
+                value={selectedRound.id}
+                onChange={(event) => setRoundId(event.target.value)}
+                className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-bold text-slate-600"
+              >
+                {rounds.map((round) => (
+                  <option key={round.id} value={round.id}>
+                    {round.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null
+        ) : (
+          <>
+            <ScreenHeader
+              img="/brand/tee-it-up.png"
+              title="Tee It Up"
+              subtitle="Enter every hole as you play. Anyone in your tee time can fill in the group."
+            />
+            <Card className="p-4">
+              <label className="text-xs font-black uppercase text-slate-500">Round</label>
+              <select
+                value={selectedRound.id}
+                onChange={(event) => setRoundId(event.target.value)}
+                className="mt-2 w-full rounded-xl border border-slate-200 p-3 font-bold"
+              >
+                {rounds.map((round) => (
+                  <option key={round.id} value={round.id}>
+                    {round.title}
+                  </option>
+                ))}
+              </select>
+            </Card>
+          </>
+        )}
         {life !== "live" ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900">
-            This round has not been started yet. An admin starts it in Manage My Tournament, under Rounds.
+            {life === "finished"
+              ? "This round is finished and its cards are locked."
+              : "This round hasn't opened yet. Scoring opens by itself 30 minutes before the first tee time - or an organizer can open it early from Home."}
           </div>
         ) : (
           <HoleByHoleEntry roundId={selectedRound.id} />

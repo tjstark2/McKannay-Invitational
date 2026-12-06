@@ -122,9 +122,19 @@ export function PostRoundGate() {
     return () => clearInterval(t);
   }, [waitingOnAi]);
 
+  // Once the tournament is over its awards live in the Wrapped - don't queue
+  // old round reveals in front of it.
+  const [wrappedFirst, setWrappedFirst] = useState(false);
+  useEffect(() => {
+    const h = () => setWrappedFirst(true);
+    window.addEventListener("tb-open-wrapped", h);
+    return () => window.removeEventListener("tb-open-wrapped", h);
+  }, []);
+
   // Reveal.
   useEffect(() => {
     if (!user?.id || revealRoundId || !trip.isPro) return;
+    if (wrappedFirst || trip.wrappedAt) return;
     const due = rounds.find((r) => {
       if (!unseenFinal.includes(r.id)) return false;
       const a = awardsByRound[r.id];
@@ -136,7 +146,7 @@ export function PostRoundGate() {
     });
     if (due) setRevealRoundId(due.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick]);
+  }, [user?.id, revealRoundId, trip.isPro, rounds, votes, unseenKey, awardsByRound, tick, wrappedFirst, trip.wrappedAt]);
 
   // Vote: my score is in, voting still open, and I haven't voted yet.
   useEffect(() => {

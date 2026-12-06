@@ -43,14 +43,16 @@ export function detectLeadChange(
     const name = nowLeader === "A" ? aName : bName;
     return {
       key: "lead_change",
-      text: `📈 ${name} take the lead on ${hole}, ${up} up.`,
+      text: `📈 ${name} ${/ & | and /.test(name) ? "take" : "takes"} the lead on ${hole}, ${up} up.`,
     };
   }
   const name = nowLeader === "A" ? aName : bName;
   const lost = nowLeader === "A" ? bName : aName;
   return {
     key: "lead_change",
-    text: `🔄 ${name} turn it around on ${hole} and go ${up} up on ${lost}.`,
+    text: / & | and /.test(name)
+      ? `🔄 ${name} turn it around on ${hole} and go ${up} up on ${lost}.`
+      : `🔄 ${name} turns it around on ${hole} and goes ${up} up on ${lost}.`,
   };
 }
 

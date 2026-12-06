@@ -1124,16 +1124,19 @@ export function cardStrokes(input: RoundInput, playerIds: string[]): Record<stri
 export function strokesSentence(name: string, byHole: Record<number, number>): string {
   const entries = Object.entries(byHole).filter(([, v]) => v !== 0);
   const total = entries.reduce((s, [, v]) => s + v, 0);
-  if (total === 0) return `${name} plays off scratch here - no strokes.`;
+  // "Mike & Sam play", not "plays" - a pair's team strokes read as plural.
+  const many = / & /.test(name);
+  const [plays, gives, gets] = many ? ["play", "give", "get"] : ["plays", "gives", "gets"];
+  if (total === 0) return `${name} ${plays} off scratch here - no strokes.`;
   if (total < 0) {
     const holes = entries.map(([h]) => Number(h)).sort((a, b) => a - b);
-    return `${name} gives back ${-total}: hole${holes.length === 1 ? "" : "s"} ${holes.join(", ")}.`;
+    return `${name} ${gives} back ${-total}: hole${holes.length === 1 ? "" : "s"} ${holes.join(", ")}.`;
   }
   const holes = entries.flatMap(([h, v]) => Array.from({ length: v }, () => Number(h))).sort((a, b) => a - b);
   const uniq = [...new Set(holes)];
   const doubles = uniq.filter((h) => (byHole[h] ?? 0) > 1);
   const list = uniq.join(", ");
-  return `${name} gets ${total}: hole${uniq.length === 1 ? "" : "s"} ${list}${doubles.length ? ` (2 on ${doubles.join(", ")})` : ""}.`;
+  return `${name} ${gets} ${total}: hole${uniq.length === 1 ? "" : "s"} ${list}${doubles.length ? ` (2 on ${doubles.join(", ")})` : ""}.`;
 }
 
 /**

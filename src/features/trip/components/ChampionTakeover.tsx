@@ -116,7 +116,11 @@ export function ChampionTakeover() {
 
         <button
           type="button"
-          onClick={close}
+          onClick={() => {
+            close();
+            // Straight to the Wrapped - not whatever round reveal is queued.
+            window.dispatchEvent(new Event("tb-open-wrapped"));
+          }}
           className="mt-6 w-full rounded-2xl bg-white px-4 py-3.5 font-black text-fairway-900"
         >
           See the Wrapped
