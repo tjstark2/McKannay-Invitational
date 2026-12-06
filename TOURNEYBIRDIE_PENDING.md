@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle V is live on main, SQL run through bundleU.sql.
-Bundle W (no SQL) is waiting to deploy.
+Everything through Bundle W is live on main, SQL run through bundleU.sql.
+Bundle X (bundleX.sql FIRST) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,24 @@ Bundle W (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle W - scorecard fixes from scoring a round by hand (no SQL)
+## Bundle X - played as a regular member (bundleX.sql FIRST)
+
+Test1 (a member) opened LAB02 cold, scored their alternate-shot group through
+the card, confirmed, sat through the Round 6 awards and voted.
+
+- [ ] A member can only write or delete scores for their own group (the
+      database allowed any score in the trip, and deletes weren't checked at
+      all). Organizers and the server are unaffected. (bundleX.sql)
+- [ ] First open no longer stacks the missed-eagle card on top of the tour:
+      the tour waits its turn and the eagle card waits for the tour.
+- [ ] "X+ wins" with Nassau thirds read "24.3333335+ wins"; now 24+ (and
+      23.83 each is a tie). Rules and How It Works rounded too.
+- [ ] Confirm-card highlights credit the pair in scramble / alternate shot
+      ("TJ & Lou made 10 pars", not "TJ").
+- [ ] Gross rounds: no "handed a shot" awards; net is gross.
+- [ ] A typed score over the cap says "counts as 7".
+
+## Bundle W - scorecard fixes from scoring a round by hand (no SQL) - DEPLOYED 6 Dec 2026
 
 Round 6 of LAB02 (gross best ball Nassau, presses, 3 v 2) scored hole by
 hole through the scorecard buttons, a second "phone" scoring the same group,

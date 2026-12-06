@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtPts } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -110,7 +111,7 @@ export function RulesScreen() {
             <div className="mt-4 space-y-3">
               <div className="rounded-xl bg-[#f3efe6] p-3">
                 <p className="font-black">
-                  {trip.totalPoints} Total Points Available
+                  {fmtPts(trip.totalPoints)} Total Points Available
                 </p>
                 <p className="mt-1 text-sm text-slate-600">
                   Points are split across all rounds in the schedule.
@@ -118,15 +119,15 @@ export function RulesScreen() {
               </div>
 
               <div className="rounded-xl bg-[#f3efe6] p-3">
-                <p className="font-black">{trip.winningNumber} Points Wins</p>
+                <p className="font-black">{fmtPts(trip.winningNumber)} Points Wins</p>
                 <p className="mt-1 text-sm text-slate-600">
-                  A team needs {trip.winningNumber} or more points to win
+                  A team needs {fmtPts(trip.winningNumber)} or more points to win
                   outright.
                 </p>
               </div>
 
               <div className="rounded-xl bg-[#f3efe6] p-3">
-                <p className="font-black">{trip.retainNumber}-{trip.retainNumber} tie</p>
+                <p className="font-black">{fmtPts(trip.retainNumber)}-{fmtPts(trip.retainNumber)} tie</p>
                 <p className="mt-1 text-sm text-slate-600">
                   If it ends level, the defending champion keeps the cup.
                 </p>

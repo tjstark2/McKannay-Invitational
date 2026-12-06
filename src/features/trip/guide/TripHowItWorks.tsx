@@ -7,6 +7,7 @@
 // It opens by itself the first time someone comes into a tournament (after
 // the quick tour of the tabs), and any time from Rules or the Trip tab.
 
+import { fmtPts } from "@/lib/format";
 import { useCallback, useEffect, useState } from "react";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -126,8 +127,8 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
           <p className="mt-1 text-[14px] leading-6 text-slate-700">
             <b className="text-team-north">{teamName("A")}</b> v <b className="text-team-south">{teamName("B")}</b>.
             {total > 0 ? ` ${total} points are up for grabs across the trip.` : ""}
-            {trip.winningNumber ? ` First to ${trip.winningNumber} wins.` : ""}
-            {trip.retainNumber && trip.defendingTeam ? ` ${teamName(trip.defendingTeam)} keep the trophy with ${trip.retainNumber}.` : ""}
+            {trip.winningNumber ? ` First to ${fmtPts(trip.winningNumber)} wins.` : ""}
+            {trip.retainNumber && trip.defendingTeam ? ` ${teamName(trip.defendingTeam)} keep the trophy with ${fmtPts(trip.retainNumber)}.` : ""}
           </p>
           <p className="mt-1 text-[13px] leading-5 text-slate-600">Every match you win, halve or lose moves your team&apos;s total. Standings shows it live.</p>
         </section>

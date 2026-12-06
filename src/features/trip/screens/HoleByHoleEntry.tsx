@@ -1041,7 +1041,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                     </span>
                     {val != null ? (
                       <span className="text-[12px] font-bold text-slate-500">
-                        {pickUp != null && val === pickUp ? "picked up · " : ""}net {val - gets}
+                        {/* Over the cap: say what actually counts. "net 10" next to
+                            "Pick up (7)" read like the cap wasn't applied. */}
+                        {pickUp != null && val === pickUp ? "picked up · " : pickUp != null && val > pickUp ? `counts as ${pickUp} · ` : ""}net {Math.min(val, pickUp ?? val) - gets}
                         {isStableford ? ` · ${stablefordPoints(val - gets, holeInfo.par)} pts` : ""}
                       </span>
                     ) : (

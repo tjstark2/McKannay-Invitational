@@ -1,5 +1,7 @@
 "use client";
 
+import { fmtPts } from "@/lib/format";
+
 // Manage > Scoring: the rules that change scores, in one place. Max score per
 // hole, and the points race (worked out from the rounds, with an override).
 
@@ -102,8 +104,15 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
     setTimeout(() => setMsg(null), 1800);
   }
 
-  const autoWin = total != null ? total / 2 + 0.5 : null;
-  const autoRetain = total != null ? total / 2 : null;
+  // Same rule as the standings: half + 0.5 on a whole/half total, otherwise
+  // the next sixth above half (thirds from Nassau legs and presses).
+  const autoWin = (() => {
+    if (total == null) return null;
+    const half = Math.round((total / 2) * 1e6) / 1e6;
+    const halves = Math.abs(total * 2 - Math.round(total * 2)) < 1e-6;
+    return halves ? half + 0.5 : Math.round(((Math.floor(half * 6 + 1e-6) + 1) / 6) * 100) / 100;
+  })();
+  const autoRetain = total != null ? Math.round((total / 2) * 100) / 100 : null;
 
   return (
     <div className="mt-4 space-y-4">
@@ -144,7 +153,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
         <p className="mt-1 text-[13px] leading-5 text-slate-600">
           {total == null ? "Working it out…" : (
             <>
-              <b>{total} points</b> are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
+              <b>{total != null ? fmtPts(total) : 0} points</b> are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
               <b>{win || autoWin}</b> to win; level on <b>{retain || autoRetain}</b> each is a tie (if a team is defending the trophy, they keep it).
             </>
           )}

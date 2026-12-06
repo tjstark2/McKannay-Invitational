@@ -86,14 +86,23 @@ function TripAppInner() {
       if (!localStorage.getItem(key)) {
         // Wait for anything covering the screen (post-round awards, voting
         // reveal) before spotlighting, and only mark it shown once it starts.
-        return whenOverlaysClear(() => {
-          localStorage.setItem(key, "1");
-          startSpotlightTour(
-            canManage
-              ? buildAdminSpotlight(trip.joinCode, Boolean(trip.isPro))
-              : buildMemberSpotlight(trip.joinCode, Boolean(trip.isPro))
-          );
-        });
+        // Give the cards that load on open (missed eagles, a vote sheet, the
+        // champions) a moment to claim the screen first, then wait for them.
+        let stop: () => void = () => {};
+        const t = setTimeout(() => {
+          stop = whenOverlaysClear(() => {
+            localStorage.setItem(key, "1");
+            startSpotlightTour(
+              canManage
+                ? buildAdminSpotlight(trip.joinCode, Boolean(trip.isPro))
+                : buildMemberSpotlight(trip.joinCode, Boolean(trip.isPro))
+            );
+          });
+        }, 1500);
+        return () => {
+          clearTimeout(t);
+          stop();
+        };
       }
     } catch {
       /* storage unavailable */

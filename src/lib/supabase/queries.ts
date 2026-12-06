@@ -589,8 +589,15 @@ export async function loadTripState(
   const trip = mapTrip(tripRow);
   trip.totalPoints = derivedTotalPoints;
   // Win / retain: an organizer's number wins; otherwise just over half / half.
-  if (!(trip.winningNumber > 0)) trip.winningNumber = derivedTotalPoints / 2 + 0.5;
-  if (!(trip.retainNumber > 0)) trip.retainNumber = derivedTotalPoints / 2;
+  // Thirds (Nassau legs and presses) make the total a fraction, so "half +
+  // 0.5" read "24.3333335+ wins" - and 24 already won. With a whole or half
+  // total, half + 0.5 is still right; otherwise the next sixth above half.
+  const half = Math.round((derivedTotalPoints / 2) * 1e6) / 1e6;
+  const halves = Math.abs(derivedTotalPoints * 2 - Math.round(derivedTotalPoints * 2)) < 1e-6;
+  if (!(trip.winningNumber > 0)) {
+    trip.winningNumber = halves ? half + 0.5 : Math.round(((Math.floor(half * 6 + 1e-6) + 1) / 6) * 100) / 100;
+  }
+  if (!(trip.retainNumber > 0)) trip.retainNumber = Math.round(half * 100) / 100;
 
   const ac = (awardConfigResult.data ?? null) as
     | { voting_enabled?: boolean }

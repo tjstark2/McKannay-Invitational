@@ -1,4 +1,5 @@
 "use client";
+import { setOverlayOpen } from "@/features/trip/tour/overlayState";
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -145,6 +146,13 @@ export function TourHost() {
 
   const step = tour ? tour.steps[tour.i] : null;
   const onThisPage = !!step && step.path === pathname;
+
+  // Tell the other full-screen layers a tour is up, so they wait their turn
+  // (a missed-eagle card used to open on top of "You're in").
+  useEffect(() => {
+    setOverlayOpen("tour", Boolean(tour));
+    return () => setOverlayOpen("tour", false);
+  }, [tour]);
 
   // Navigate to the step's page if we're not on it (only once per target).
   useEffect(() => {

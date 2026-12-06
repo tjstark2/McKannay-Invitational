@@ -14,14 +14,27 @@ type HoleScore = { playerId: string; hole: number; strokes: number };
 
 /** Light-hearted read on the round. Only shows what the card actually supports. */
 export function deriveFunStats(
-  players: Player[],
+  allPlayers: Player[],
   holes: CourseHole[],
-  scores: HoleScore[]
+  scores: HoleScore[],
+  /** Sides sharing one ball (scramble, alternate shot): credited as a pair. */
+  sides: string[][] = []
 ): { title: string; line: string }[] {
   const parOf = new Map(holes.map((h) => [h.hole, h.par]));
   const out: { title: string; line: string }[] = [];
   const byPlayer = (pid: string) => scores.filter((s) => s.playerId === pid);
-  const nameOf = (pid: string) => players.find((p) => p.id === pid)?.name ?? "Someone";
+  // One entry per shared ball, named for the pair - "TJ made 10 pars" was the
+  // pair's card in an alternate-shot round.
+  const sideOf = (pid: string) => sides.find((sd) => sd.length > 1 && sd.includes(pid));
+  const players = allPlayers.filter((p) => {
+    const sd = sideOf(p.id);
+    return !sd || sd[0] === p.id || !allPlayers.some((q) => q.id === sd[0]);
+  });
+  const nameOf = (pid: string) => {
+    const sd = sideOf(pid);
+    if (sd) return sd.map((id) => allPlayers.find((p) => p.id === id)?.name).filter(Boolean).join(" & ");
+    return allPlayers.find((p) => p.id === pid)?.name ?? "Someone";
+  };
 
   const count = (pid: string, test: (over: number, par: number, strokes: number) => boolean) =>
     byPlayer(pid).filter((s) => {
@@ -95,7 +108,7 @@ export function RoundConfirm({
   onLocked?: () => void;
 }) {
   const { user } = useAuth();
-  const { upsertScore, votes } = useTripState();
+  const { upsertScore, votes, matches, rounds } = useTripState();
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +133,18 @@ export function RoundConfirm({
     load();
   }, [load]);
 
-  const fun = useMemo(() => deriveFunStats(groupPlayers, holes, scores), [groupPlayers, holes, scores]);
+  const sides = useMemo(() => {
+    const rd = rounds.find((r) => r.id === roundId);
+    const shared = (id: string) => {
+      const f = rd?.gameOf?.[id]?.format ?? rd?.format;
+      return f === "scramble" || f === "alternate_shot";
+    };
+    return matches
+      .filter((m) => m.roundId === roundId)
+      .flatMap((m) => [m.aPlayers, m.bPlayers])
+      .filter((sd) => sd.length > 1 && sd.every(shared));
+  }, [matches, rounds, roundId]);
+  const fun = useMemo(() => deriveFunStats(groupPlayers, holes, scores, sides), [groupPlayers, holes, scores, sides]);
 
   const totals = groupPlayers.map((p) => {
     const mine = scores.filter((s) => s.playerId === p.id);

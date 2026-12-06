@@ -109,10 +109,16 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
 
   // ---- players, off their full course handicap ----------------------------
   const full = new Map<string, Record<number, number>>();
+  const capStrokes = new Map<string, Record<number, number>>();
   for (const p of eng.players) {
     const tee = eng.playerTees?.[p.id] ?? eng.tee;
+    // A gross game ("handicaps off") gave nobody a shot - so no "handed a
+    // shot and still made double" (Free Square), and net is gross.
+    const grossGame = eng.groups.find((g) => g.playerIds.includes(p.id))?.allowancePct === 0;
     const ph = playingHandicap(courseHandicap(p.handicapIndex, tee, par), 100, input.holesCount);
-    full.set(p.id, allocate(playable, ph));
+    full.set(p.id, allocate(playable, grossGame ? 0 : ph));
+    // The max-score cap always uses the real strokes - the engine does.
+    capStrokes.set(p.id, allocate(playable, ph));
   }
 
   const cardOf = (id: string) => {
@@ -128,7 +134,7 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
   const parOf = new Map(playable.map((h) => [h.hole, h.par]));
   const cappedCardOf = (id: string) => {
     const card = cardOf(id);
-    const st = full.get(id) ?? {};
+    const st = capStrokes.get(id) ?? {};
     for (const h of Object.keys(card).map(Number)) {
       card[h] = capScore(card[h], parOf.get(h) ?? 4, st[h] ?? 0, eng.maxScore ?? "none");
     }

@@ -6,7 +6,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { loadUnseenMoments, markMomentSeen, type Moment } from "@/lib/supabase/moments";
-import { setOverlayOpen } from "@/features/trip/tour/overlayState";
+import { isOtherOverlayOpen, onOverlayChange, setOverlayOpen } from "@/features/trip/tour/overlayState";
 
 const ART: Record<string, string> = { ace: "🕳️", albatross: "🦅", eagle: "🦅" };
 
@@ -31,7 +31,15 @@ export function MomentTakeover() {
     };
   }, [trip?.id, user?.id]);
 
-  const current = queue[0] ?? null;
+  // Wait for anything else covering the screen (the tour, a vote sheet, the
+  // champions) - never stack on top of it.
+  const [blocked, setBlocked] = useState(() => isOtherOverlayOpen("momentTakeover"));
+  useEffect(() => {
+    const check = () => setBlocked(isOtherOverlayOpen("momentTakeover"));
+    check();
+    return onOverlayChange(check);
+  }, []);
+  const current = blocked ? null : queue[0] ?? null;
 
   useEffect(() => {
     setOverlayOpen("momentTakeover", Boolean(current));
