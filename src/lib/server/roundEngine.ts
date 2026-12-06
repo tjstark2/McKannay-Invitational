@@ -497,13 +497,14 @@ async function totalsHandicaps(admin: SupabaseClient, trip: Trip, setup: RoundSe
   const out = new Map<string, TotalsHcp>();
   if (!setup.courseId) return out;
   const [cRes, sRes] = await Promise.all([
-    admin.from("courses").select("par,rating,slope").eq("id", setup.courseId).maybeSingle(),
+    admin.from("courses").select("par,course_rating,slope").eq("id", setup.courseId).maybeSingle(),
     admin.from("scoring_settings").select("best_ball_handicap_allowance,singles_handicap_allowance,net_score_handicap_allowance").eq("trip_id", trip.id).maybeSingle(),
   ]);
   const ePlayers = await enginePlayers(admin, trip.id, players);
   const loaded = await loadRoundInput(admin, trip.id, setup, ePlayers, { holeScores: [], matches: [] });
   if (!loaded) return out;
-  const course = cRes.data as { par: number | null; rating: number | null; slope: number | null } | null;
+  if (cRes.error) await logServerError(admin, "totals-handicaps", cRes.error, { roundId: setup.id });
+  const course = cRes.data as { par: number | null; course_rating: number | null; slope: number | null } | null;
   const legacy = sRes.data as { best_ball_handicap_allowance?: number | null; singles_handicap_allowance?: number | null; net_score_handicap_allowance?: number | null } | null;
   const holesCount = (setup.holesCount === 9 ? 9 : 18) as 9 | 18;
   for (const p of loaded.input.players) {
@@ -512,8 +513,9 @@ async function totalsHandicaps(admin: SupabaseClient, trip: Trip, setup: RoundSe
     const format = seg?.format ?? setup.format;
     const old = format === "best_ball" ? legacy?.best_ball_handicap_allowance : format === "match_play" ? legacy?.singles_handicap_allowance : format === "net_score" ? legacy?.net_score_handicap_allowance : null;
     const pct = seg?.allowancePct != null ? Number(seg.allowancePct) : old != null ? Number(old) : defaultPctFor(format, seg?.style ?? null);
-    const tee = loaded.input.playerTees?.[p.id] ?? (setup.teeId ? loaded.input.tee : { rating: course?.rating ?? null, slope: course?.slope ?? null });
-    out.set(p.id, { format, pct, h: roundHandicapFor(Number(p.handicapIndex ?? 0), tee, course?.par || 72, pct, holesCount) });
+    // Same fallback as the app (mappers.ts): the course's own rating / slope.
+    const tee = loaded.input.playerTees?.[p.id] ?? (setup.teeId ? loaded.input.tee : { rating: Number(course?.course_rating ?? 72), slope: Number(course?.slope ?? 113) });
+    out.set(p.id, { format, pct, h: roundHandicapFor(Number(p.handicapIndex ?? 0), tee, Number(course?.par ?? 72) || 72, pct, holesCount) });
   }
   return out;
 }
