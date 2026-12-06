@@ -680,6 +680,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     // Straight on to the next hole - that is what you want standing on a tee.
     const idx = playable.findIndex((h) => h.hole === hole);
     if (idx >= 0 && idx < playable.length - 1) setCurrent(playable[idx + 1].hole);
+    // The last hole has nowhere to move on to, so the saved values sat in the
+    // draft and the button kept saying "Save changes to hole 18" after saving.
+    else setDraft({});
   }
 
   async function readScorecard(file: File) {
@@ -1186,7 +1189,9 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                 : !allDrafted
                 ? `${isSideBall ? sidesLeft : groupPlayers.length - draftedCount} still to score`
                 : autoPending
-                ? "Saving - next hole…"
+                ? holeIdx >= playable.length - 1
+                  ? "Saving…"
+                  : "Saving - next hole…"
                 : allInForHole(holeInfo.hole) && !Object.keys(draft).length
                 ? `Hole ${holeInfo.hole} saved`
                 : allInForHole(holeInfo.hole)
@@ -1212,7 +1217,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               onClick={() => setHold(true)}
               className="mt-2 w-full rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-black text-amber-900"
             >
-              All in - moving to the next hole. Tap to hold and check.
+              {holeIdx >= playable.length - 1 ? "All in - saving the last hole." : "All in - moving to the next hole."} Tap to hold and check.
             </button>
           ) : (
             <p className="mt-2 text-center text-[12px] leading-5 text-slate-500">

@@ -45,6 +45,9 @@ export function RoundHome({
   const myState = myMatch ? live.matchStates.find((s) => s.matchId === myMatch.id) ?? null : null;
   const mySide = myMatch && me ? (myMatch.aPlayers.includes(me.id) ? "A" : "B") : null;
   const myRow = me ? live.rows.find((r) => r.playerId === me.id) ?? null : null;
+  // In a Stableford game the number that matters is points, not net to par.
+  const stbGame = me ? live.result?.games.find((g) => g.kind === "stableford" && !g.side && g.rows.some((r) => r.playerId === me.id)) : undefined;
+  const myStb = stbGame && me ? stbGame.rows.find((r) => r.playerId === me.id) ?? null : null;
 
   // Everything from MY side's point of view.
   const line = myMatchLine(myState, mySide);
@@ -126,8 +129,8 @@ export function RoundHome({
       ) : myRow ? (
         // No match this round - an individual format like net score.
         <div className="rounded-2xl border border-line bg-white p-4">
-          <p className="text-[13px] font-bold text-slate-500">Your round, net of your strokes</p>
-          <p className="mt-1 font-anton text-4xl tracking-tight text-ink">{toParLabel(myRow.netToPar)}</p>
+          <p className="text-[13px] font-bold text-slate-500">{myStb ? "Your Stableford points" : "Your round, net of your strokes"}</p>
+          <p className="mt-1 font-anton text-4xl tracking-tight text-ink">{myStb ? `${myStb.stableford} pts` : toParLabel(myRow.netToPar)}</p>
           <p className="mt-1 text-[12px] font-bold text-slate-500">
             {myRow.gross} shot, thru {myRow.thru}
           </p>

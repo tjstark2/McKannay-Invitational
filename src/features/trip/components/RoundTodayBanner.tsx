@@ -4,6 +4,7 @@ import { useViewer } from "@/features/trip/state/ViewerContext";
 import { roundLifecycle } from "@/features/trip/roundLifecycle";
 import { RoundLifecycleButton } from "@/features/trip/components/RoundLifecycleButton";
 import { roundProblems } from "@/features/trip/readiness";
+import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 
 function todayYMD() {
   const d = new Date();
@@ -29,15 +30,22 @@ function opensAt(clock: string | undefined): string | null {
 export function RoundTodayBanner() {
   const { rounds, players, matches, trip, scores } = useTripState();
   const { canManage } = useViewer();
+  const live = useLiveRound();
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   if (!canManage) return null;
   // A live round where every card is in: nothing posts until someone finishes
   // it (the automatic close needs the round clock running), so say so.
+  // Hole-by-hole: every card has every hole (totals only post when a card is
+  // confirmed, and name-only or slow players may never confirm).
   const allIn = rounds.find((r) => {
     if (roundLifecycle(r) !== "live") return false;
     const ids = r.teeTimes.flatMap((t) => t.players ?? []);
-    return ids.length > 0 && ids.every((id) => scores.some((s) => s.roundId === r.id && s.playerId === id && s.grossScore != null));
+    if (ids.length === 0) return false;
+    if (live.round?.id === r.id && live.rows.length > 0) {
+      return ids.every((id) => live.rows.some((row) => row.playerId === id && row.complete));
+    }
+    return ids.every((id) => scores.some((s) => s.roundId === r.id && s.playerId === id && s.grossScore != null));
   });
   if (allIn) {
     return (

@@ -119,7 +119,18 @@ run through bundleL.sql. Nothing built is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle Q - found playing the Desert Classic as a player (no SQL)
+## Bundle R - engine cross-check + new formats (no SQL)
+
+Independent calculator vs the engine on 20,000 random rounds (every format, allowance, 9/18, Nassau + presses, skins, tees, plus handicaps, caps, partial rounds, dead heats): 0 mismatches. Browser: fix-a-score after the tournament ended (re-crowned correctly), Stableford on the back nine, alternate shot 4 v 3.
+
+- Alternate shot, uneven teams: a player on his own now plays off his full handicap (was halved like a pair - a 30 gave the pair 7 strokes instead of getting 8).
+- Every-card-in banner now uses the hole-by-hole cards (totals only post on confirm, so it never showed for unconfirmed cards).
+- Last hole: saving an edit no longer leaves "Save changes to hole 18" up; "Saving…" instead of "next hole".
+- Stableford round: "Your Stableford points" headline instead of net to par.
+- Net board wording: "off their own handicap at this round's allowance" (it claimed full handicap).
+- Missing space: "playing Stableford this round".
+
+## Bundle Q - found playing the Desert Classic as a player (no SQL) - DEPLOYED 6 Dec 2026 (699e60a)
 
 Full 5-round, 22-point Ryder Cup test (DESERT1), every number hand-checked: strokes, nets, best ball, top-4 net points, 9-hole scramble call, singles, final 12.5-9.5.
 

@@ -121,7 +121,7 @@ export function NetBoard({
           Lowest {pointCount} net {pointCount === 1 ? "card scores" : "cards score"} a point for their team. Ties split on the back nine, then last 6, 3 and 1.
         </p>
       ) : (
-        <p className="text-[12px] font-semibold text-slate-500">True net - each player off their own full handicap.</p>
+        <p className="text-[12px] font-semibold text-slate-500">Each player&apos;s net, off their own handicap at this round&apos;s allowance.</p>
       )}
       {rows.map((r, i) => (
         <div key={r.playerId}>

@@ -367,7 +367,10 @@ export function alternateShotStrokes(input: RoundInput, m: EngineMatch, ctx = co
   const g = groupForMatch(input, m);
   const pct = g?.allowancePct ?? 50;
   const team = (ids: string[]) => {
-    const sum = ids.reduce((s, id) => s + (ctx.ch.get(id) ?? 0), 0);
+    // A player on his own (uneven teams) hits every shot himself, so he plays
+    // off his full handicap: count him twice, so 50% of "the pair" is all of
+    // his. Halving it handed a 30-handicap's strokes to the pair he was playing.
+    const sum = ids.length === 1 ? 2 * (ctx.ch.get(ids[0]) ?? 0) : ids.reduce((s, id) => s + (ctx.ch.get(id) ?? 0), 0);
     const base = input.holesCount === 9 ? sum / 2 : sum;
     return roundHalf((base * pct) / 100);
   };

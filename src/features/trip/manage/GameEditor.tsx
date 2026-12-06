@@ -300,7 +300,7 @@ export function GameEditor({
 
       {isField ? (
         <p className="text-[11px] leading-4 text-slate-500">
-          Points: the top half of everyone playing {format === "stableford" ? "Stableford" : "individual net"} this round score a point for their team. Change how many in Manage &gt; Scoring.
+          Points: the top half of everyone playing {format === "stableford" ? "Stableford" : "individual net"}{" "}this round score a point for their team. Change how many in Manage &gt; Scoring.
         </p>
       ) : null}
 
