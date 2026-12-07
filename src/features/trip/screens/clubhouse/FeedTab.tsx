@@ -88,8 +88,9 @@ export function FeedTab({ onRead }: { onRead?: () => void }) {
       messages
         // A callout taken back (the hole was fixed) leaves the feed.
         .filter((m) => m.kind === "callout" && !m.parentId && !m.deletedAt)
-        // A deleted round's moments go with it (they hung on with no round).
-        .filter((m) => !m.roundId || rounds.some((r) => r.id === m.roundId))
+        // A deleted round's moments go with it (they hung on with no round -
+        // the round link is cleared when the round goes).
+        .filter((m) => (m.roundId ? rounds.some((r) => r.id === m.roundId) : m.hole == null))
         .filter((m) => roundFilter === "all" || m.roundId === roundFilter)
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
     [messages, roundFilter, rounds]

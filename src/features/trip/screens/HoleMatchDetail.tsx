@@ -50,7 +50,14 @@ export function HoleMatchDetail({ match, setActiveScreen }: { match: Match; setA
 
       <Card className="p-5">
         <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-          {round?.title ?? "Round"} · {match.points} pt{match.points === 1 ? "" : "s"}
+          {round?.title ?? "Round"} ·{" "}
+          {(() => {
+            // Presses pay a leg each on top of the three Nassau legs.
+            const presses = st?.nassau?.presses?.length ?? 0;
+            const total = presses > 0 ? (Number(match.points) / 3) * (3 + presses) : Number(match.points);
+            const shown = Math.round(total * 100) / 100;
+            return `${shown} pt${shown === 1 ? "" : "s"}${presses > 0 ? ` with ${presses} press${presses === 1 ? "" : "es"}` : ""}`;
+          })()}
         </p>
         <h1 className="mt-1 font-anton text-3xl tracking-tight text-ink">{headline}</h1>
         {!match.manualResult && st?.nassau ? <p className="mt-1 text-[13px] font-bold text-slate-600">{nassauLine(st, aName, bName)}</p> : null}

@@ -382,6 +382,9 @@ export async function loadUnreadCounts(
       .eq("trip_id", tripId)
       .neq("user_id", userId)
       .or("kind.eq.callout,parent_id.not.is.null")
+      // Taken-back moments (a fixed hole) aren't on the feed, so they don't
+      // count either.
+      .is("deleted_at", null)
       .gt("created_at", read.feedReadAt),
   ]);
   return {

@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle Z is live on main, SQL run through bundleX.sql.
-Bundle AA (no SQL) is waiting to deploy.
+Everything through Bundle AA is live on main, SQL run through bundleX.sql.
+Bundle AB (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,24 @@ Bundle AA (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AA - what everyone else sees (no SQL)
+## Bundle AB - the member view (no SQL)
+
+Walked LAB04 and LAB03 signed in as Test1 (a regular member), looking only:
+Manage is blocked, no organizer buttons anywhere, Standings, leaderboard,
+podium, Match Center (incl. every Nassau leg and press), match pages,
+player cards, Clubhouse, champion screen, and the free watch link - all
+matched what the organizer sees and the answer key. Fixed:
+
+- [ ] Champion screen had no way out but "See the Wrapped" - someone who
+      just wanted the final standings was stuck. Added "Back to the trip".
+- [ ] Nassau with presses: the match card and match page said "3 pts" for a
+      match that paid 7. Now "7 pts with 4 presses · 5-2".
+- [ ] A deleted round's moments still showed in the feed (they lose their
+      round link, so the AA filter missed them); the feed badge counted
+      taken-back posts (said 9 for 5).
+- [ ] Free watch link said "No scores yet" under a finished round's results.
+
+## Bundle AA - what everyone else sees (no SQL) - DEPLOYED 7 Dec 2026
 
 A live 16-player round (LAB04 Round 6) checked on every screen a score shows
 up, for matches I'm not in: Home, Standings live board, skins board, Match
@@ -149,8 +166,7 @@ What turned up:
 
 ### Still to test
 
-- [ ] The member view (Test1): needs TJ to switch accounts - Standings,
-      Match Center, another group's match page, Clubhouse, player cards.
+- [x] The member view (Test1) - done, see Bundle AB.
 - [ ] Clearing a score on the scorecard; two rounds live at the same time.
 
 ## Bundle Z - second test run: free rounds, 16-player dress rehearsal (no SQL) - DEPLOYED 7 Dec 2026

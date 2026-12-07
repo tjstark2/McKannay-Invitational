@@ -21,7 +21,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
 import type { Screen, TeamId } from "@/types";
 import { focusRound } from "@/features/trip/scoring/roundPhase";
-import { matchHeadline, nassauLine, recordedHeadline } from "@/features/trip/scoring/engine";
+import { matchHeadline, nassauLine, parseNassauLabel, recordedHeadline } from "@/features/trip/scoring/engine";
 import { NetBoard } from "@/features/trip/screens/LiveLeaderboard";
 import { RoundGameBoards } from "@/features/trip/screens/GameBoards";
 
@@ -442,7 +442,29 @@ export function MatchCenterScreen({
                           )
                         : ""}
                       {" · "}
-                      {fmtPts(match.points)} {Number(match.points) === 1 ? "pt" : "pts"}
+                      {(() => {
+                        // A Nassau with presses pays a leg's worth per press: the
+                        // card said "3 pts" for a match that paid 7.
+                        const ls = live.matchStates.find((x) => x.matchId === match.id);
+                        const legs =
+                          parseNassauLabel(match.resultLabel) ??
+                          (ls?.nassau
+                            ? [ls.nassau.front, ls.nassau.back, ls.nassau.overall, ...(ls.nassau.presses ?? [])].map((p) => ({
+                                key: "",
+                                who: p.winner ?? (p.thru === 0 ? "-" : p.standing > 0 ? "A" : p.standing < 0 ? "B" : "T"),
+                                label: p.label,
+                              }))
+                            : null);
+                        if (!legs || legs.length <= 3) return `${fmtPts(match.points)} ${Number(match.points) === 1 ? "pt" : "pts"}`;
+                        const leg = Number(match.points) / 3;
+                        const total = leg * legs.length;
+                        const pts = (side: "A" | "B") =>
+                          legs.reduce((sum, l) => sum + (l.who === side ? leg : l.who === "T" ? leg / 2 : 0), 0);
+                        const done = result.status === "final" || Boolean(match.resultLabel);
+                        return `${fmtPts(total)} pts with ${legs.length - 3} press${legs.length - 3 === 1 ? "" : "es"}${
+                          done ? ` · ${fmtPts(pts("A"))}-${fmtPts(pts("B"))}` : ""
+                        }`;
+                      })()}
                     </p>
                   </div>
 

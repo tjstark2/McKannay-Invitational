@@ -135,6 +135,15 @@ export function ChampionTakeover() {
         >
           See the Wrapped
         </button>
+        {/* The only way out was the Wrapped - someone checking the final
+            standings couldn't get to them. */}
+        <button
+          type="button"
+          onClick={close}
+          className="mt-2 w-full rounded-2xl px-4 py-2.5 text-sm font-black text-white/80"
+        >
+          Back to the trip
+        </button>
       </div>
     </div>
   );

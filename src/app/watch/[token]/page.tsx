@@ -128,9 +128,9 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
                 </div>
               ))}
             </div>
-          ) : (
+          ) : round.matches.length === 0 ? (
             <p className="text-[13px] font-semibold text-slate-500">No scores yet - check back once they tee off.</p>
-          )}
+          ) : null}
         </section>
       ) : (
         <p className="mt-5 text-[13px] font-semibold text-slate-500">No round under way yet.</p>
