@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AE is live on main, SQL run through bundleX.sql.
-Bundle AF (no SQL) is waiting to deploy.
+Everything through Bundle AF is live on main, SQL run through bundleX.sql.
+Bundle AG (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -118,6 +118,25 @@ Bundle AF (no SQL) is waiting to deploy.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AG - captain's draft with uneven teams (no SQL)
+
+Checked live after AF: a spin-the-wheel draw with an odd player now saves
+exactly what was drawn (Cy v Fin landed in the database); the end-tournament
+warning names the unfinished round; spaces are back. Reopen tournament ->
+reopen a hole-by-hole round -> change two scores -> refinish -> end again:
+the cut tie went to countback (TJ over Eve on the back nine, checked by
+hand), the trip flipped to Reds 5-3, the stored result updated and the
+champions screen showed again.
+
+Fixed:
+- Captain's draft could never finish with uneven teams: it assumed both sides
+  of every match had the same number of seats, so the short team stayed "on
+  the clock" with nobody left to send. Seats now come from each side of each
+  match; Undo takes back the right team's pick.
+- A draft ignored tee times, so a player teeing off at 8:10 could be drafted
+  into an 8:00 match. After a draft is locked, each tee time's group is set
+  to the players drafted into it.
 
 ## Bundle AF - retest after AE (no SQL)
 

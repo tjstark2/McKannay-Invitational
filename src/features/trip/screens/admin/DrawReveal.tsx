@@ -608,10 +608,13 @@ function DraftReveal({
   onDone: () => void;
   onDraftResult?: (b: DrawMatch[]) => void;
 }) {
-  // Matches can be different sizes now (a round may mix 2v2 and 1v1), so the
-  // draft order is built from each match's own size rather than assuming the
-  // first one speaks for all of them.
-  const sizes = board.map((m) => Math.max(m.a.length, m.b.length, 1));
+  // Matches can be different sizes now (a round may mix 2v2 and 1v1), and with
+  // uneven teams one side of a match can be empty ("Nobody v Dee"). Each
+  // side's seat count comes from the board itself. Assuming both sides were
+  // the same size left the short team "on the clock" with nobody to send, and
+  // the draft could never finish.
+  const seatsA = board.map((m) => m.a.filter(Boolean).length);
+  const seatsB = board.map((m) => m.b.filter(Boolean).length);
   const matchCount = board.length;
 
   const poolA = useMemo(
@@ -626,6 +629,8 @@ function DraftReveal({
   const [phase, setPhase] = useState<"coin" | "draft">("coin");
   const [picksA, setPicksA] = useState<string[]>([]);
   const [picksB, setPicksB] = useState<string[]>([]);
+  // Which side made each pick, so Undo takes back the right one.
+  const [order, setOrder] = useState<TeamId[]>([]);
 
   useEffect(() => {
     const t = setTimeout(() => setPhase("draft"), 2400);
@@ -634,19 +639,19 @@ function DraftReveal({
 
   // Whose turn: alternate the thrower each match; within a match the thrower
   // fills their side, then the opponent answers.
-  const totalSeats = sizes.reduce((t, n) => t + n * 2, 0);
+  const totalSeats = seatsA.reduce((t, n) => t + n, 0) + seatsB.reduce((t, n) => t + n, 0);
   const seatsDone = picksA.length + picksB.length;
 
   // Walk the matches to find which one we are in and how far through it.
   let matchIndex = 0;
   let withinMatch = seatsDone;
-  while (matchIndex < sizes.length && withinMatch >= sizes[matchIndex] * 2) {
-    withinMatch -= sizes[matchIndex] * 2;
+  while (matchIndex < matchCount && withinMatch >= seatsA[matchIndex] + seatsB[matchIndex]) {
+    withinMatch -= seatsA[matchIndex] + seatsB[matchIndex];
     matchIndex += 1;
   }
-  const perSide = sizes[Math.min(matchIndex, sizes.length - 1)] ?? 1;
   const throwerIsA = coinWinner === "A" ? matchIndex % 2 === 0 : matchIndex % 2 === 1;
-  const onClock: TeamId = withinMatch < perSide ? (throwerIsA ? "A" : "B") : throwerIsA ? "B" : "A";
+  const throwerSeats = (throwerIsA ? seatsA : seatsB)[Math.min(matchIndex, matchCount - 1)] ?? 0;
+  const onClock: TeamId = withinMatch < throwerSeats ? (throwerIsA ? "A" : "B") : throwerIsA ? "B" : "A";
   const done = seatsDone >= totalSeats;
 
   const availableA = poolA.filter((id) => !picksA.includes(id));
@@ -656,13 +661,16 @@ function DraftReveal({
   function pick(id: string) {
     if (onClock === "A") setPicksA((p) => [...p, id]);
     else setPicksB((p) => [...p, id]);
+    setOrder((o) => [...o, onClock]);
     if (navigator.vibrate) navigator.vibrate(20);
   }
 
   function undo() {
-    const lastWasA = onClock === "B";
-    if (lastWasA) setPicksA((p) => p.slice(0, -1));
+    const last = order[order.length - 1];
+    if (!last) return;
+    if (last === "A") setPicksA((p) => p.slice(0, -1));
     else setPicksB((p) => p.slice(0, -1));
+    setOrder((o) => o.slice(0, -1));
   }
 
   // Build the board from what the captains chose.
@@ -671,17 +679,16 @@ function DraftReveal({
     let ai = 0;
     let bi = 0;
     for (let i = 0; i < matchCount; i++) {
-      const n = sizes[i] ?? 1;
       out.push({
-        a: picksA.slice(ai, ai + n),
-        b: picksB.slice(bi, bi + n),
+        a: picksA.slice(ai, ai + seatsA[i]),
+        b: picksB.slice(bi, bi + seatsB[i]),
       });
-      ai += n;
-      bi += n;
+      ai += seatsA[i];
+      bi += seatsB[i];
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [picksA, picksB, matchCount, sizes.join(",")]);
+  }, [picksA, picksB, matchCount, seatsA.join(","), seatsB.join(",")]);
 
   useEffect(() => {
     if (done) onDraftResult?.(built);
@@ -724,8 +731,8 @@ function DraftReveal({
       {/* the board being built */}
       <div className="space-y-1.5">
         {Array.from({ length: matchCount }).map((_, i) => {
-          const a = picksA.slice(i * perSide, i * perSide + perSide);
-          const b = picksB.slice(i * perSide, i * perSide + perSide);
+          const a = built[i]?.a ?? [];
+          const b = built[i]?.b ?? [];
           const live = i === matchIndex && !done;
           return (
             <div
@@ -754,10 +761,10 @@ function DraftReveal({
             {(() => {
               const cap = players.find((p) => p.team === onClock && p.isCaptain);
               return cap ? `${cap.name} (${onClock === "A" ? teamAName : teamBName})` : onClock === "A" ? teamAName : teamBName;
-            })()}{" "}
+            })()}
             {" is on the clock"}
             <span className="ml-1 font-bold text-white/50">
-              {withinMatch < perSide ? "- send someone out" : "- counter them"}
+              {withinMatch < throwerSeats ? "- send someone out" : "- counter them"}
             </span>
           </p>
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">

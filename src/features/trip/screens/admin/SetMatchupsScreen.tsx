@@ -6,7 +6,7 @@ import { useAuth } from "@/features/auth/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { saveDraw } from "@/lib/supabase/draws";
 import { notify, othersIn } from "@/lib/notify";
-import { buildMatchesFromSegments, loadRoster, saveFieldGroups } from "@/lib/supabase/roundsAdmin";
+import { buildMatchesFromSegments, loadRoster, saveFieldGroups, setTeeTimePlayers } from "@/lib/supabase/roundsAdmin";
 import { uploadPhoto } from "@/lib/supabase/clubhouse";
 import { toJpeg } from "html-to-image";
 import { courseHandicap } from "@/lib/scoring";
@@ -400,6 +400,19 @@ export function SetMatchupsScreen({
     setBusy(true);
     setError(null);
     // Write both sides of each match (Manual leaves A unchanged; Auto-Balance re-pairs both).
+    // A captain's draft fills matches in order, ignoring who tees off when -
+    // so a player from 8:10 could land in an 8:00 match. The draft decides,
+    // so the groups follow it: each tee time gets the players drafted into it.
+    if (method === "draft") {
+      const sbTee = getSupabaseClient();
+      if (sbTee) {
+        for (const slot of slots) {
+          const ids = board.filter((d) => d.teeTimeId === slot.teeTimeId).flatMap((d) => [...d.a, ...d.b]).filter(Boolean);
+          const same = ids.length === slot.playerIds.length && ids.every((id) => slot.playerIds.includes(id));
+          if (!same) await setTeeTimePlayers(sbTee, slot.teeTimeId, ids);
+        }
+      }
+    }
     // Pair each drawn match with the stored match for the SAME tee time
     // (labels are "8:00 AM", "8:00 AM #2"...), so nobody is written into a
     // group they aren't teeing off with. Falls back to board order.
