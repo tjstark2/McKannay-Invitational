@@ -13,28 +13,33 @@ const TEAM_COLOR: Record<TeamId, string> = { A: "#e5484d", B: "#3b82f6" };
 /**
  * The trophy moment. When the owner ends the tournament, everyone gets one
  * full-screen celebration for the winning side the next time they open the app,
- * then it steps aside for Wrapped. Shown once per person per tournament, kept
- * locally - a re-run celebration is a nuisance, not a data problem.
+ * then it steps aside for Wrapped. Shown once per person per ending, kept
+ * locally - a re-run celebration is a nuisance, not a data problem. Keyed by
+ * account and by when it ended, so a second account on the same phone still
+ * gets it, and a reopen-fix-end shows the corrected result again.
  */
 export function ChampionTakeover() {
   const { trip, teams, players, matches, rounds, scores, courses, scoringSettings } =
     useTripState();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [dismissed, setDismissed] = useState(false);
   const [ready, setReady] = useState(false);
-  const seenKey = `tb_champion_seen_${trip.id}`;
+  const seenKey = `tb_champion_seen_${trip.id}_${user?.id ?? "anon"}_${trip.wrappedAt ?? ""}`;
 
   // Read the "already celebrated" flag after mount so the server render and the
   // first client render agree.
   useEffect(() => {
     if (typeof window === "undefined") return;
+    // Wait for the account so the key is the right one - no flash for someone
+    // who has already seen it.
+    if (authLoading) return;
     try {
       if (window.localStorage.getItem(seenKey)) setDismissed(true);
     } catch {
       /* private mode: just show it */
     }
     setReady(true);
-  }, [seenKey]);
+  }, [seenKey, authLoading]);
 
   const points = useMemo(
     () => calculateTeamPoints(matches, players, rounds, scores, courses, scoringSettings),

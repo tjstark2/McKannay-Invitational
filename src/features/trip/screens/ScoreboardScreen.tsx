@@ -9,7 +9,9 @@ import { fmtPts } from "@/lib/format";
 
 export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen: Screen) => void }) {
   const live = useLiveRound();
-  const { players, matches, teams } = useTripState();
+  const { players, matches, teams, rounds } = useTripState();
+  // Two rounds live at once (a 36-hole day): say which one this is.
+  const liveCount = rounds.filter((r) => r.startedAt && !r.finishedAt).length;
 
   // Points a side is CURRENTLY leading on. Explicitly tentative: a match is
   // not settled until the cards are signed, and a one-hole swing on 18 can
@@ -34,7 +36,8 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
 
   return (
     <div className="space-y-4">
-      <div className="relative pr-28">
+      {/* min-h keeps the mascot (h-28, nudged up 1rem) from spilling onto the card below. */}
+      <div className="relative min-h-[6rem] pr-28">
         <SectionHeader title="Scoreboard" subtitle="Team points and match status." />
         <img
           src="/brand/scoreboard-birdy.png"
@@ -48,7 +51,7 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
         <div className="rounded-2xl border-2 border-dashed border-fairway-900 bg-white p-3">
           <div className="mb-2 flex items-baseline justify-between">
             <span className="text-xs font-black uppercase tracking-wide text-fairway-900">
-              If the round ended now
+              {liveCount > 1 ? `If ${live.round.title} ended now` : "If the round ended now"}
             </span>
             <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">
               {/* An individual net round has no matches - "0 matches out" read as broken. */}

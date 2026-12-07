@@ -423,6 +423,16 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
               This tells everyone the round is live and opens scoring. You can
               still change tee times and matchups afterwards.
             </p>
+            {(() => {
+              // A 36-hole day: the morning round may still be open.
+              const other = rounds.filter((x) => x.id !== startTarget.id && x.startedAt && !x.finishedAt);
+              return other.length > 0 ? (
+                <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
+                  {other.map((x) => x.title).join(" and ")} {other.length === 1 ? "is" : "are"} still live - both stay open
+                  until you finish them.
+                </p>
+              ) : null;
+            })()}
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setConfirmStart(null)}
                 className="flex-1 rounded-2xl border-[1.5px] border-slate-300 px-4 py-3 font-black text-slate-600">

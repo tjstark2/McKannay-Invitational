@@ -73,6 +73,18 @@ h4 {
 @keyframes tbfall { 0% { transform:translateY(-30%) rotate(0deg); opacity:0; } 12% { opacity:1; } 88% { opacity:1; } 100% { transform:translateY(130%) rotate(40deg); opacity:0; } }
 @keyframes tbfloatup { 0% { transform:translateY(30%) scale(.8); opacity:0; } 18% { opacity:1; } 100% { transform:translateY(-130%) scale(1); opacity:0; } }
 
+/* ---- Landing page motion ---- */
+@keyframes tb-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@keyframes tb-rise { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes tb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes tb-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, .55); } 100% { box-shadow: 0 0 0 14px rgba(52, 211, 153, 0); } }
+@keyframes tb-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes tb-flip { 0% { transform: perspective(400px) rotateX(-90deg); opacity: .2; } 100% { transform: perspective(400px) rotateX(0); opacity: 1; } }
+@keyframes tb-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .tb-motion { animation: none !important; transition: none !important; }
+}
+
 /* ---- Accessibility ---- */
 /* Keyboard users need to see where they are. Mouse and touch users never see
    this, because it is focus-visible rather than focus. */

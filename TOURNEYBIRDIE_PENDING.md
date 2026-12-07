@@ -23,10 +23,11 @@ These are the things that stop you inviting people who are not you.
 - **Pro billing - built (Bundles F and I), not switched on.** Needs Stripe
   keys in Vercel; see "Turning on payments". Kept off on purpose for now.
 
-## Deployed (as of 6 Dec 2026)
+## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AA is live on main, SQL run through bundleX.sql.
-Bundle AB (no SQL) is waiting to deploy.
+Everything through Bundle AB is live on main, SQL run through bundleX.sql.
+Bundle AD (no SQL) is waiting to deploy. It includes everything from AC - AC itself
+was never deployed and should be skipped.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +120,66 @@ Bundle AB (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AB - the member view (no SQL)
+## Bundle AD - the front page, rebuilt (no SQL) - includes all of AC
+
+New front page for signed-out visitors (src/features/marketing). The design:
+the hero is a live Ryder Cup style board on a mown-fairway green - the one loud
+thing - and everything after it is quiet and interactive.
+- Hero board: a singles round on fast-forward. 18 hole cells per match fill
+  red / blue / grey, birdie dots, matches close out (4&3), team totals flip as
+  points post, and a Clubhouse line narrates the last hole. Loops.
+- Thursday night: the three setup steps.
+- The weekend: a scroll story told in timestamps (Fri 7:40 AM ... Sun on the
+  ride home). The phone sticks and swaps to the real screen for each moment;
+  the timeline fills as you scroll. On phones each step has its own screen.
+- Play the back nine: the interactive scorecard (plays itself until tapped).
+- Nine games: pick a game, see one hole of it scored (gross, strokes, net,
+  which score counted, the result). Nassau shows legs and a press.
+- Strokes: slide two course handicaps, switch singles 100% / best ball 90%,
+  and watch the strokes land on the hardest holes - with the same sentence the
+  round card prints.
+- Real Nassau and hole-by-hole cards, the looping award reveal, the rest of
+  the features as a list, Free / Pro, FAQ, and a 0 - 0 closing CTA.
+- Respects "reduce motion"; demos only run while on screen.
+- Screens in public/marketing are from LAB04 with made-up names. Two show TJ's
+  name and photo (round card, scorecard) - swap if wanted.
+
+App fixes from the test pass:
+- Two rounds live at once: the scoreboard's tentative card now names which
+  round it covers ("If Round 10 ended now"), and starting a round while another
+  is live shows a note that both stay open until finished.
+- Points override: setting only the "to win" or only the "to retain" number no
+  longer produces "77 to win; level on 77" - the other is worked out from it.
+- Scorecard: "Entered on the wrong hole? Clear hole N" - wipes that hole for
+  the group (with a confirm) and pulls its feed posts.
+- Champions screen: remembered per account and per ending, so a second
+  account on the same phone still sees it, and reopen-fix-end shows the
+  corrected result again.
+- Scoreboard: the trophy bird no longer overlaps the "matches still going"
+  line on narrow phones.
+
+Tested and matched the answer key this pass: per-tee-time alternate shot,
+shamble, singles stroke, best ball stroke; Stableford main game with a
+countback cut; partner rule with app picks (changed two results); reopen,
+edit, refinish; individual net (top 8 of 16 score a point, places by net);
+singles match play; ending, champions, Wrapped (11 rounds).
+
+Still not tested end to end: a 3-player group / lone extra player, a player
+with no handicap, a tee change mid-round, the defending team keeping the
+trophy on a tie (code reviewed only), series page, profile stats.
+
+Noticed, not changed (worth a decision):
+- Round 3 has no slide in LAB04's Wrapped - check whether it gave no awards.
+- Schedule shows points actually awarded on a finished round (R1: 82), Manage
+  shows points configured (84) - unclaimed skins at the end. Same round, two
+  numbers.
+- Stableford bonus is offered when Stableford is already the main game.
+- Partner-rule subtitle says "team picks" when App picks is chosen.
+- Per-tee-time singles scores 0.5 a match vs 1 in a whole-round singles.
+- Schedule shows "BE THERE" on finished rounds; player card shows HCP and
+  Index twice.
+
+## Bundle AB - the member view (no SQL) - DEPLOYED 7 Dec 2026
 
 Walked LAB04 and LAB03 signed in as Test1 (a regular member), looking only:
 Manage is blocked, no organizer buttons anywhere, Standings, leaderboard,

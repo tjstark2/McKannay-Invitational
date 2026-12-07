@@ -606,10 +606,16 @@ export async function loadTripState(
   // total, half + 0.5 is still right; otherwise the next sixth above half.
   const half = Math.round((derivedTotalPoints / 2) * 1e6) / 1e6;
   const halves = Math.abs(derivedTotalPoints * 2 - Math.round(derivedTotalPoints * 2)) < 1e-6;
-  if (!(trip.winningNumber > 0)) {
-    trip.winningNumber = halves ? half + 0.5 : Math.round(((Math.floor(half * 6 + 1e-6) + 1) / 6) * 100) / 100;
+  // An organizer who sets just one number gets the other to match: "77 to
+  // win" with the automatic "level on 77" read as a contradiction.
+  const setWin = trip.winningNumber > 0;
+  const setRetain = trip.retainNumber > 0;
+  if (!setWin) {
+    trip.winningNumber = setRetain
+      ? trip.retainNumber + 0.5
+      : halves ? half + 0.5 : Math.round(((Math.floor(half * 6 + 1e-6) + 1) / 6) * 100) / 100;
   }
-  if (!(trip.retainNumber > 0)) trip.retainNumber = Math.round(half * 100) / 100;
+  if (!setRetain) trip.retainNumber = setWin ? trip.winningNumber - 0.5 : Math.round(half * 100) / 100;
 
   const ac = (awardConfigResult.data ?? null) as
     | { voting_enabled?: boolean }

@@ -107,6 +107,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
   const [typing, setTyping] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [confirmedHoles, setConfirmedHoles] = useState<number[]>([]);
+  // "Clear this hole" asks once before it deletes anything.
+  const [clearAsk, setClearAsk] = useState<number | null>(null);
   // On a completed card the hole entry is hidden behind a button so signing is
   // the obvious next step.
   const [showAllHoles, setShowAllHoles] = useState(false);
@@ -499,7 +501,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
    */
   async function retractFixedHole(
     hole: number,
-    fixed: { pid: string; strokes: number; old: number }[],
+    fixed: { pid: string; strokes: number | null; old: number }[],
     oldList: HoleScore[],
     newList: HoleScore[]
   ): Promise<Set<string>> {
@@ -509,7 +511,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     const stale: string[] = [];
     for (const f of fixed) {
       const was = calloutsFor(f.pid, hole, f.old, oldList);
-      const now = new Set(calloutsFor(f.pid, hole, f.strokes, newList).map((c) => c.text));
+      // Cleared (no new score): everything the old one said goes.
+      const now = new Set(f.strokes == null ? [] : calloutsFor(f.pid, hole, f.strokes, newList).map((c) => c.text));
       for (const c of was) {
         if (now.has(c.text)) {
           posted.add(c.text);
@@ -799,6 +802,50 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         }
       }
     }
+  }
+
+  /**
+   * Take a hole back off the card - scores went in on the wrong hole. Deletes
+   * the group's scores for it, takes back what they posted, and un-publishes
+   * any card total that now has a hole missing.
+   */
+  async function clearHole(hole: number) {
+    const supabase = getSupabaseClient();
+    if (!supabase || confirming) return;
+    setConfirming(true);
+    setError(null);
+    const ids = groupPlayers.map((p) => p.id);
+    const fixed = ids
+      .map((pid) => ({ pid, strokes: null, old: scoreFor(pid, hole) as number }))
+      .filter((f) => f.old != null);
+    const newList = scores.filter((x) => !(x.hole === hole && ids.includes(x.playerId)));
+    const { error: delErr } = await supabase
+      .from("hole_scores")
+      .delete()
+      .eq("round_id", roundId)
+      .eq("hole_number", hole)
+      .in("player_id", ids);
+    if (delErr) {
+      setError(/signed|finished|locked/i.test(delErr.message) ? "This card is signed or the round is finished - an organizer can reopen it." : "Couldn't clear the hole. Try again.");
+      setConfirming(false);
+      return;
+    }
+    try {
+      await retractFixedHole(hole, fixed, scores, newList);
+    } catch {
+      /* non-blocking */
+    }
+    try {
+      await supabase.from("score_entries").delete().eq("round_id", roundId).in("player_id", ids);
+    } catch {
+      /* non-blocking */
+    }
+    setScores(newList);
+    setDraft({});
+    setConfirmedHoles((prev) => prev.filter((h) => h !== hole));
+    setConfirming(false);
+    liveRound.refresh();
+    void load();
   }
 
   /**
@@ -1426,6 +1473,33 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
               Hole {holeIdx < playable.length - 1 ? playable[holeIdx + 1].hole : ""} ›
             </button>
           </div>
+
+          {allInForHole(holeInfo.hole) && !Object.keys(draft).length && !autoPending ? (
+            clearAsk === holeInfo.hole ? (
+              <div className="mt-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-center">
+                <p className="text-[12px] font-black text-red-900">Clear every score on hole {holeInfo.hole} for this group?</p>
+                <div className="mt-2 flex gap-2">
+                  <button type="button" onClick={() => setClearAsk(null)} className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-[12px] font-black text-slate-600">
+                    Keep them
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClearAsk(null);
+                      void clearHole(holeInfo.hole);
+                    }}
+                    className="flex-1 rounded-xl bg-red-700 px-3 py-2 text-[12px] font-black text-white"
+                  >
+                    Clear hole {holeInfo.hole}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setClearAsk(holeInfo.hole)} className="mt-2 w-full text-center text-[12px] font-bold text-slate-400 underline">
+                Entered on the wrong hole? Clear hole {holeInfo.hole}
+              </button>
+            )
+          ) : null}
 
           {autoPending ? (
             <button
