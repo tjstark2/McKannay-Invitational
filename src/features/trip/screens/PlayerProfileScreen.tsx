@@ -216,7 +216,7 @@ export function PlayerProfileScreen({
 
                   <p className="mt-2 text-xs text-slate-500">
                     {teamBall ? (
-                      <>{gameFormat === "scramble" ? "Scramble" : "Alternate shot"} - the side&apos;s ball, so no individual net.</>
+                      <>{gameFormat === "scramble" ? "Scramble" : "Alternate shot"}{" "}- the side&apos;s ball, so no individual net.</>
                     ) : (
                       <>
                         {showFront ? <>Front Net {frontNet === null ? "-" : frontNet.toFixed(1)} · </> : null}

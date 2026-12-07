@@ -79,6 +79,21 @@ export function TournamentSettings({
   const [confirmMode, setConfirmMode] = useState<ScoringMode | null>(null);
   const [voting, setVoting] = useState(true);
   const [endConfirm, setEndConfirm] = useState(false);
+  // Rounds not finished yet. Ending anyway crowns whoever leads on the points
+  // already posted - fine if a round was rained out, but say so first.
+  const [unplayed, setUnplayed] = useState<string[]>([]);
+  useEffect(() => {
+    if (!endConfirm) return;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    void sb
+      .from("rounds")
+      .select("title,round_number,finished_at")
+      .eq("trip_id", tripId)
+      .is("finished_at", null)
+      .order("round_number")
+      .then(({ data }) => setUnplayed(((data ?? []) as { title: string }[]).map((r) => r.title)));
+  }, [endConfirm, tripId]);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -504,6 +519,12 @@ export function TournamentSettings({
               Scoring locks for every player and Trip Wrapped is generated. Nobody can enter or change a score
               until you reopen it.
             </p>
+            {unplayed.length > 0 ? (
+              <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
+                {unplayed.join(", ")} {unplayed.length === 1 ? "isn't" : "aren't"} finished. {unplayed.length === 1 ? "Its" : "Their"}{" "}points
+                won&apos;t count - the champions are decided on the points already posted.
+              </p>
+            ) : null}
             <div className="mt-4 flex gap-2">
               <button
                 type="button"

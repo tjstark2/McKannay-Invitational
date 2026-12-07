@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AD is live on main, SQL run through bundleX.sql.
-Bundle AE (no SQL) is waiting to deploy.
+Everything through Bundle AE is live on main, SQL run through bundleX.sql.
+Bundle AF (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -118,6 +118,35 @@ Bundle AE (no SQL) is waiting to deploy.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AF - retest after AE (no SQL)
+
+Re-ran the AE fixes on prod with a fresh LAB06 (free, 7 players, no hole
+data, then Pro). Confirmed live: blank / "+2" handicaps, organizer with no
+handicap flagged, roster count, start-round warning, free round with an odd
+player finishes, free winners recorded net of strokes with no hole data
+(A, B, B - matches the screens), draws lock with an odd player and say
+"Reds" / "Drawn", moving a player moves them, Defending champions picker,
+"Reds keep the trophy on 3", add-round blocked after ending, leaderboard team
+names, free review copy. LAB03 / LAB04 / LAB05 stored results unchanged.
+
+Found and fixed:
+- CRITICAL: a locked draw often never reached the database. Locking wrote
+  each side of each match separately, and the overlapping delete-then-insert
+  writes let the stale one win - the hat drew TJ v Fin, the database kept TJ v
+  Eve. Each match is now written once with both sides, in turn, and paired to
+  the stored match for the same tee time.
+- Missing spaces: the production compiler drops the space before a bit of text
+  that holds an apostrophe entity right after a {value} ("1 playerwon't",
+  "Set themon the Players tab"). Six places fixed, and a test now fails the
+  build-check if it comes back.
+- Ending a tournament with rounds not finished now says so in the confirm
+  ("Round 2 isn't finished - its points won't count").
+
+Noticed:
+- Ending with a round unplayed still crowns the leader on screen but stores
+  no trip result (series / profile won't count it). The new warning covers
+  it; a rained-out round should be deleted before ending.
 
 ## Bundle AE - the browser test list (no SQL)
 

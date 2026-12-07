@@ -82,6 +82,8 @@ type TripStateContextValue = TripState & {
     index: number,
     playerId: string
   ) => void;
+  /** Both sides of a match in one write - see setMatchPlayers below. */
+  setMatchPlayers: (matchId: string, aPlayers: string[], bPlayers: string[]) => Promise<boolean>;
   updateManualMatchResult: (matchId: string, result: Winner) => void;
   updateScoringSettings: (updates: Partial<ScoringSettings>) => void;
   /** Resolves true once the score is saved, false if the save failed. */
@@ -630,6 +632,17 @@ export function TripStateProvider({
           ),
         }));
         persist((s) => persistMatchPlayers(s, matchId, aPlayers, bPlayers));
+      },
+
+      // A draw sets both sides at once. Doing it with updateMatchPlayer (one
+      // call per side per seat) fired overlapping delete-then-insert writes:
+      // the stale one won, so a locked draw often never reached the database.
+      setMatchPlayers: (matchId, aPlayers, bPlayers) => {
+        setState((current) => ({
+          ...current,
+          matches: current.matches.map((item) => (item.id === matchId ? { ...item, aPlayers, bPlayers } : item)),
+        }));
+        return persist((s) => persistMatchPlayers(s, matchId, aPlayers, bPlayers));
       },
 
       updateManualMatchResult: (matchId, result) => {

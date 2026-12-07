@@ -227,7 +227,7 @@ export function GroupBuilder({
       ) : null}
       {singlesExtra > 0 ? (
         <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-900">
-          {teamCounts.a} v {teamCounts.b} in singles: {singlesExtra} player{singlesExtra === 1 ? "" : "s"} won&apos;t have an opponent and play for the net board only. Add a bonus net game in step 2 to give them points to play for.
+          {teamCounts.a} v {teamCounts.b} in singles: {singlesExtra} player{singlesExtra === 1 ? "" : "s"}{" "}won&apos;t have an opponent and play for the net board only. Add a bonus net game in step 2 to give them points to play for.
         </p>
       ) : null}
       <p className="text-[11.5px] leading-4 text-slate-500">
@@ -382,7 +382,7 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
                       </p>
                       {m.aPlayers.length !== m.bPlayers.length && Math.min(m.aPlayers.length, m.bPlayers.length) === 1 ? (
                         <p className="text-[11.5px] font-bold text-amber-800">
-                          {name((m.aPlayers.length === 1 ? m.aPlayers : m.bPlayers)[0])} plays alone against the pair&apos;s{" "}
+                          {name((m.aPlayers.length === 1 ? m.aPlayers : m.bPlayers)[0])}{" "}plays alone against the pair&apos;s{" "}
                           {g.format === "scramble" || g.format === "alternate_shot" ? "team ball" : "better ball"} - the odd number out.
                         </p>
                       ) : null}

@@ -455,7 +455,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
               return missing.length > 0 ? (
                 <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
                   {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no handicap yet and will play off scratch (0). Set
-                  {missing.length === 1 ? " it" : " them"} on the Players tab first if that&apos;s not right.
+                  {missing.length === 1 ? " it" : " them"}{" "}on the Players tab first if that&apos;s not right.
                 </p>
               ) : null;
             })()}

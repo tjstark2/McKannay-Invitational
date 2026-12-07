@@ -121,7 +121,7 @@ export function SideGamesEditor({
                 </div>
                 {kind === "skins" && g.points === "per_skin" ? (
                   <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold leading-4 text-amber-900">
-                    Heads up: that&apos;s up to a point per hole{g.scope === "group" ? " in every tee time" : ""} - usually more than the round&apos;s matches. Most groups keep skins as bragging rights.
+                    Heads up: that&apos;s up to a point per hole{g.scope === "group" ? " in every tee time" : ""}{" "}- usually more than the round&apos;s matches. Most groups keep skins as bragging rights.
                   </p>
                 ) : null}
                 {kind === "skins" ? (

@@ -70,7 +70,7 @@ export function SetMatchupsScreen({
   initialRoundId?: string;
   onClose: () => void;
 }) {
-  const { trip, rounds, matches, players, teams, courses, updateMatchPlayer } = useTripState();
+  const { trip, rounds, matches, players, teams, courses, setMatchPlayers } = useTripState();
   const { user } = useAuth();
 
   const [roundId, setRoundId] = useState<string | null>(initialRoundId ?? null);
@@ -400,10 +400,34 @@ export function SetMatchupsScreen({
     setBusy(true);
     setError(null);
     // Write both sides of each match (Manual leaves A unchanged; Auto-Balance re-pairs both).
-    roundMatches.forEach((m, i) => {
-      realBoard[i].a.forEach((pid, slot) => updateMatchPlayer(m.id, "A", slot, pid));
-      realBoard[i].b.forEach((pid, slot) => updateMatchPlayer(m.id, "B", slot, pid));
-    });
+    // Pair each drawn match with the stored match for the SAME tee time
+    // (labels are "8:00 AM", "8:00 AM #2"...), so nobody is written into a
+    // group they aren't teeing off with. Falls back to board order.
+    const byTime = new Map<string, typeof roundMatches>();
+    for (const m of [...roundMatches].sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }))) {
+      const k = m.label.replace(/\s*#\d+$/, "");
+      byTime.set(k, [...(byTime.get(k) ?? []), m]);
+    }
+    let pairs: { id: string; a: string[]; b: string[] }[] = [];
+    for (const slot of slots) {
+      const drawn = realBoard.filter((d) => d.teeTimeId === slot.teeTimeId);
+      const stored = byTime.get(slot.label) ?? [];
+      if (drawn.length !== stored.length) {
+        pairs = [];
+        break;
+      }
+      drawn.forEach((d, i) => pairs.push({ id: stored[i].id, a: d.a, b: d.b }));
+    }
+    if (pairs.length !== roundMatches.length) pairs = roundMatches.map((m, i) => ({ id: m.id, a: realBoard[i].a, b: realBoard[i].b }));
+    // One write per match, both sides together, one after another.
+    for (const pr of pairs) {
+      const ok = await setMatchPlayers(pr.id, pr.a, pr.b);
+      if (!ok) {
+        setBusy(false);
+        setError("Couldn't save the matchups. Try again.");
+        return;
+      }
+    }
     const supabase = getSupabaseClient();
     if (supabase) {
       const res = await saveDraw(supabase, {
@@ -929,7 +953,7 @@ export function SetMatchupsScreen({
                     Not in a tee time
                   </p>
                   <p className="mt-0.5 text-[13px] leading-5 text-amber-900">
-                    {unseated.map(nameOf).join(", ")} - add them to a tee time on
+                    {unseated.map(nameOf).join(", ")}{" "}- add them to a tee time on
                     the Rounds tab and they&apos;ll be dealt in.
                   </p>
                 </div>
