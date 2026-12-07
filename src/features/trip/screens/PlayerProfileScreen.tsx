@@ -140,6 +140,22 @@ export function PlayerProfileScreen({
               const round = rounds.find((item) => item.id === score.roundId);
               if (!round) return null;
 
+              // A scramble or alternate shot score is the side's ball, not
+              // this player's: a net off their own handicap (75 - 40 = "-37 to
+              // par") was nonsense. Same rule as the leaderboard.
+              const gameFormat = round.gameOf?.[player.id]?.format ?? round.format;
+              const teamBall =
+                (gameFormat === "scramble" || gameFormat === "alternate_shot") &&
+                matches.some(
+                  (m) =>
+                    m.roundId === round.id &&
+                    ((m.aPlayers.includes(player.id) && m.aPlayers.length > 1) ||
+                      (m.bPlayers.includes(player.id) && m.bPlayers.length > 1))
+                );
+              // Front nine numbers are for totals rounds over 18 - a 9-hole
+              // round has no front, and hole-by-hole rounds have the real net.
+              const showFront = !round.holeByHole && round.holesCount !== 9;
+
               const frontNet = hasFrontNineScore(score)
                 ? frontNineNetScore(
                     player,
@@ -188,15 +204,25 @@ export function PlayerProfileScreen({
                       <p className="font-black">
                         {score.grossScore ?? "In Progress"}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        Front: {score.frontNineScore ?? "-"}
-                      </p>
+                      {showFront ? (
+                        <p className="text-xs text-slate-500">
+                          Front: {score.frontNineScore ?? "-"}
+                        </p>
+                      ) : round.holesCount === 9 ? (
+                        <p className="text-xs text-slate-500">9 holes</p>
+                      ) : null}
                     </div>
                   </div>
 
                   <p className="mt-2 text-xs text-slate-500">
-                    Front Net {frontNet === null ? "-" : frontNet.toFixed(1)} ·
-                    Final Net {net ?? "-"} · {formatPlusMinus(netToPar)} to par
+                    {teamBall ? (
+                      <>{gameFormat === "scramble" ? "Scramble" : "Alternate shot"} - the side&apos;s ball, so no individual net.</>
+                    ) : (
+                      <>
+                        {showFront ? <>Front Net {frontNet === null ? "-" : frontNet.toFixed(1)} · </> : null}
+                        Net {net ?? "-"} · {formatPlusMinus(netToPar)} to par
+                      </>
+                    )}
                   </p>
                 </div>
               );

@@ -526,6 +526,61 @@ async function totalsHandicaps(admin: SupabaseClient, trip: Trip, setup: RoundSe
  * stored trip result (series page, profiles) only ever saw net-score rounds.
  * Results an organizer set by hand are left alone.
  */
+/**
+ * A free (totals) round as the watch-from-home board shows it: each matchup's
+ * side totals net of strokes, and each player's net to par from their total.
+ */
+export async function totalsBoard(
+  admin: SupabaseClient,
+  trip: Trip,
+  setup: RoundSetup,
+  players: PlayerRow[]
+): Promise<{
+  matches: { aIds: string[]; bIds: string[]; aNet: number | null; bNet: number | null; winner: "A" | "B" | "T" | null }[];
+  rows: { playerId: string; gross: number; netToPar: number }[];
+}> {
+  const [gsRes, mRes, seRes, hRes] = await Promise.all([
+    admin.from("group_scores").select("match_id,side,gross_score").eq("round_id", setup.id),
+    admin.from("matches").select("id,manual_result,match_players(player_id,side)").eq("round_id", setup.id),
+    admin.from("score_entries").select("player_id,gross_score").eq("round_id", setup.id),
+    setup.courseId ? admin.from("course_holes").select("hole_number,par").eq("course_id", setup.courseId) : Promise.resolve({ data: [] }),
+  ]);
+  const hcps = await totalsHandicaps(admin, trip, setup, players);
+  const holesCount = (setup.holesCount === 9 ? 9 : 18) as 9 | 18;
+  const holes = ((hRes.data ?? []) as { hole_number: number; par: number }[]).filter((h) =>
+    holesCount === 18 ? true : setup.nine === "back" ? h.hole_number >= 10 : h.hole_number <= 9
+  );
+  const par = holes.reduce((sum, h) => sum + Number(h.par), 0) || (holesCount === 9 ? 36 : 72);
+  const gs = (gsRes.data ?? []) as { match_id: string; side: string; gross_score: number | null }[];
+  const matches = ((mRes.data ?? []) as { id: string; manual_result: string | null; match_players: { player_id: string; side: string }[] }[]).map((m) => {
+    const aIds = m.match_players.filter((x) => x.side === "A").map((x) => x.player_id);
+    const bIds = m.match_players.filter((x) => x.side === "B").map((x) => x.player_id);
+    const a = gs.find((g) => g.match_id === m.id && g.side === "A")?.gross_score ?? null;
+    const b = gs.find((g) => g.match_id === m.id && g.side === "B")?.gross_score ?? null;
+    const first = hcps.get(aIds[0] ?? "");
+    const hs = (ids: string[]) => ids.map((id) => hcps.get(id)?.h).filter((x): x is NonNullable<typeof x> => !!x);
+    const st = first ? sideStrokesForTotals(first.format, hs(aIds), hs(bIds), holesCount, first.pct) : { a: 0, b: 0 };
+    const aNet = a == null ? null : a - st.a;
+    const bNet = b == null ? null : b - st.b;
+    const winner =
+      m.manual_result === "A" || m.manual_result === "B" || m.manual_result === "T"
+        ? (m.manual_result as "A" | "B" | "T")
+        : aNet != null && bNet != null
+          ? aNet < bNet ? "A" : bNet < aNet ? "B" : "T"
+          : null;
+    return { aIds, bIds, aNet, bNet, winner };
+  });
+  const rows = ((seRes.data ?? []) as { player_id: string; gross_score: number | null }[])
+    .filter((e) => e.gross_score != null)
+    .map((e) => ({
+      playerId: e.player_id,
+      gross: Number(e.gross_score),
+      netToPar: Number(e.gross_score) - (hcps.get(e.player_id)?.h.ph ?? 0) - par,
+    }))
+    .sort((x, y) => x.netToPar - y.netToPar);
+  return { matches, rows };
+}
+
 async function recordTotalsResults(admin: SupabaseClient, trip: Trip, setup: RoundSetup, players: PlayerRow[]): Promise<void> {
   try {
     const [gsRes, mRes] = await Promise.all([

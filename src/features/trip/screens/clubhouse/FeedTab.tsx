@@ -86,10 +86,13 @@ export function FeedTab({ onRead }: { onRead?: () => void }) {
   const callouts = useMemo(
     () =>
       messages
-        .filter((m) => m.kind === "callout" && !m.parentId)
+        // A callout taken back (the hole was fixed) leaves the feed.
+        .filter((m) => m.kind === "callout" && !m.parentId && !m.deletedAt)
+        // A deleted round's moments go with it (they hung on with no round).
+        .filter((m) => !m.roundId || rounds.some((r) => r.id === m.roundId))
         .filter((m) => roundFilter === "all" || m.roundId === roundFilter)
         .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    [messages, roundFilter]
+    [messages, roundFilter, rounds]
   );
 
   const commentsFor = (id: string) =>

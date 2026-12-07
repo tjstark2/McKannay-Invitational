@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle Y2 is live on main, SQL run through bundleX.sql.
-Bundle Z (no SQL) is waiting to deploy.
+Everything through Bundle Z is live on main, SQL run through bundleX.sql.
+Bundle AA (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,41 @@ Bundle Z (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle Z - second test run: free rounds, 16-player dress rehearsal (no SQL)
+## Bundle AA - what everyone else sees (no SQL)
+
+A live 16-player round (LAB04 Round 6) checked on every screen a score shows
+up, for matches I'm not in: Home, Standings live board, skins board, Match
+Center and each match page, other groups' scorecards, player cards, the
+Clubhouse feed, the public watch link, profiles and Wrapped. Every number
+agreed across screens and with the answer key, at the turn and at the finish.
+What turned up:
+
+- [ ] A fixed hole left the old story up for everyone: fix a mistyped 2 to a
+      5 and the Clubhouse kept "EAGLE. Eli just poured one in", the eagle
+      could still take over other people's screens, a mistyped 8 left the
+      snowman hat on the player's avatar for the rest of the trip, and the
+      feed kept a lead change that never happened. Fixing a hole now takes
+      those back (pushes already sent can't be recalled).
+- [ ] Deleted feed posts showed as "Message deleted" cards, and a deleted
+      round's moments stayed in the feed with no round - both now leave.
+- [ ] Watch link for free tournaments was blank all round ("No round under
+      way yet"). It now shows each matchup's net totals and who won, and net
+      to par for individual net. Points show 2.67 like the app (was 2.7).
+- [ ] Watch link: players level on net to par show T1, not 1, 2, 3.
+- [ ] Player cards: a scramble round showed "Final Net 35 - -37 to par" (the
+      team's ball minus your own handicap). Now "Scramble - the side's ball,
+      so no individual net". 9-hole rounds no longer show a "Front" and a
+      halved "Front net"; hole-by-hole rounds drop the front-nine net.
+- [ ] Looking at another group's card, How it works said "Your match" - now
+      "This match". Match Center cards said LIVE twice.
+
+### Still to test
+
+- [ ] The member view (Test1): needs TJ to switch accounts - Standings,
+      Match Center, another group's match page, Clubhouse, player cards.
+- [ ] Clearing a score on the scorecard; two rounds live at the same time.
+
+## Bundle Z - second test run: free rounds, 16-player dress rehearsal (no SQL) - DEPLOYED 7 Dec 2026
 
 Ran on prod after Y2: LAB03 (free) four rounds to the champion screen, and
 LAB04 (Pro, 16 players, 2 courses, 5 tees) five rounds checked number for

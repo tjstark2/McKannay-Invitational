@@ -17,7 +17,7 @@ import {
   standingFromHoles,
 } from "@/features/trip/scoring/matchMoments";
 import { recordMoment, clearSnowman } from "@/lib/supabase/moments";
-import { sendMessage } from "@/lib/supabase/clubhouse";
+import { sendMessage, deleteMessage } from "@/lib/supabase/clubhouse";
 import { authedPost, notify } from "@/lib/notify";
 import { dequeueScore, enqueueScore, pendingScores } from "@/lib/offlineScores";
 import { useOfflineScores } from "@/features/trip/scoring/useOfflineScores";
@@ -454,10 +454,122 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
    * push that could not be taken back, and correcting the score left the
    * leaderboard showing the old one.
    */
+  /** Lead changes / turn moments a hole produces for one match. */
+  function matchMomentsFor(m: (typeof myMatches)[number], list: HoleScore[], hole: number) {
+    const before = withScores(list.filter((x) => x.hole !== hole));
+    const after = withScores(list);
+    if (!before || !after) return [];
+    const b = matchState(before, m);
+    const a = matchState(after, m);
+    // Nassau is match play too: lead changes count.
+    if (a.style === "stroke" || a.thru <= b.thru) return [];
+    const nameOf = (id: string) => players.find((x) => x.id === id)?.name ?? "";
+    const teamAName = m.aPlayers.map(nameOf).join(" & ");
+    const teamBName = m.bPlayers.map(nameOf).join(" & ");
+    return [
+      detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole, (b.status === "live" || b.status === "dormie") && (a.status === "halved" || a.status === "final" || a.status === "won")),
+      detectCloseAtTurn(a.thru, a.standing, teamAName, teamBName),
+    ].filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }
+
+  /** The callouts one player's score on a hole produces (credited to the pair on a shared ball). */
+  function calloutsFor(pid: string, hole: number, strokes: number, list: HoleScore[]): Callout[] {
+    const par = playable.find((h) => h.hole === hole)?.par;
+    const who = players.find((p) => p.id === pid);
+    if (!par || !who) return [];
+    const sideIds = isSideBall
+      ? (() => {
+          const m = myMatches.find((x) => x.aPlayers.includes(pid) || x.bPlayers.includes(pid));
+          return m ? (m.aPlayers.includes(pid) ? m.aPlayers : m.bPlayers) : [pid];
+        })()
+      : [pid];
+    const name = sideIds.length > 1 ? sideIds.map((id) => players.find((x) => x.id === id)?.name ?? "").filter(Boolean).join(" & ") : who.name;
+    const mine = list
+      .filter((x) => x.playerId === pid && x.hole !== hole)
+      .map((x) => ({ hole: x.hole, par: playable.find((h) => h.hole === x.hole)?.par ?? 4, strokes: x.strokes }));
+    return detectCallouts({ playerName: name, hole, par, strokes, roundScores: [...mine, { hole, par, strokes }] });
+  }
+
+  /**
+   * A hole was fixed after it went in. Take back what the old score said and
+   * the new one doesn't: the feed post ("Leo snowmanned hole 13"), the
+   * moment behind the takeover and the snowman hat, and a lead change that
+   * never happened. Pushes already sent can't be recalled. Returns what the
+   * old score posted, so the new one doesn't post the same line twice.
+   */
+  async function retractFixedHole(
+    hole: number,
+    fixed: { pid: string; strokes: number; old: number }[],
+    oldList: HoleScore[],
+    newList: HoleScore[]
+  ): Promise<Set<string>> {
+    const posted = new Set<string>();
+    const supabase = getSupabaseClient();
+    if (!supabase || fixed.length === 0) return posted;
+    const stale: string[] = [];
+    for (const f of fixed) {
+      const was = calloutsFor(f.pid, hole, f.old, oldList);
+      const now = new Set(calloutsFor(f.pid, hole, f.strokes, newList).map((c) => c.text));
+      for (const c of was) {
+        if (now.has(c.text)) {
+          posted.add(c.text);
+          continue;
+        }
+        stale.push(c.text);
+        if (c.level === "takeover" || c.snowman) {
+          try {
+            await supabase
+              .from("round_moments")
+              .update({ active: false })
+              .eq("round_id", roundId)
+              .eq("player_id", f.pid)
+              .eq("hole", hole)
+              .eq("kind", c.key);
+          } catch {
+            /* non-blocking */
+          }
+          if (c.snowman && typeof window !== "undefined") window.dispatchEvent(new Event("tb-snowmen-changed"));
+        }
+      }
+    }
+    for (const m of myMatches) {
+      const was = matchMomentsFor(m, oldList, hole);
+      const now = new Set(matchMomentsFor(m, newList, hole).map((mo) => mo.text));
+      for (const mo of was) {
+        if (now.has(mo.text)) posted.add(mo.text);
+        else stale.push(mo.text);
+      }
+    }
+    if (stale.length > 0) {
+      try {
+        const { data } = await supabase
+          .from("trip_messages")
+          .select("id,body")
+          .eq("trip_id", trip.id)
+          .eq("round_id", roundId)
+          .eq("hole", hole)
+          .eq("kind", "callout")
+          .is("deleted_at", null)
+          .in("body", stale);
+        for (const row of (data ?? []) as { id: string }[]) {
+          try {
+            await deleteMessage(supabase, row.id);
+          } catch {
+            /* someone else's post and not an organizer - leave it */
+          }
+        }
+      } catch {
+        /* non-blocking */
+      }
+    }
+    return posted;
+  }
+
   async function runHoleEffects(
     hole: number,
     entered: { pid: string; strokes: number; wasScored: boolean }[],
-    listAfter: HoleScore[]
+    listAfter: HoleScore[],
+    skipTexts?: Set<string>
   ) {
     const bigMoments: Callout[] = [];
     const supabase = getSupabaseClient();
@@ -545,7 +657,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         par,
         strokes,
         roundScores: [...mine, { hole, par, strokes }],
-      });
+      }).filter((c) => !(skipTexts?.has(c.text) ?? false));
       const big =
         events.find((c) => c.level === "takeover") ??
         events.find((c) => c.level === "celebrate");
@@ -631,17 +743,8 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     const after = withScores(listAfter);
     if (before && after) {
       for (const m of myMatches) {
-        const b = matchState(before, m);
-        const a = matchState(after, m);
-        // Nassau is match play too: lead changes count.
-        if (a.style === "stroke" || a.thru <= b.thru) continue;
-        const nameOf = (id: string) => players.find((x) => x.id === id)?.name ?? "";
-        const teamAName = m.aPlayers.map(nameOf).join(" & ");
-        const teamBName = m.bPlayers.map(nameOf).join(" & ");
-        const moments = [
-          detectLeadChange(b.standing, a.standing, teamAName, teamBName, hole, (b.status === "live" || b.status === "dormie") && (a.status === "halved" || a.status === "final" || a.status === "won")),
-          detectCloseAtTurn(a.thru, a.standing, teamAName, teamBName),
-        ].filter((x): x is NonNullable<typeof x> => Boolean(x));
+        // A fixed hole whose moment didn't change was already posted.
+        const moments = matchMomentsFor(m, listAfter, hole).filter((mo) => !(skipTexts?.has(mo.text) ?? false));
         // Lead changes and the turn matter to the people in this match - the
         // feed tells everyone else. (Every match used to buzz every phone.)
         const inMatch = players
@@ -746,7 +849,13 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       const effects = isSideBall
         ? changed.filter((e) => myMatches.some((m) => m.aPlayers[0] === e.pid || m.bPlayers[0] === e.pid))
         : changed;
-      await runHoleEffects(hole, effects.length ? effects : changed, listAfter);
+      // Fixing a hole that already went in: take back what the old score said.
+      const fixed = (effects.length ? effects : changed)
+        .filter((e) => e.wasScored)
+        .map((e) => ({ pid: e.pid, strokes: e.strokes, old: scoreFor(e.pid, hole) as number }))
+        .filter((f) => f.old != null);
+      const alreadyPosted = fixed.length > 0 ? await retractFixedHole(hole, fixed, scores, listAfter) : undefined;
+      await runHoleEffects(hole, effects.length ? effects : changed, listAfter, alreadyPosted);
     }
     setConfirming(false);
     setConfirmedHoles((prev) => (prev.includes(hole) ? prev : [...prev, hole]));

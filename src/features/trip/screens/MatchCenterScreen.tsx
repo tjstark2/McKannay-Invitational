@@ -463,7 +463,8 @@ export function MatchCenterScreen({
                   return (
                     <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#f3efe6] px-3 py-2">
                       <span className="rounded-full bg-fairway-900 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white">
-                        Live
+                        {/* The card's pill already says Live. */}
+                        Now
                       </span>
                       <span className="flex-1 text-[13px] font-black text-ink">
                         {/* A Nassau shows every leg and press, not just the overall. */}

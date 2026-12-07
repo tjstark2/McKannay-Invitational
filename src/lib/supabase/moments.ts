@@ -44,6 +44,8 @@ export async function loadUnseenMoments(
     .select("id,player_id,kind,hole,body")
     .eq("trip_id", tripId)
     .in("kind", ["ace", "albatross", "eagle"])
+    // Taken back when the hole was fixed (a mistyped 2): don't take over anyone's screen.
+    .eq("active", true)
     // Only fresh ones: a moment from two days ago isn't news any more.
     .gte("created_at", new Date(Date.now() - 36 * 3600000).toISOString())
     .order("created_at", { ascending: false })

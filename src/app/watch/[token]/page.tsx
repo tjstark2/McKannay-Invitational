@@ -25,7 +25,8 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
 }
 
 const toPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
-const pts = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
+// Same as the app: 2.67, not 2.7 (a shared net point is a third).
+const pts = (n: number) => (Number.isInteger(n) ? `${n}` : `${Math.round(n * 100) / 100}`);
 const TEAM = { A: "#e5484d", B: "#3b82f6" } as const;
 
 /**
@@ -110,7 +111,16 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
                     round.netScore && r.share > 0 ? "bg-emerald-50 ring-1 ring-emerald-200" : "bg-white"
                   }`}
                 >
-                  <span className="w-5 text-[13px] font-black text-slate-400">{i + 1}</span>
+                  <span className="w-6 text-[13px] font-black text-slate-400">
+                    {(() => {
+                      // Level on net to par shares the place ("T1"), unless it's an
+                      // individual net round, where the countback has split them.
+                      if (round.netScore) return i + 1;
+                      const first = round.rows.findIndex((x) => x.netToPar === r.netToPar);
+                      const tied = round.rows.filter((x) => x.netToPar === r.netToPar).length > 1;
+                      return `${tied ? "T" : ""}${first + 1}`;
+                    })()}
+                  </span>
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.team ? TEAM[r.team] : "#cbd5e1" }} />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-black text-ink">{r.name}</span>
                   <span className="text-[12px] font-bold text-slate-400">{r.complete ? "F" : `thru ${r.thru}`}</span>

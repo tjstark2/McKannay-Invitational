@@ -133,7 +133,10 @@ export function RoundHowItWorks({
 
             {mine && mine.aPlayers.length && mine.bPlayers.length ? (
               <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">
-                <p className="text-xs font-black uppercase tracking-wide text-slate-500">Your match</p>
+                <p className="text-xs font-black uppercase tracking-wide text-slate-500">
+                  {/* An organizer looking at another group's card isn't in this match. */}
+                  {myPlayerId && [...mine.aPlayers, ...mine.bPlayers].includes(myPlayerId) ? "Your match" : "This match"}
+                </p>
                 <p className="mt-1 text-[14px] font-black text-ink">
                   {mine.aPlayers.map(nameOf).join(" & ")} vs {mine.bPlayers.map(nameOf).join(" & ")}
                 </p>

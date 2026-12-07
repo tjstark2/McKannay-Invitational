@@ -4,7 +4,7 @@
 // Nobody's email, handicap index, chat or photos.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { computeTripResult, enginePlayers, type PlayerRow, type Trip } from "@/lib/server/roundEngine";
+import { computeTripResult, enginePlayers, totalsBoard, type PlayerRow, type Trip } from "@/lib/server/roundEngine";
 import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { loadRoundInput } from "@/lib/supabase/roundInput";
 import { computeRound, leader, matchHeadline } from "@/features/trip/scoring/engine";
@@ -88,6 +88,41 @@ export async function loadWatchBoard(admin: SupabaseClient, token: string): Prom
         }),
       };
     }
+  }
+
+  // Free tournaments enter totals, not holes: show each matchup's net totals
+  // and, for individual net, everyone's net to par. (The board was blank -
+  // "No round under way yet" - through a whole free round.)
+  if (!round && focus && trip.scoring_mode !== "hole_by_hole") {
+    const board = await totalsBoard(admin, trip, focus, players);
+    const netScore = focus.format === "net_score";
+    const holes = focus.holesCount === 9 ? 9 : 18;
+    round = {
+      title: focus.title || `Round ${focus.roundNumber}`,
+      live: Boolean(live),
+      netScore,
+      rows: board.rows.map((r) => ({
+        name: nameOf(r.playerId),
+        team: teamOf(r.playerId),
+        thru: holes,
+        netToPar: r.netToPar,
+        complete: true,
+        share: 0,
+      })),
+      matches: board.matches.map((m) => {
+        const a = m.aIds.map(nameOf).join(" & ");
+        const b = m.bIds.map(nameOf).join(" & ");
+        const net = m.aNet != null && m.bNet != null ? ` (net ${m.aNet} - ${m.bNet})` : "";
+        return {
+          a,
+          b,
+          label: "",
+          headline: m.winner === "A" ? `${a} won${net}` : m.winner === "B" ? `${b} won${net}` : m.winner === "T" ? `Tied${net}` : "Waiting on totals",
+          leader: m.winner === "A" || m.winner === "B" ? m.winner : null,
+          thru: 0,
+        };
+      }),
+    };
   }
 
   const teamName = (code: "A" | "B") => teamsList.find((x) => x.code === code)?.name || `Team ${code}`;
