@@ -278,7 +278,14 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
       const loaded = await loadRoundInput(sb, tripId, round, players);
       if (off) return;
       if (!loaded) {
-        setProblem(round.courseId ? "Add the course's holes (par and stroke index) on the Courses tab to see strokes." : "Pick a course to see the strokes.");
+        setProblem(
+          !round.courseId
+            ? "Pick a course to see the strokes."
+            : holeByHole
+              ? "Add the course's holes (par and stroke index) on the Courses tab to see strokes."
+              : // Totals rounds don't need holes to score - only this preview does.
+                "Strokes come off each player's total, so this round is ready. Add the course's holes on the Courses tab to preview them here."
+        );
         setData(null);
         return;
       }

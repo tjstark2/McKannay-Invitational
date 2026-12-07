@@ -170,7 +170,7 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
                       ) : null}
                     </p>
                     <p className="text-[11.5px] font-bold text-slate-400">
-                      {[r.dateLabel, r.holesCount === 9 ? "9 holes" : "18 holes", state?.pointsAvailable ? `${state.pointsAvailable} pts` : null].filter(Boolean).join(" · ")}
+                      {[r.dateLabel, r.holesCount === 9 ? "9 holes" : "18 holes", state?.pointsAvailable ? `${state.pointsAvailable} ${state.pointsAvailable === 1 ? "pt" : "pts"}` : null].filter(Boolean).join(" · ")}
                     </p>
                     {unique.length === 0 ? <p className="mt-1 text-[12.5px] text-slate-500">Game not set yet.</p> : null}
                     {unique.map((g, i) => (

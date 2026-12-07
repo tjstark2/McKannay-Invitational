@@ -389,7 +389,11 @@ export function SetMatchupsScreen({
   }
 
 
-  const countMismatch = board.length !== roundMatches.length;
+  // With uneven sides the board shows the odd player out as "Nobody v Fin" -
+  // that's not a match, so it doesn't count. Counting it read as "the roster
+  // changed" and locked every draw with an odd number of players.
+  const realBoard = board.filter((m) => m.a.length > 0 && m.b.length > 0);
+  const countMismatch = realBoard.length !== roundMatches.length;
 
   async function lock() {
     if (busy || !round || countMismatch) return;
@@ -397,8 +401,8 @@ export function SetMatchupsScreen({
     setError(null);
     // Write both sides of each match (Manual leaves A unchanged; Auto-Balance re-pairs both).
     roundMatches.forEach((m, i) => {
-      board[i].a.forEach((pid, slot) => updateMatchPlayer(m.id, "A", slot, pid));
-      board[i].b.forEach((pid, slot) => updateMatchPlayer(m.id, "B", slot, pid));
+      realBoard[i].a.forEach((pid, slot) => updateMatchPlayer(m.id, "A", slot, pid));
+      realBoard[i].b.forEach((pid, slot) => updateMatchPlayer(m.id, "B", slot, pid));
     });
     const supabase = getSupabaseClient();
     if (supabase) {
@@ -407,7 +411,7 @@ export function SetMatchupsScreen({
         roundId: round.id,
         method: method ?? "manual",
         runBy: user?.id ?? null,
-        matches: board,
+        matches: realBoard,
         posted: true,
       });
       if (!res.ok) {
@@ -753,7 +757,9 @@ export function SetMatchupsScreen({
                   {sel === null ? "Tap a match, then another to swap" : "Tap another match to swap"}
                 </span>
               ) : (
-                <span className="text-[13px] font-bold text-slate-400">Paired for fairness</span>
+                <span className="text-[13px] font-bold text-slate-400">
+                  {method === "autobalance" ? "Paired for fairness" : "Drawn - tap two players to swap"}
+                </span>
               )}
             </div>
 
@@ -788,8 +794,8 @@ export function SetMatchupsScreen({
 
             {countMismatch && roundMatches.length > 0 ? (
               <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                The roster changed since this round&apos;s matches were built. Rebuild the round&apos;s
-                format in Admin, then set the matchups.
+                The players changed since this round&apos;s matches were built. Rebuild the groups
+                in Manage, Rounds, then set the matchups.
               </div>
             ) : null}
 
@@ -968,7 +974,7 @@ export function SetMatchupsScreen({
               <button
                 type="button"
                 onClick={lock}
-                disabled={busy || countMismatch || board.length === 0}
+                disabled={busy || countMismatch || realBoard.length === 0}
                 className="flex-1 rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white disabled:opacity-50"
               >
                 {busy ? "Saving…" : "Lock the board ▸"}

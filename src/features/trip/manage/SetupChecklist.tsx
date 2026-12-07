@@ -101,7 +101,10 @@ export function SetupChecklist({ tripId, onGo, refreshKey = 0 }: { tripId: strin
       key: "courses",
       label: "Courses",
       ok: courseIds.length > 0 && badCourses.length === 0,
-      detail: courseIds.length === 0 ? "Add a course and pick it for each round" : badCourses.length ? `${courseIds.length === 1 ? "The course" : "Courses:"} ${courseNeeds.join("; ")}` : "Hole data and tees in",
+      detail: courseIds.length === 0 ? "Add a course and pick it for each round" : badCourses.length ? `${courseIds.length === 1 ? "The course" : "Courses:"} ${courseNeeds.join("; ")}` : holeByHole
+            ? "Hole data and tees in"
+            : // Free rounds score totals, so holes aren't needed - but don't claim they're in.
+              "Tees in - hole pars only matter for hole-by-hole scoring",
       tab: "courses",
     });
     for (const r of setups.filter((x) => !x.finishedAt)) {

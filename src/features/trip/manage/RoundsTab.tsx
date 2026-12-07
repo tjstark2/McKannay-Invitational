@@ -98,6 +98,9 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   // Hole-by-hole rounds can't score without a full card, so the start gate is
   // stricter for those trips.
   const [holeByHole, setHoleByHole] = useState(false);
+  // An ended tournament has crowned its champions - a new round there would
+  // add points after the result is recorded, with no warning.
+  const [ended, setEnded] = useState(false);
   // Starting or finishing a round tells all ten players, so both ask first.
   const [confirmStart, setConfirmStart] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState<string | null>(null);
@@ -131,6 +134,8 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     setRoster(ros);
     setCourses(cs);
     setHoleByHole(settings?.scoringMode === "hole_by_hole");
+    const { data: tripRow } = await supabase.from("trips").select("wrapped_at").eq("id", tripId).maybeSingle();
+    setEnded(Boolean((tripRow as { wrapped_at?: string | null } | null)?.wrapped_at));
     const { data: tn } = await supabase.from("teams").select("code,name").eq("trip_id", tripId);
     const names = { A: "Team A", B: "Team B" };
     for (const t of (tn ?? []) as { code: string; name: string | null }[]) {
@@ -163,9 +168,18 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
         const m = ms.find((x) => x.id === g.match_id);
         for (const mp of m?.match_players ?? []) if (mp.side === g.side) scored.add(mp.player_id);
       }
+      // A totals (free) round only takes scores per match side, so a player in
+      // a tee time with no match - the odd one out in 3 v 4 singles - has
+      // nowhere to enter a score. Counting them meant "1 of 7 players has no
+      // score" and the round could never be finished.
+      const inAMatch = new Set(ms.flatMap((m) => m.match_players.map((mp) => mp.player_id)));
+      const expectedHere =
+        settings?.scoringMode !== "hole_by_hole" && ms.length > 0
+          ? r.teeTimes.reduce((n, t) => n + t.playerIds.filter((id) => inAMatch.has(id)).length, 0)
+          : expected;
       state[r.id] = {
-        withScores: scored.size,
-        expected,
+        withScores: [...scored].filter((id) => expectedHere === expected || inAMatch.has(id)).length,
+        expected: expectedHere,
         signed: ((signed ?? []) as unknown[]).length,
       };
     }
@@ -430,6 +444,18 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                 <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
                   {other.map((x) => x.title).join(" and ")} {other.length === 1 ? "is" : "are"} still live - both stay open
                   until you finish them.
+                </p>
+              ) : null;
+            })()}
+            {(() => {
+              // Nobody was warned that a player with no handicap plays off
+              // scratch - the round started and their strokes were simply 0.
+              const inRound = new Set(startTarget.teeTimes.flatMap((t) => t.playerIds));
+              const missing = roster.filter((p) => inRound.has(p.id) && p.noHandicap).map((p) => p.name);
+              return missing.length > 0 ? (
+                <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
+                  {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no handicap yet and will play off scratch (0). Set
+                  {missing.length === 1 ? " it" : " them"} on the Players tab first if that&apos;s not right.
                 </p>
               ) : null;
             })()}
@@ -969,6 +995,16 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                                     onClick={async () => {
                                       const sb = getSupabaseClient(); if (!sb) return;
                                       const next = inGroup ? t.playerIds.filter((x) => x !== p.id) : [...t.playerIds, p.id];
+                                      // "Move" means move: adding someone to this group takes
+                                      // them out of the one they were in. Before, they ended up
+                                      // in both - two cards for one player.
+                                      if (!inGroup) {
+                                        for (const other of r.teeTimes) {
+                                          if (other.id !== t.id && other.playerIds.includes(p.id)) {
+                                            await setTeeTimePlayers(sb, other.id, other.playerIds.filter((x) => x !== p.id));
+                                          }
+                                        }
+                                      }
                                       await setTeeTimePlayers(sb, t.id, next); refresh();
                                     }}
                                     className={`rounded-full px-2 py-1 text-[12px] font-black ${
@@ -1103,6 +1139,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
       <button type="button"
         onClick={async () => {
           const sb = getSupabaseClient(); if (!sb) return;
+          if (ended) return setError("The tournament has ended. Reopen it on the Basics tab to add a round.");
           // A new round defaults to the day after the last one with a date.
           const lastDate = [...rounds].reverse().find((x) => x.roundDate)?.roundDate ?? null;
           const roundDate = lastDate ? addDays(lastDate, 1) : null;

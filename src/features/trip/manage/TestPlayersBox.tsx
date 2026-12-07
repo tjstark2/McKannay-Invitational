@@ -59,7 +59,15 @@ export function TestPlayersBox({ tripId, teamNames }: { tripId: string; teamName
     setMsg(null);
     if (!name.trim()) return setMsg("Give them a name.");
     setBusy(true);
-    const res = await authedPost("/api/test-players", { tripId, name: name.trim(), handicap: Number(hcp || 0), team });
+    // Golf writes a plus handicap as "+2"; it's stored as -2 (the Teams tab
+    // does the same). "+2" used to save as an ordinary 2. Blank means no
+    // handicap yet, like a member who hasn't set one - not scratch.
+    const raw = hcp.trim();
+    const handicap = raw === "" ? null : raw.startsWith("+") ? -Number(raw.slice(1)) : Number(raw);
+    if (handicap != null && (!Number.isFinite(handicap) || handicap < -10 || handicap > 54)) {
+      return setMsg(`${raw} is not a handicap between +10 and 54.`);
+    }
+    const res = await authedPost("/api/test-players", { tripId, name: name.trim(), handicap, team });
     const body = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok || !body.ok) return setMsg(body.error ?? "That didn't save.");

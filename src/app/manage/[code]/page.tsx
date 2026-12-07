@@ -507,7 +507,10 @@ export default function ManagePage() {
   const ownerPlaying = owner
     ? players.some((p) => p.accountId === owner.profile.id)
     : false;
-  const filledSpots = admitted.length + (ownerPlaying ? 1 : 0);
+  // Test players (name only, no account) take a spot too - the roster read
+  // "0 of 7 filled" with six of them on teams.
+  const testPlayers = players.filter((p) => !p.accountId).length;
+  const filledSpots = admitted.length + (ownerPlaying ? 1 : 0) + testPlayers;
   const openSpots = Math.max(0, trip.rosterSize - filledSpots);
 
   const handOverMember = handOverTo ? members.find((m) => m.profile.id === handOverTo) ?? null : null;

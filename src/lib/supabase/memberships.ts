@@ -428,7 +428,10 @@ export async function addMemberAsPlayer(
     trip_id: tripId,
     team_id: teamDbId,
     display_name: rosterName(member.profile),
-    handicap_index: member.handicap ?? 0,
+    // No handicap yet stays null ("missing" on the checklist) instead of
+    // quietly becoming scratch - the organizer putting themselves on a team
+    // was saved as 0 and the checklist said every handicap was set.
+    handicap_index: member.handicap ?? null,
     avatar_emoji: "⛳",
     sort_order: sortOrder,
     account_id: member.profile.id,

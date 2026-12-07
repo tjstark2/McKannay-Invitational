@@ -25,6 +25,11 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
   const [win, setWin] = useState<string>("");
   const [retain, setRetain] = useState<string>("");
   const [msg, setMsg] = useState<string | null>(null);
+  // Who holds the trophy coming in. A tie means they keep it. The standings,
+  // champions screen and Wrapped all honour it, but nothing let an organizer
+  // set it - so "level, the holders keep it" could never happen.
+  const [defending, setDefending] = useState<"A" | "B" | null>(null);
+  const [teamNames, setTeamNames] = useState<{ A: string; B: string }>({ A: "Team A", B: "Team B" });
 
   const load = useCallback(async () => {
     const sb = getSupabaseClient();
@@ -39,6 +44,17 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
       ),
       sb.from("scoring_settings").select("max_score").eq("trip_id", tripId).maybeSingle(),
     ]);
+    const [{ data: tripRow }, { data: teamRows }] = await Promise.all([
+      sb.from("trips").select("defending_team").eq("id", tripId).maybeSingle(),
+      sb.from("teams").select("code,name").eq("trip_id", tripId),
+    ]);
+    const d = (tripRow as { defending_team?: string | null } | null)?.defending_team;
+    setDefending(d === "A" || d === "B" ? d : null);
+    const names = { A: "Team A", B: "Team B" };
+    for (const t of (teamRows ?? []) as { code: string; name: string | null }[]) {
+      if ((t.code === "A" || t.code === "B") && t.name) names[t.code] = t.name;
+    }
+    setTeamNames(names);
     setMissing(Boolean(check.error));
     setMaxScore(check.error ? null : ms.maxScore);
     const matches = (mres.data ?? []) as { id: string; round_id: string; points: number | null; match_players: { player_id: string; side: string }[] }[];
@@ -90,6 +106,19 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
       if (ins.error) return setMsg("Couldn't save - only organizers can change this.");
     }
     setMsg("Saved");
+    setTimeout(() => setMsg(null), 1800);
+  }
+
+  async function saveDefending(next: "A" | "B" | null) {
+    const sb = getSupabaseClient();
+    if (!sb || !canManage) return;
+    const prev = defending;
+    setDefending(next);
+    const { error } = await sb.from("trips").update({ defending_team: next }).eq("id", tripId);
+    if (error) {
+      setDefending(prev);
+      setMsg("Couldn't save - only organizers can change this.");
+    } else setMsg("Saved");
     setTimeout(() => setMsg(null), 1800);
   }
 
@@ -186,6 +215,25 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
           </label>
         </div>
         <p className="mt-1 text-[11px] font-semibold text-slate-400">Leave blank to use the automatic numbers - they follow your rounds.</p>
+        <p className="mt-3 text-[11px] font-black uppercase text-slate-500">Defending champions</p>
+        <div className="mt-1 grid grid-cols-3 gap-2">
+          {([null, "A", "B"] as const).map((code) => (
+            <button
+              key={code ?? "none"}
+              type="button"
+              disabled={!canManage}
+              onClick={() => void saveDefending(code)}
+              className={`rounded-xl border-[1.5px] px-2 py-2 text-[13px] font-black ${
+                defending === code ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-ink"
+              }`}
+            >
+              {code ? teamNames[code] : "Nobody"}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] font-semibold text-slate-400">
+          {defending ? `On a tie, ${teamNames[defending]} keep the trophy.` : "Last year's winners? Pick them and they keep the trophy on a tie."}
+        </p>
       </div>
 
       {msg ? <p className="text-center text-[12px] font-bold text-emerald-700">{msg}</p> : null}

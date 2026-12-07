@@ -185,8 +185,8 @@ export function DrawReveal({
 
   return (
     <div>
-      {method === "slot" ? <SlotReveal board={board} P={P} onDone={onDone} /> : null}
-      {method === "hat" ? <HatReveal board={board} P={P} onDone={onDone} /> : null}
+      {method === "slot" ? <SlotReveal board={board} P={P} onDone={onDone} teamNames={[teamAName, teamBName]} /> : null}
+      {method === "hat" ? <HatReveal board={board} P={P} onDone={onDone} teamNames={[teamAName, teamBName]} /> : null}
       {method === "wheel" ? <WheelReveal board={board} P={P} onDone={onDone} /> : null}
       {method === "draft" ? (
         <DraftReveal
@@ -214,10 +214,13 @@ function SlotReveal({
   board,
   P,
   onDone,
+  teamNames = ["Team A", "Team B"],
 }: {
   board: RevealMatch[];
   P: (id: string) => Player | undefined;
   onDone: () => void;
+  /** The teams' own names - the reveal said "Team A - match 1". */
+  teamNames?: [string, string];
 }) {
   const seats = useMemo(() => seatOrder(board), [board]);
   const [placed, setPlaced] = useState(0);
@@ -278,7 +281,7 @@ function SlotReveal({
           }}
         >
           <p className="mb-1 text-center text-[10px] font-black uppercase tracking-widest text-white/35">
-            {next ? `${next.side === "a" ? "Team A" : "Team B"} - match ${next.matchIndex + 1}` : "complete"}
+            {next ? `${next.side === "a" ? teamNames[0] : teamNames[1]} - match ${next.matchIndex + 1}` : "complete"}
           </p>
           <div
             className="flex h-16 items-center justify-center rounded-xl"
@@ -338,10 +341,13 @@ function HatReveal({
   board,
   P,
   onDone,
+  teamNames = ["Team A", "Team B"],
 }: {
   board: RevealMatch[];
   P: (id: string) => Player | undefined;
   onDone: () => void;
+  /** The teams' own names - the reveal said "Team A - match 1". */
+  teamNames?: [string, string];
 }) {
   const seats = useMemo(() => seatOrder(board), [board]);
   const [placed, setPlaced] = useState(0);
@@ -400,7 +406,7 @@ function HatReveal({
         </div>
 
         <p className="text-[11px] font-black uppercase tracking-widest text-white/45">
-          {next ? `Next out: ${next.side === "a" ? "Team A" : "Team B"}` : "Hat is empty"} · {seats.length - placed} left
+          {next ? `Next out: ${next.side === "a" ? teamNames[0] : teamNames[1]}` : "Hat is empty"} · {seats.length - placed} left
         </p>
 
         <FillingBoard board={board} seats={seats} placed={placed} P={P} />

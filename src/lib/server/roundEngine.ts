@@ -501,20 +501,32 @@ async function totalsHandicaps(admin: SupabaseClient, trip: Trip, setup: RoundSe
     admin.from("scoring_settings").select("best_ball_handicap_allowance,singles_handicap_allowance,net_score_handicap_allowance").eq("trip_id", trip.id).maybeSingle(),
   ]);
   const ePlayers = await enginePlayers(admin, trip.id, players);
+  // loadRoundInput needs the course's holes. A free (totals) tournament never
+  // asks for them, so on a course with no hole data this returned nothing,
+  // every player got 0 strokes, and closing the round recorded GROSS winners -
+  // the opposite of what every screen had shown. Without holes, work from the
+  // players and the course's own rating / slope instead.
   const loaded = await loadRoundInput(admin, trip.id, setup, ePlayers, { holeScores: [], matches: [] });
-  if (!loaded) return out;
   if (cRes.error) await logServerError(admin, "totals-handicaps", cRes.error, { roundId: setup.id });
   const course = cRes.data as { par: number | null; course_rating: number | null; slope: number | null } | null;
   const legacy = sRes.data as { best_ball_handicap_allowance?: number | null; singles_handicap_allowance?: number | null; net_score_handicap_allowance?: number | null } | null;
   const holesCount = (setup.holesCount === 9 ? 9 : 18) as 9 | 18;
-  for (const p of loaded.input.players) {
+  const roundPlayers = loaded ? loaded.input.players : ePlayers.filter((p) => setup.teeTimes.some((t) => t.playerIds.includes(p.id)));
+  let courseTee = { rating: Number(course?.course_rating ?? 72), slope: Number(course?.slope ?? 113) };
+  if (!loaded && setup.teeId) {
+    // The round's chosen tee, when it has its own rating and slope.
+    const { data: t } = await admin.from("course_tees").select("rating,slope").eq("id", setup.teeId).maybeSingle();
+    const tr = t as { rating: number | null; slope: number | null } | null;
+    if (tr?.rating && tr?.slope) courseTee = { rating: Number(tr.rating), slope: Number(tr.slope) };
+  }
+  for (const p of roundPlayers) {
     const tt = setup.teeTimes.find((t) => t.playerIds.includes(p.id));
     const seg = setup.segments.find((sg) => sg.teeTimeId === tt?.id);
     const format = seg?.format ?? setup.format;
     const old = format === "best_ball" ? legacy?.best_ball_handicap_allowance : format === "match_play" ? legacy?.singles_handicap_allowance : format === "net_score" ? legacy?.net_score_handicap_allowance : null;
     const pct = seg?.allowancePct != null ? Number(seg.allowancePct) : old != null ? Number(old) : defaultPctFor(format, seg?.style ?? null);
     // Same fallback as the app (mappers.ts): the course's own rating / slope.
-    const tee = loaded.input.playerTees?.[p.id] ?? (setup.teeId ? loaded.input.tee : { rating: Number(course?.course_rating ?? 72), slope: Number(course?.slope ?? 113) });
+    const tee = loaded ? loaded.input.playerTees?.[p.id] ?? (setup.teeId ? loaded.input.tee : courseTee) : courseTee;
     out.set(p.id, { format, pct, h: roundHandicapFor(Number(p.handicapIndex ?? 0), tee, Number(course?.par ?? 72) || 72, pct, holesCount) });
   }
   return out;

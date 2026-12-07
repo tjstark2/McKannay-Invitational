@@ -73,7 +73,14 @@ export function buildMatchesForFormat(
   return [];
 }
 
-export type RosterPlayerLite = { id: string; name: string; team: "A" | "B"; accountId: string | null };
+export type RosterPlayerLite = {
+  id: string;
+  name: string;
+  team: "A" | "B";
+  accountId: string | null;
+  /** No handicap entered yet - the engine would score them off scratch. */
+  noHandicap?: boolean;
+};
 
 export async function loadRoster(
   supabase: SupabaseClient,
@@ -85,7 +92,7 @@ export async function loadRoster(
   );
   const { data } = await supabase
     .from("players")
-    .select("id,display_name,team_id,sort_order,account_id")
+    .select("id,display_name,team_id,sort_order,account_id,handicap_index")
     .eq("trip_id", tripId)
     .order("sort_order");
   return ((data ?? []) as Record<string, unknown>[]).map((p) => ({
@@ -93,6 +100,7 @@ export async function loadRoster(
     name: (p.display_name as string) ?? "Player",
     team: ((codeById.get(p.team_id as string) as "A" | "B") ?? "A"),
     accountId: (p.account_id as string) ?? null,
+    noHandicap: p.handicap_index == null,
   }));
 }
 

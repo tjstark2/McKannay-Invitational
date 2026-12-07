@@ -84,7 +84,7 @@ export function StandingsCard() {
         <p className="mt-4 rounded-xl bg-sand-50 p-3 text-center text-sm font-semibold text-slate-600">
           {remaining > 0 ? `${fmtPts(remaining)} point${remaining === 1 ? "" : "s"} remaining` : "All points played"} · {winLine}
           {/* "Retains" only means something when someone is defending the trophy. */}
-          {trip.defendingTeam ? ` · ${fmtPts(trip.retainNumber)} retains` : trip.retainNumber > 0 && trip.retainNumber < trip.winningNumber ? ` · ${fmtPts(trip.retainNumber)} each is a tie` : ""}
+          {trip.defendingTeam ? ` · ${trip.defendingTeam === "A" ? teamAName : teamBName} keep the trophy on ${fmtPts(trip.retainNumber)}` : trip.retainNumber > 0 && trip.retainNumber < trip.winningNumber ? ` · ${fmtPts(trip.retainNumber)} each is a tie` : ""}
           {extra > 0 ? ` · includes ${Math.round(extra * 100) / 100} from Nassau presses` : ""}
         </p>
       </Card>

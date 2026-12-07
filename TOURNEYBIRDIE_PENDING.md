@@ -25,9 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AB is live on main, SQL run through bundleX.sql.
-Bundle AD (no SQL) is waiting to deploy. It includes everything from AC - AC itself
-was never deployed and should be skipped.
+Everything through Bundle AD is live on main, SQL run through bundleX.sql.
+Bundle AE (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,6 +118,69 @@ was never deployed and should be skipped.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AE - the browser test list (no SQL)
+
+Ran on prod with a new test tournament, LAB05 "Edge Cases": created free from
+the Ryder Cup template with 7 players (3 v 4), upgraded to Pro mid-trip,
+switched to hole-by-hole, multi-tee course (Blue + White). Every result was
+checked against an independent calculation and matched (Round 2 individual
+net with White tees and a 3-player group; Round 3 singles; best ball 2v2 and
+1v2). Fixed:
+
+- CRITICAL: free rounds on a course with no hole data recorded GROSS winners
+  when closed (the server couldn't load the course without holes, so every
+  player got 0 strokes) - the opposite of what every screen showed, and it
+  flipped the standings once the trip went hole-by-hole. Free tournaments
+  never ask for holes, so this hit any free trip that skipped them. Strokes now
+  come from the course (or the round's tee) rating and slope.
+- CRITICAL: a free round with an odd player out (3 v 4 singles) could never be
+  finished - "1 of 7 players has no score", but the lone player has nowhere to
+  enter one in a free round. They no longer count.
+- Matchup draws (slot machine, hat, wheel, draft) couldn't be locked with an
+  odd number of players - the "Nobody v Fin" seat read as "the roster
+  changed". Also: the reveal said "Team A - match 1" (now the team's name), a
+  drawn board said "Paired for fairness", and the warning said "Admin".
+- Tee times by hand: adding a player to a group left them in their old group
+  too (two cards for one player). Moving now moves.
+- Defending champions: nothing let an organizer set them, so "level, the
+  holders keep it" could never happen. Manage, Scoring now has a Defending
+  champions picker. Tested on prod: 4-4, "All square - trophy retained".
+  Standings now say "Reds keep the trophy on 4" instead of "4 retains".
+- Adding a round to an ended tournament is blocked ("Reopen it first") - it
+  silently added points after the champions were crowned.
+- No handicap stays no handicap: the organizer putting themselves on a team
+  was saved as 0 (scratch) and the checklist said every handicap was set; a
+  blank on Add test player saved 0; "+2" on Add test player saved as 2.
+- Start round warns when players in it have no handicap ("will play off
+  scratch").
+- Roster said "0 of 7 spots filled" with six test players on teams.
+- Leaderboard said "Team A / Team B" under names - now the team names.
+- Checklist said "Hole data and tees in" on a free trip with no holes; the
+  free round review said to add holes "to see strokes".
+- "1 pts" on the trip guide.
+
+Tested and working: templates, odd-player create flow, free totals entry,
+free to Pro upgrade, scoring mode switch, adding tees, entering 18 holes,
+per-player tees, two rounds live (start note), clear hole, mid-round tee
+change, mid-round group move, finishing two rounds, deleting a finished
+round, ending, champion retained on a tie, Clubhouse chat / photo upload /
+comment, custom banner upload, profile stats (test trips correctly left out),
+profile edit (changed and put back), friends page, series page.
+
+Noticed, not changed:
+- A player with no handicap when the round starts isn't locked - filling it
+  in mid-round changes their strokes in that round (others are locked).
+  Probably right (fixing a forgotten handicap), but it is an exception.
+- "Build groups and matchups" pairs by handicap even with handicaps missing;
+  the Pro auto-balance refuses. The free build says nothing.
+- Free trips list "Fun draw instead" though every draw is Pro.
+- Changing a player's tees mid-round isn't locked or warned.
+- Profile holes count includes free rounds (18 a round) while the birdie /
+  par split only covers hole-by-hole holes.
+- Series page "Won" column is matches won, not trips.
+- Untested here (need a second account): admin role permissions, invite and
+  join, series / profile numbers from a real (non-test) finished trip.
 
 ## Bundle AD - the front page, rebuilt (no SQL) - includes all of AC
 

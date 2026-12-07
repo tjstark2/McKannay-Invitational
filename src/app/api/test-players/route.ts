@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Test mode isn't on for this account." }, { status: 403 });
   }
 
-  let body: { tripId?: string; name?: string; handicap?: number; team?: string } = {};
+  let body: { tripId?: string; name?: string; handicap?: number | null; team?: string } = {};
   try {
     body = await req.json();
   } catch {
@@ -54,10 +54,12 @@ export async function POST(req: Request) {
   }
   const tripId = String(body.tripId ?? "");
   const name = String(body.name ?? "").trim().slice(0, 40);
-  const hcp = Number(body.handicap);
+  // null / missing = no handicap yet (the organizer sets it later), same as a
+  // member who hasn't entered one.
+  const hcp = body.handicap == null ? null : Number(body.handicap);
   const team = body.team === "A" || body.team === "B" ? body.team : null;
   if (!tripId || !name) return NextResponse.json({ ok: false, error: "Give the player a name." }, { status: 400 });
-  if (!Number.isFinite(hcp) || hcp < -10 || hcp > 54) {
+  if (hcp != null && (!Number.isFinite(hcp) || hcp < -10 || hcp > 54)) {
     return NextResponse.json({ ok: false, error: "Handicap should be between +10 and 54." }, { status: 400 });
   }
   if (!(await organizerIds(admin, tripId)).includes(user.id)) {

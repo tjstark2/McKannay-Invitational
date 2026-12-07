@@ -95,8 +95,10 @@ function AwardCard({
 }
 
 export function LeaderboardScreen() {
-  const { courses, matches, players, rounds, scores, scoringSettings, roundResults } =
+  const { courses, matches, players, rounds, scores, scoringSettings, roundResults, teams } =
     useTripState();
+  // The team's own name ("Reds"), not the internal code ("Team A").
+  const teamName = (code: string) => teams.find((t) => t.id === code)?.name ?? `Team ${code}`;
   // Live round, for hole-by-hole trips. Empty on a basic 9/18 trip, where a
   // round is a single submitted number and there is nothing "during".
   const live = useLiveRound();
@@ -328,7 +330,7 @@ export function LeaderboardScreen() {
                 <div className="min-w-0">
                   <p className="truncate font-extrabold">{row.player.name}</p>
                   <p className="text-[11px] text-slate-500">
-                    Team {row.player.team}
+                    {teamName(row.player.team)}
                   </p>
                 </div>
               </div>
