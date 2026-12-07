@@ -174,7 +174,7 @@ export function GameEditor({
           >
             {chip.text}
           </div>
-          <p className="mt-1 text-[11px] leading-4 text-slate-500">{seg.allowancePct === 0 ? "Gross: nobody gets strokes. Turn handicaps back on with any percentage." : allowanceExplainer(format)}</p>
+          <p className="mt-1 text-[11px] leading-4 text-slate-500">{seg.allowancePct === 0 ? "Gross: nobody gets strokes. Turn handicaps back on with any percentage." : allowanceExplainer(format, !holeByHole)}</p>
           {format !== "scramble" ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {(format === "alternate_shot" ? [50, 40, 0] : QUICK).map((pct) => (
@@ -330,7 +330,8 @@ export function GameEditor({
               teamSplit: seg.teamSplit ?? null,
               presses: seg.presses ?? false,
             },
-            isMatch ? Math.round(perMatch * 100) / 100 : undefined
+            isMatch ? Math.round(perMatch * 100) / 100 : undefined,
+            !holeByHole
           )}
         </p>
       </div>

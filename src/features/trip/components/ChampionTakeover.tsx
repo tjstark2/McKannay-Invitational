@@ -94,7 +94,8 @@ export function ChampionTakeover() {
           {winner === "T" ? "The trip ends level" : teamName(winner)}
         </h1>
         <p className="mt-2 text-lg font-black">
-          {fmtPts(points.A)} - {fmtPts(points.B)}
+          {/* The champions' score first: "Blues 71 - 63", not "Blues 63 - 71". */}
+          {winner === "B" ? `${fmtPts(points.B)} - ${fmtPts(points.A)}` : `${fmtPts(points.A)} - ${fmtPts(points.B)}`}
         </p>
         {winner !== "T" ? (
           <p className="mt-1 text-sm opacity-90">

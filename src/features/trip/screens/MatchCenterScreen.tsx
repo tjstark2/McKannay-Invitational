@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import {
   allowedCourseHandicap,
+  deadHeatShares,
   frontNineNetScore,
   getScore,
   netScore,
@@ -11,7 +12,7 @@ import {
   resolveMatch,
 } from "@/lib/scoring";
 import { formatMatchFormat, fmtPts } from "@/lib/format";
-import { sideStrokesForTotals } from "@/lib/basicHandicaps";
+import { matchSideStrokes } from "@/lib/basicHandicaps";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -66,10 +67,7 @@ export function MatchCenterScreen({
   // decides the result.
   const sideStrokesFor = (m: (typeof matches)[number]): { a: number; b: number } | null => {
     const rd = rounds.find((r) => r.id === m.roundId);
-    if (!rd?.handicaps) return null;
-    const hc = (ids: string[]) => ids.map((id) => rd.handicaps?.[id]).filter((x): x is NonNullable<typeof x> => !!x);
-    const g = rd.gameOf?.[m.aPlayers[0] ?? ""] ?? { format: rd.format, pct: 100 };
-    return sideStrokesForTotals(g.format, hc(m.aPlayers), hc(m.bPlayers), (rd.holesCount ?? 18) as 9 | 18, g.pct);
+    return rd ? matchSideStrokes(rd, m) : null;
   };
   const {
     courses,
@@ -171,16 +169,26 @@ export function MatchCenterScreen({
   const confirmedNetScorePoints = netConfirmed.points;
   const lockedNetIds = netConfirmed.lockedIds;
 
-  const projectedNetScorePoints = netScoreRows
-    .filter((row) => row.displayNet !== null)
-    .slice(0, netScorePointCount(players, scoringSettings))
-    .reduce<Record<TeamId, number>>(
-      (acc, row) => {
-        acc[row.player.team] += 1;
-        return acc;
-      },
-      { A: 0, B: 0 }
-    );
+  // Who scores if it ended now. A dead heat on the cut shares the point.
+  const netShares = deadHeatShares(
+    netScoreRows.filter((row) => row.displayNet !== null).map((row) => ({ id: row.player.id, net: row.displayNet as number })),
+    netScorePointCount(players, scoringSettings)
+  );
+  const allNetIn = netScoreRows.length > 0 && netScoreRows.every((row) => row.isFinal);
+  const projectedNetScorePoints = netScoreRows.reduce<Record<TeamId, number>>(
+    (acc, row) => {
+      acc[row.player.team] += netShares.get(row.player.id) ?? 0;
+      return acc;
+    },
+    { A: 0, B: 0 }
+  );
+  // The round's own allowance (each tee time can set its own), not the old
+  // tournament-wide setting.
+  const netPct = (() => {
+    const first = netScoreRows[0]?.player.id;
+    return (first && selectedRound?.gameOf?.[first]?.pct) ?? scoringSettings.netScoreHandicapAllowance;
+  })();
+  const strokesLabel = (n: number): string => (n > 0 ? `-${n}` : n < 0 ? `+${-n}` : "0");
 
   return (
     <div className="space-y-4">
@@ -259,7 +267,7 @@ export function MatchCenterScreen({
 
               <p className="mt-1 text-xs text-slate-500">
                 {selectedCourse?.name ?? "Course"} · Net Score ·{" "}
-                {scoringSettings.netScoreHandicapAllowance}% allowance
+                {netPct}% allowance
               </p>
 
               <p className="mt-1 text-xs text-slate-500">
@@ -269,7 +277,7 @@ export function MatchCenterScreen({
             </div>
 
             <Pill tone="green">
-              {confirmedNetScorePoints.A}-{confirmedNetScorePoints.B}
+              {fmtPts(confirmedNetScorePoints.A)}-{fmtPts(confirmedNetScorePoints.B)}
             </Pill>
           </div>
 
@@ -277,14 +285,14 @@ export function MatchCenterScreen({
             <div className="rounded-xl bg-[#f3efe6] p-3">
               <p className="text-xs font-bold text-slate-500">Projected</p>
               <p className="mt-1 text-xl font-black">
-                {projectedNetScorePoints.A}-{projectedNetScorePoints.B}
+                {fmtPts(projectedNetScorePoints.A)}-{fmtPts(projectedNetScorePoints.B)}
               </p>
             </div>
 
             <div className="rounded-xl bg-[#f3efe6] p-3">
               <p className="text-xs font-bold text-slate-500">Confirmed</p>
               <p className="mt-1 text-xl font-black">
-                {confirmedNetScorePoints.A}-{confirmedNetScorePoints.B}
+                {fmtPts(confirmedNetScorePoints.A)}-{fmtPts(confirmedNetScorePoints.B)}
               </p>
             </div>
           </div>
@@ -299,10 +307,10 @@ export function MatchCenterScreen({
 
           <div className="divide-y divide-slate-100">
             {netScoreRows.map((row, index) => {
-              const projectedPoint =
-                row.displayNet !== null &&
-                index < netScorePointCount(players, scoringSettings);
-              const confirmedPoint = lockedNetIds.has(row.player.id);
+              const share = netShares.get(row.player.id) ?? 0;
+              const projectedPoint = row.displayNet !== null && share > 0;
+              const confirmedPoint = allNetIn ? share > 0 : lockedNetIds.has(row.player.id);
+              const shareText = `+${fmtPts(allNetIn || !confirmedPoint ? share : 1)}`;
 
               return (
                 <div
@@ -331,9 +339,9 @@ export function MatchCenterScreen({
                         ? " · Through 9 · proj net"
                         : ""}
                       {confirmedPoint
-                        ? " · +1 confirmed"
+                        ? ` · ${shareText} confirmed`
                         : projectedPoint
-                        ? " · +1 projected"
+                        ? ` · ${shareText} projected`
                         : ""}
                     </p>
                     </div>
@@ -348,11 +356,9 @@ export function MatchCenterScreen({
                   </div>
 
                   <div className="text-center font-bold">
-                    {row.isFinal
-                      ? `-${row.handicapAdjustment}`
-                      : row.frontNet !== null
-                      ? `-${row.frontNineAdjustment.toFixed(1)}`
-                      : `-${row.handicapAdjustment}`}
+                    {row.isFinal || row.frontNet === null
+                      ? strokesLabel(row.handicapAdjustment)
+                      : strokesLabel(Number(row.frontNineAdjustment.toFixed(1)))}
                   </div>
 
                   <div className="text-center font-black">

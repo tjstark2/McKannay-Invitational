@@ -510,6 +510,18 @@ export async function loadTripState(
         { rating: t.rating, slope: t.slope } as EngineTee,
       ])
     );
+    // The round's own tees, for the round cards (they showed the course's
+    // first tee - Black 74.6/141 on a round played off the Blue).
+    const teeInfo = new Map(
+      (((teeRes.error ? [] : teeRes.data) ?? []) as { id: string; name: string | null; rating: number | null; slope: number | null; yardage?: number | null }[]).map((t) => [
+        t.id,
+        { name: t.name ?? "Tees", rating: t.rating, slope: t.slope, yardage: t.yardage ?? null },
+      ])
+    );
+    for (const r of rounds) {
+      const row = roundRows.find((x) => x.id === r.id) as unknown as { tee_id?: string | null } | undefined;
+      r.tee = row?.tee_id ? teeInfo.get(row.tee_id) ?? null : null;
+    }
     const playerTee = new Map<string, string>();
     for (const r of ((ptRes.error ? [] : ptRes.data) ?? []) as { round_id: string; player_id: string; tee_id: string }[]) playerTee.set(`${r.round_id}|${r.player_id}`, r.tee_id);
     const locked = new Map<string, number>();

@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 6 Dec 2026)
 
-Everything through Bundle X is live on main, SQL run through bundleX.sql.
-Bundle Y (no SQL) is waiting to deploy.
+Everything through Bundle Y2 is live on main, SQL run through bundleX.sql.
+Bundle Z (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,59 @@ Bundle Y (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle Y - free (totals) tournaments, found in the overnight test run (no SQL)
+## Bundle Z - second test run: free rounds, 16-player dress rehearsal (no SQL)
+
+Ran on prod after Y2: LAB03 (free) four rounds to the champion screen, and
+LAB04 (Pro, 16 players, 2 courses, 5 tees) five rounds checked number for
+number against the independent answer key - strokes for every player, every
+match result and label (12 Nassau presses), net / Stableford / skins shares,
+countback, the max-score cap, stored round results and the final 63-71.
+All matched. What turned up:
+
+- [ ] CRITICAL: an individual net round in a free tournament had nowhere to
+      enter scores - Log Round said "No matchups yet - this is a 2 v 2 group
+      round". New rounds were created with a group size whatever the game.
+      Field games (net, Stableford, casual) now have none, old rounds
+      included.
+- [ ] Finish round counted scores from when Manage was opened: left open
+      through a round it said "16 of 16 players have no score" with every
+      card in. It re-checks when you tap Finish.
+- [ ] 9-hole free rounds asked for a "Front 9" and a "Final" - now one score.
+- [ ] Free round setup and review talked about holes ("better net on each
+      hole", "on the hardest holes", stroke lists by hole). Totals rounds now
+      say what happens: one total per side, the difference off the total, and
+      the review shows "Jay & Kip take 20 off their total".
+- [ ] Individual net points from free rounds now count on the player
+      leaderboard, MVP and Wrapped (hole-by-hole already did).
+- [ ] Match Center net leaderboard (free): thirds showed as
+      0.6666666666666666, a plus handicap as "--2", dead heats as "+1" for one
+      player, and the allowance from the old Scoring tab.
+- [ ] "4+ wins" with fractional points (a shared net point) - now "More than
+      3.5 wins".
+- [ ] Round cards showed the course's first tees (Black 74.6/141) on a round
+      played off the Blue - now the round's tees.
+- [ ] Champion screen puts the winner's score first (71 - 63, not 63 - 71).
+- [ ] "4 matches out" when all four were decided - now "Every match decided".
+- [ ] Strokes line for 37+ strokes listed all 18 holes as "a 2nd"; now "two
+      on every hole, plus a 3rd on 1, 2, 3".
+- [ ] Home "Live leaders" on free rounds shows net and who won; free round
+      home says "Waiting on totals" instead of "Not started"; "1v1 Singles"
+      instead of "1v1 Match Play"; "1 group" not "1 groups".
+- [ ] 1 new test (157 total).
+
+### Needs your call (not built)
+
+- **The Clubhouse and Trip Wrapped are open on free tournaments.** The Pro
+  tab lists both as Pro-only (locked), and so does the guide, but nothing
+  gates them. Either gate them or change the Pro tab's list.
+- **Skins "1 point per skin" with a pot per tee time** put 72 of the 84
+  points of a 4-group round on skins - the matches barely counted. Worth a
+  warning in the bonus game editor.
+- **A round with no tees picked** uses the first tee set on the scorecard
+  but the course's own rating on the setup screens. Make the tee pick
+  required when a course has tees.
+
+## Bundle Y + Y2 - free (totals) tournaments (no SQL) - DEPLOYED 6 Dec 2026
 
 LAB03 is a free tournament (no Pro, totals only). Round 1 singles was set up,
 started and scored through Log Round as the organizer.

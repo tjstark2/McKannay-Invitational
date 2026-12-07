@@ -48,7 +48,14 @@ export function allowanceChip(format: string, style: ScoringStyle, pct: number):
 }
 
 /** What the allowance does, in one line. */
-export function allowanceExplainer(format: string): string {
+export function allowanceExplainer(format: string, totals = false): string {
+  if (totals) {
+    if (format === "net_score") return "Each player gets this share of their own course handicap, taken off their total.";
+    if (format === "best_ball") return "Each player's course handicap is cut to this share; a pair plays off the average of its two, and the side with more takes the difference off its total.";
+    if (format === "scramble") return "Each side gets a team handicap from its players' course handicaps; the higher side takes the difference off its total.";
+    if (format === "alternate_shot") return "Each pair's handicap is this share of their two course handicaps added together; the higher pair takes the difference off its total.";
+    return "Each player's course handicap is cut to this share; the higher handicap takes the difference off their total.";
+  }
   if (format === "net_score" || format === "stableford") return "Each player gets this share of their own course handicap as strokes, on the hardest holes first.";
   if (format === "scramble") return "Each side gets a team handicap from its players' course handicaps; the higher side gets the difference.";
   if (format === "alternate_shot") return "Each pair's handicap is this share of their two course handicaps added together; the higher pair gets the difference, on the hardest holes.";
@@ -71,11 +78,23 @@ function winLine(style: ScoringStyle, matchText: string, strokeText: string): st
 /** One paragraph describing a group's game. */
 export function gameSummary(
   g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit"> & { presses?: boolean },
-  points?: number
+  points?: number,
+  /** Free (basic) scoring: one total per side, so no holes to win. */
+  totals = false
 ): string {
   const parts: string[] = [];
   const style = g.style;
-  if (g.format === "match_play") {
+  if (totals && (g.format === "match_play" || g.format === "best_ball" || g.format === "scramble" || g.format === "alternate_shot")) {
+    parts.push(
+      g.format === "match_play"
+        ? "Singles: you against one opponent. Each of you enters your total for the round, the higher handicap takes the difference in strokes off their total, and the lower net total wins."
+        : g.format === "best_ball"
+          ? "Best ball on totals: your pair enters one total for the round. The pair's handicap is the average of your two, the side with more takes the difference off its total, and the lower net total wins."
+          : g.format === "scramble"
+            ? "Scramble: everyone on your side hits, you pick the best shot and all play from there. One total per side for the round; the side with the bigger team handicap takes the difference off, and the lower net total wins."
+            : "Alternate shot: you and your partner play one ball, taking turns, and alternate tee shots. One total per pair for the round; the pair with the bigger handicap takes the difference off, and the lower net total wins."
+    );
+  } else if (g.format === "match_play") {
     parts.push(
       winLine(
         style,
@@ -150,7 +169,7 @@ export function gameSummary(
         : `Each pair's handicap is ${g.allowancePct}% of the two course handicaps added together${g.allowancePct === 50 ? " (official)" : ""}; the higher pair gets the difference.`
     );
   } else if (g.format !== "casual") {
-    parts.push(g.allowancePct === 0 ? "No handicaps - gross scores." : `Handicaps at ${g.allowancePct}%${g.allowancePct === officialAllowance(g.format, style) ? " (official)" : ""}.`);
+    parts.push(g.allowancePct === 0 ? "No handicaps - gross scores." : `Handicaps at ${g.allowancePct}%${!totals && g.allowancePct === officialAllowance(g.format, style) ? " (official)" : ""}.`);
   }
   if (style === "nassau" && g.presses) parts.push("Automatic presses: when a side goes 2 down, a new bet starts on the next hole and runs to the end of that nine, worth the same as a leg.");
   if (points != null && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual") {

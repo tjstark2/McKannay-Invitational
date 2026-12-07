@@ -44,6 +44,14 @@ export function StandingsCard() {
     }, 0) * 100
   ) / 100;
 
+  // Individual net rounds share a dead heat on the cut (a third, a quarter),
+  // so "4+ wins" over 7 points was wrong - 3.67 wins too. Say it straight.
+  const fractional = rounds.some((r) => r.format === "net_score");
+  const winLine =
+    fractional && Math.abs(trip.winningNumber - (trip.retainNumber + 0.5)) < 1e-6
+      ? `More than ${fmtPts(trip.retainNumber)} wins`
+      : `${fmtPts(trip.winningNumber)}+ wins`;
+
   const teamAName = teams.find((team) => team.id === "A")?.name ?? "Team A";
   const teamBName = teams.find((team) => team.id === "B")?.name ?? "Team B";
 
@@ -74,7 +82,7 @@ export function StandingsCard() {
         </div>
 
         <p className="mt-4 rounded-xl bg-sand-50 p-3 text-center text-sm font-semibold text-slate-600">
-          {remaining > 0 ? `${fmtPts(remaining)} point${remaining === 1 ? "" : "s"} remaining` : "All points played"} · {fmtPts(trip.winningNumber)}+ wins
+          {remaining > 0 ? `${fmtPts(remaining)} point${remaining === 1 ? "" : "s"} remaining` : "All points played"} · {winLine}
           {/* "Retains" only means something when someone is defending the trophy. */}
           {trip.defendingTeam ? ` · ${fmtPts(trip.retainNumber)} retains` : trip.retainNumber > 0 && trip.retainNumber < trip.winningNumber ? ` · ${fmtPts(trip.retainNumber)} each is a tie` : ""}
           {extra > 0 ? ` · includes ${Math.round(extra * 100) / 100} from Nassau presses` : ""}

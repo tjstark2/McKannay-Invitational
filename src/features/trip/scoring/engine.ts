@@ -1142,8 +1142,13 @@ export function strokesSentence(name: string, byHole: Record<number, number>): s
   // A stroke on every hole of an 18: don't list all 18 numbers.
   const every = uniq.length === 18;
   if (every) {
-    const extra = doubles.length ? `, plus a 2nd on ${doubles.join(", ")}` : "";
-    return `${name} ${gets} ${total}: one on every hole${extra}.`;
+    // 37+ strokes means two on every hole and a 3rd on some.
+    const base = Math.min(...uniq.map((h) => byHole[h] ?? 0));
+    const more = uniq.filter((h) => (byHole[h] ?? 0) > base);
+    const word = base === 1 ? "one" : base === 2 ? "two" : String(base);
+    const nth = base + 1 === 2 ? "2nd" : base + 1 === 3 ? "3rd" : `${base + 1}th`;
+    const extra = more.length ? `, plus a ${nth} on ${more.join(", ")}` : "";
+    return `${name} ${gets} ${total}: ${word} on every hole${extra}.`;
   }
   return `${name} ${gets} ${total}: hole${uniq.length === 1 ? "" : "s"} ${list}${doubles.length ? ` (2 on ${doubles.join(", ")})` : ""}.`;
 }

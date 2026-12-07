@@ -906,6 +906,23 @@ export function buildLeaderboard(
   roundResults: RoundResultRow[] = []
 ): LeaderboardRow[] {
   const recordedRounds = new Set(roundResults.map((r) => r.roundId));
+  // Individual net rounds on totals: once every card is in, each player's
+  // share of the round's points (a dead heat on the cut splits it). Hole-by-
+  // hole rounds carry this in round_results. Rounds without per-round
+  // handicaps (closed before 29 Nov 2026) keep their old numbers.
+  const netShares = new Map<string, number>();
+  for (const round of rounds) {
+    if (round.format !== "net_score" || recordedRounds.has(round.id) || !round.handicaps) continue;
+    const rows = players.map((player) => {
+      const score = getScore(scores, round.id, player.id);
+      return hasFinalScore(score) ? { id: player.id, net: netScore(player, round, score.grossScore, courses, scoringSettings) } : null;
+    });
+    if (rows.some((r) => r === null)) continue;
+    const sorted = (rows as { id: string; net: number }[]).sort((a, b) => a.net - b.net);
+    for (const [id, share] of deadHeatShares(sorted, netScorePointCount(players, scoringSettings))) {
+      netShares.set(id, (netShares.get(id) ?? 0) + share);
+    }
+  }
   return players
     .map((player) => {
       const recorded = roundResults.filter((r) => r.playerId === player.id && r.netToPar != null);
@@ -979,7 +996,7 @@ export function buildLeaderboard(
       // Rounded so thirds from Nassau legs (1/3 + 1/3 + 1/3) still tie
       // exactly with a whole point when sorting and picking co-MVPs.
       const pointsWon =
-        Math.round((matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0)) * 1e6) / 1e6;
+        Math.round((matchPts + recorded.reduce((sum, r) => sum + (r.share ?? 0), 0) + (netShares.get(player.id) ?? 0)) * 1e6) / 1e6;
       const roundsPlayed = recorded.length + playerScores.length;
       const netRounds = netRecorded.length + netScores.length;
 

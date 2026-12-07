@@ -101,6 +101,10 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   // Starting or finishing a round tells all ten players, so both ask first.
   const [confirmStart, setConfirmStart] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState<string | null>(null);
+  // The score check is re-run when Finish is tapped: with this tab left open
+  // through a round, the counts were from the morning and said "16 of 16
+  // players have no score" with every card in.
+  const [checkingScores, setCheckingScores] = useState(false);
   const [confirmReopen, setConfirmReopen] = useState<string | null>(null);
   // Tee-time lists get long with ten players; keep them foldable.
   const [teeOpen, setTeeOpen] = useState<Record<string, boolean>>({});
@@ -443,6 +447,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
             {(() => {
               const st = scoreState[finishTarget.id];
               const missing = st ? Math.max(0, st.expected - st.withScores) : 0;
+              if (checkingScores) return <p className="mt-2 text-[13px] font-bold text-slate-500">Checking the scores...</p>;
               return missing > 0 ? (
                 <div className="mt-2 rounded-xl border-2 border-red-300 bg-red-50 p-2.5">
                   <p className="text-[13px] font-black text-red-900">
@@ -462,7 +467,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
               );
             })()}
             <p className="mt-2 text-[13px] leading-5 text-slate-600">
-              Scoring closes for everyone and the awards vote for this round
+              Scoring closes for everyone, and any awards vote for this round
               ends. You can reopen it afterwards if you need to.
             </p>
             <div className="mt-4 flex gap-2">
@@ -476,7 +481,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                 return (
                   <button
                     type="button"
-                    disabled={missing > 0}
+                    disabled={missing > 0 || checkingScores}
                     onClick={async () => {
                       const t = finishTarget;
                       setConfirmFinish(null);
@@ -484,7 +489,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                     }}
                     className="flex-1 rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-40"
                   >
-                    {missing > 0 ? "Scores missing" : "Finish it"}
+                    {checkingScores ? "Checking..." : missing > 0 ? "Scores missing" : "Finish it"}
                   </button>
                 );
               })()}
@@ -766,7 +771,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                           ))}
                         </div>
                         <p className="mt-1 text-[12px] leading-5 text-slate-500">
-                          On a 9-hole round everyone gets half their strokes, on the hardest holes within that nine.
+                          On a 9-hole round everyone gets half their strokes{holeByHole ? ", on the hardest holes within that nine" : ""}.
                         </p>
                       </>
                     ) : null}
@@ -778,7 +783,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                   n={2}
                   title="The game"
                   done={step2Done}
-                  summary={`${GAME_NAMES[tmpl.format] ?? tmpl.format}${isMatchFormat(tmpl.format) ? `, ${styleName(tmpl.style ?? defaultStyle(tmpl.format))}` : ""}${
+                  summary={`${GAME_NAMES[tmpl.format] ?? tmpl.format}${isMatchFormat(tmpl.format) ? `, ${holeByHole ? styleName(tmpl.style ?? defaultStyle(tmpl.format)) : "lower net total wins"}` : ""}${
                     mode === "each" ? " (varies by tee time)" : ""
                   }${sides.length ? ` + ${sides.map((x) => SIDE_GAME_NAMES[x.kind].toLowerCase()).join(", ")}` : ""}`}
                   open={stepOpen(r.id, 2, step1Done && !step2Done)}
@@ -1052,7 +1057,11 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                         Start round now
                       </button>
                     ) : !r.finishedAt ? (
-                      <button type="button" onClick={() => setConfirmFinish(r.id)}
+                      <button type="button" onClick={async () => {
+                        setConfirmFinish(r.id);
+                        setCheckingScores(true);
+                        try { await refresh(); } finally { setCheckingScores(false); }
+                      }}
                         className="rounded-xl bg-fairway-900 px-3 py-2 text-sm font-black text-white">
                         Finish round
                       </button>

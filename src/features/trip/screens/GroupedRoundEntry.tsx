@@ -152,7 +152,9 @@ function SideRow({
   const parsedGross = Number(grossValue);
   const hasFront = frontValue !== "" && Number.isFinite(parsedFront);
   const hasGross = grossValue !== "" && Number.isFinite(parsedGross);
-  const missingFrontForGross = hasGross && !hasFront;
+  // A 9-hole round has one score per side - no front nine to enter first.
+  const nine = round.holesCount === 9;
+  const missingFrontForGross = hasGross && !hasFront && !nine;
   const frontChanged = hasFront && parsedFront !== (existingFront ?? null);
   const grossChanged = hasGross && parsedGross !== (existingGross ?? null);
   const canSave =
@@ -167,7 +169,7 @@ function SideRow({
       matchId: match.id,
       side,
       roundId: round.id,
-      frontNineScore: hasFront ? parsedFront : existingFront,
+      frontNineScore: nine ? (hasGross ? parsedGross : existingGross) : hasFront ? parsedFront : existingFront,
       grossScore: hasGross ? parsedGross : existingGross,
     });
     setFrontDirty(false);
@@ -190,7 +192,7 @@ function SideRow({
     if (parts.length) msg = `You're about to ${parts.join(" and ")}. `;
     if (finalizing)
       msg +=
-        "Submitting the 18-hole score finalizes this group - after this, only an organizer can change it. ";
+        `Submitting the ${nine ? "9-hole" : "18-hole"} score finalizes this group - after this, only an organizer can change it. `;
     msg += "Continue?";
     if (parts.length || finalizing) setPendingConfirm(msg.trim());
     else commit();
@@ -205,7 +207,7 @@ function SideRow({
 
       {existing ? (
         <p className="mt-1 text-xs text-slate-500">
-          Saved: Front {existingFront ?? "-"} · Final{" "}
+          {nine ? "Saved: " : <>Saved: Front {existingFront ?? "-"} · Final{" "}</>}
           {existingGross ?? "Not submitted"}
         </p>
       ) : null}
@@ -222,8 +224,9 @@ function SideRow({
         </div>
       ) : (
         <>
-          <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className={`mt-2 grid gap-2 ${nine ? "grid-cols-1" : "grid-cols-2"}`}>
             <input
+              hidden={nine}
               className="w-full rounded-lg border-[1.5px] border-sand-200 px-3 py-2.5 text-base font-black outline-none focus:border-fairway-900"
               value={frontValue}
               onChange={(e) => {
@@ -241,7 +244,7 @@ function SideRow({
                 setGrossDirty(true);
               }}
               inputMode="numeric"
-              placeholder="Final gross"
+              placeholder={nine ? "Total for the 9" : "Final gross"}
             />
           </div>
           {missingFrontForGross ? (
@@ -273,7 +276,7 @@ function SideRow({
               disabled={!canSave}
               className="mt-2 w-full rounded-lg bg-fairway-900 py-2.5 text-sm font-black text-white disabled:bg-slate-300"
             >
-              {hasGross ? "Submit Final" : "Save Front 9"}
+              {hasGross ? "Submit Final" : nine ? "Submit" : "Save Front 9"}
             </button>
           )}
         </>

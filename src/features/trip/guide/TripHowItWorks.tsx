@@ -175,7 +175,7 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
                     {unique.length === 0 ? <p className="mt-1 text-[12.5px] text-slate-500">Game not set yet.</p> : null}
                     {unique.map((g, i) => (
                       <p key={i} className="mt-1 text-[12.5px] leading-5 text-slate-700">
-                        {gameSummary(g)}
+                        {gameSummary(g, undefined, trip.scoringMode !== "hole_by_hole")}
                       </p>
                     ))}
                     {r.sideGames.map((sg) => (
@@ -194,8 +194,17 @@ export function TripHowItWorksHost({ autoOpen = true }: { autoOpen?: boolean }) 
           <p className="text-xs font-black uppercase tracking-wide text-slate-500">Handicaps</p>
           <ul className="mt-1 space-y-1 text-[13px] leading-5 text-slate-700">
             <li>• Your strokes come from your handicap index and the tees you play - worked out by the app, the official way.</li>
-            <li>• In a match, the best player plays off zero and everyone else gets the difference, on the hardest holes first.</li>
-            <li>• Each game uses its official share of your handicap (shown on each round). A dot on the scorecard marks every hole you get a stroke.</li>
+            {holeByHole ? (
+              <>
+                <li>• In a match, the best player plays off zero and everyone else gets the difference, on the hardest holes first.</li>
+                <li>• Each game uses its official share of your handicap (shown on each round). A dot on the scorecard marks every hole you get a stroke.</li>
+              </>
+            ) : (
+              <>
+                <li>• In a match, the side with the higher handicap takes the difference off its total. A pair plays off the average of its two.</li>
+                <li>• Each game uses its share of your handicap, shown on each round.</li>
+              </>
+            )}
             <li>• Handicaps lock when a round starts, so nobody&apos;s strokes change mid-round.</li>
           </ul>
         </section>

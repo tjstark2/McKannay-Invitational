@@ -127,6 +127,8 @@ export type Round = {
   gameOf?: Record<string, { format: string; pct: number }>;
   /** 18, or 9 for a nine-hole round. */
   holesCount?: 9 | 18;
+  /** The tees the round is played from (name, rating, slope, yardage), when set. */
+  tee?: { name: string; rating: number | null; slope: number | null; yardage: number | null } | null;
 };
 
 export type ManualMatchResult = Winner;

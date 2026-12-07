@@ -178,7 +178,7 @@ export function RulesScreen() {
                   <div className="mt-2 space-y-2">
                     {unique.map((g, i) => (
                       <p key={i} className="rounded-xl bg-[#f3efe6] p-3 text-[13px] leading-5 text-slate-700">
-                        {gameSummary(g, ptsFor(g))}
+                        {gameSummary(g, ptsFor(g), trip.scoringMode !== "hole_by_hole")}
                       </p>
                     ))}
                     {r.sideGames.map((sg) => (
@@ -213,11 +213,24 @@ export function RulesScreen() {
                 <b>Playing handicap</b> = course handicap × the game&apos;s allowance (for example 90% in best ball),
                 rounded to nearest. A plus handicap gives strokes back.
               </li>
-              <li>
-                <b>In a match</b>, the best player in that match plays off 0 and everyone else gets the
-                difference. In individual net, everyone gets their own playing handicap.
-              </li>
-              <li>Strokes go on the hardest holes first (stroke index 1 up). A 9-hole round halves them.</li>
+              {trip.scoringMode === "hole_by_hole" ? (
+                <>
+                  <li>
+                    <b>In a match</b>, the best player in that match plays off 0 and everyone else gets the
+                    difference. In individual net, everyone gets their own playing handicap.
+                  </li>
+                  <li>Strokes go on the hardest holes first (stroke index 1 up). A 9-hole round halves them.</li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <b>In a match</b>, the side with the higher handicap takes the difference off its total (a
+                    pair plays off the average of its two). In individual net, everyone takes their own playing
+                    handicap off their total.
+                  </li>
+                  <li>A 9-hole round halves them.</li>
+                </>
+              )}
               <li>Your handicap is locked when the round starts, so a later change only affects future rounds.</li>
             </ol>
           </Card>

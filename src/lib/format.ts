@@ -13,7 +13,7 @@ export function formatMatchFormat(format: string, aCount: number, bCount: number
     case "alternate_shot":
       return `${size}Alternate Shot`;
     case "match_play":
-      return "1v1 Match Play";
+      return "1v1 Singles";
     default:
       return formatRoundFormat(format);
   }
@@ -31,7 +31,7 @@ export function formatRoundFormat(
     case "scramble":
       return sized("Scramble");
     case "match_play":
-      return "1v1 Match Play";
+      return "1v1 Singles";
     case "net_score":
       return "Individual Net Score";
     case "casual":

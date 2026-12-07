@@ -237,6 +237,10 @@ test("stroke sentence for the round preview", () => {
   const all: Record<number, number> = {};
   for (let h = 1; h <= 18; h++) all[h] = h === 1 || h === 3 ? 2 : 1;
   assert.equal(strokesSentence("Ben", all), "Ben gets 20: one on every hole, plus a 2nd on 1, 3.");
+  // 39 strokes = two on every hole and a 3rd on three (it used to list all 18 as "2nd").
+  const big: Record<number, number> = {};
+  for (let h = 1; h <= 18; h++) big[h] = h <= 3 ? 3 : 2;
+  assert.equal(strokesSentence("Big", big), "Big gets 39: two on every hole, plus a 3rd on 1, 2, 3.");
 });
 
 import { planGroups } from "../src/features/trip/manage/RoundQuickSetup";

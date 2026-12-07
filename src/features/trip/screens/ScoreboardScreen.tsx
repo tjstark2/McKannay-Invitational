@@ -18,11 +18,13 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
   const tentative = (() => {
     const res = live.result;
     if (!res || !live.round || live.round.finishedAt) return null;
-    const out = res.matches.filter((st) => st.thru > 0).length;
+    // Started and not yet decided ("4 matches out" read oddly once all four were won).
+    const out = res.matches.filter((st) => st.thru > 0 && st.winner == null).length;
     // Any individual game with points on the line (net, Stableford, bonus games).
     const netIn = res.games.some((g) => g.shares.size > 0);
-    if (out === 0 && !netIn) return null;
-    return { a: res.points.a, b: res.points.b, live: out, netIn };
+    const started = res.matches.some((st) => st.thru > 0);
+    if (!started && !netIn) return null;
+    return { a: res.points.a, b: res.points.b, live: out, netIn, allDecided: started && out === 0 && res.matches.length > 0 };
   })();
   void matches;
 
@@ -51,7 +53,9 @@ export function ScoreboardScreen({ setActiveScreen }: { setActiveScreen: (screen
             <span className="text-[11px] font-black uppercase tracking-wide text-slate-400">
               {/* An individual net round has no matches - "0 matches out" read as broken. */}
               {tentative.live > 0
-                ? `${tentative.live} match${tentative.live === 1 ? "" : "es"} out`
+                ? `${tentative.live} match${tentative.live === 1 ? "" : "es"} still going`
+                : tentative.allDecided
+                ? "Every match decided"
                 : tentative.netIn
                 ? "Individual points"
                 : null}

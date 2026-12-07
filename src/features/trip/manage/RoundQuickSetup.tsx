@@ -13,6 +13,7 @@ import { buildMatchesFromSegments, saveFieldGroups, type RosterPlayerLite } from
 import { loadRoundInput } from "@/lib/supabase/roundInput";
 import { computeRound, matchStrokes, strokesSentence, teamBallStrokes, type RoundResult, type RoundInput } from "@/features/trip/scoring/engine";
 import { gameSummary, sideGameSummary } from "@/features/trip/scoring/howItWorks";
+import { roundHandicapFor, sideStrokesForTotals } from "@/lib/basicHandicaps";
 
 function addMinutes(clock: string, mins: number): string {
   const m = clock.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
@@ -178,7 +179,7 @@ export function GroupBuilder({
     const m = await buildMatchesFromSegments(sb, round.id, roster);
     setBusy(false);
     if (!m.ok) return setError(m.error ?? "Couldn't make the matchups.");
-    note(`${round.title}: ${plan.length} groups, ${m.built} match${m.built === 1 ? "" : "es"}`);
+    note(`${round.title}: ${plan.length} group${plan.length === 1 ? "" : "s"}, ${m.built} match${m.built === 1 ? "" : "es"}`);
     onDone();
   }
 
@@ -328,8 +329,8 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
             return (
               <div key={g.teeTimeId ?? gi} className="rounded-xl bg-[#f7f6f1] p-2.5">
                 {/* Same game as the tee time above: don't repeat the whole explanation. */}
-                {gi > 0 && gameSummary(data.input.groups[gi - 1], data.input.matches.find((m) => [...m.aPlayers, ...m.bPlayers].some((id) => data.input.groups[gi - 1].playerIds.includes(id)))?.points) === gameSummary(g, ms[0]?.points) ? null : (
-                  <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points)}</p>
+                {gi > 0 && gameSummary(data.input.groups[gi - 1], data.input.matches.find((m) => [...m.aPlayers, ...m.bPlayers].some((id) => data.input.groups[gi - 1].playerIds.includes(id)))?.points, !holeByHole) === gameSummary(g, ms[0]?.points, !holeByHole) ? null : (
+                  <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points, !holeByHole)}</p>
                 )}
                 {ms.length === 0 && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual" ? (
                   (() => {
@@ -346,8 +347,25 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
                   })()
                 ) : null}
                 {ms.map((m) => {
-                  const lines =
-                    g.format === "scramble" || g.format === "alternate_shot"
+                  // Free scoring: one total per side, so the strokes are the
+                  // difference off the total, not a list of holes.
+                  const totalsLine = (): string => {
+                    const inp = data.input;
+                    const par = inp.holes.reduce((s, h) => s + h.par, 0) || 72;
+                    const hc = (ids: string[]) =>
+                      ids.map((id) => {
+                        const p = inp.players.find((x) => x.id === id);
+                        return roundHandicapFor(p?.handicapIndex ?? 0, inp.playerTees?.[id] ?? inp.tee, par, g.allowancePct, inp.holesCount);
+                      });
+                    const st = sideStrokesForTotals(g.format, hc(m.aPlayers), hc(m.bPlayers), inp.holesCount, g.allowancePct);
+                    if (st.a === 0 && st.b === 0) return "Level - no strokes either way.";
+                    const ids = st.a > 0 ? m.aPlayers : m.bPlayers;
+                    const n = Math.max(st.a, st.b);
+                    return `${ids.map(name).join(" & ")} ${ids.length > 1 ? "take" : "takes"} ${n} off ${ids.length > 1 ? "their" : "the"} total.`;
+                  };
+                  const lines = !holeByHole && (g.format === "match_play" || g.format === "best_ball" || g.format === "scramble" || g.format === "alternate_shot")
+                    ? [totalsLine()]
+                    : g.format === "scramble" || g.format === "alternate_shot"
                       ? teamBallStrokes(data.input, m).map((s) => strokesSentence((s.side === "A" ? m.aPlayers : m.bPlayers).map(name).join(" & "), s.byHole))
                       : matchStrokes(data.input, m).map((s) => strokesSentence(name(s.playerId), s.byHole));
                   return (

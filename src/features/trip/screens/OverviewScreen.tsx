@@ -1,6 +1,7 @@
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { useState } from "react";
 import { formatRoundFormat, fmtPts } from "@/lib/format";
+import { matchSideStrokes } from "@/lib/basicHandicaps";
 import {
   buildCurrentRoundStandings,
   getBestNetRound,
@@ -480,15 +481,18 @@ export function OverviewScreen({
                     const b = roundGroupScores.find(
                       (g) => g.matchId === m.id && g.side === "B"
                     );
-                    const show = (s?: {
-                      frontNineScore?: number;
-                      grossScore?: number;
-                    }) =>
+                    // Totals rounds: show the net after each side's strokes,
+                    // which is what decides the matchup.
+                    const st = featuredRound.holeByHole ? null : matchSideStrokes(featuredRound, m);
+                    const show = (s: { frontNineScore?: number; grossScore?: number } | undefined, strokes: number) =>
                       s?.grossScore != null
-                        ? String(s.grossScore)
+                        ? strokes > 0
+                          ? `${s.grossScore} (net ${s.grossScore - strokes})`
+                          : String(s.grossScore)
                         : s?.frontNineScore != null
                         ? `${s.frontNineScore} (F9)`
                         : "-";
+                    const won = (w: "A" | "B") => sideNames(w === "A" ? m.aPlayers : m.bPlayers);
                     return (
                       <div
                         key={m.id}
@@ -501,21 +505,19 @@ export function OverviewScreen({
                           <span className="font-bold text-red-800">
                             {teamAName} · {sideNames(m.aPlayers)}
                           </span>
-                          <span className="font-black">{show(a)}</span>
+                          <span className="font-black">{show(a, st?.a ?? 0)}</span>
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-blue-800">
                             {teamBName} · {sideNames(m.bPlayers)}
                           </span>
-                          <span className="font-black">{show(b)}</span>
+                          <span className="font-black">{show(b, st?.b ?? 0)}</span>
                         </div>
                         <p className="text-xs font-bold text-fairway-900">
                           {m.manualResult
                             ? m.manualResult === "T"
                               ? "Tied"
-                              : `${
-                                  m.manualResult === "A" ? teamAName : teamBName
-                                } Wins`
+                              : `${won(m.manualResult)} won`
                             : "In progress"}
                         </p>
                       </div>

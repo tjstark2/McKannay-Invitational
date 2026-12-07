@@ -307,9 +307,16 @@ export async function saveRoundGame(
   game: Segment
 ): Promise<{ ok: boolean; error?: string }> {
   const { teeTimeId: _t, id: _i, ...rest } = game;
-  let res = await supabase.from("rounds").update({ game: rest, format: game.format }).eq("id", roundId).select("id");
+  // Field games have no sides (no group size); match games enter per side.
+  const field = game.format === "net_score" || game.format === "stableford" || game.format === "casual";
+  const sized = field ? { group_size: null } : {};
+  let res = await supabase.from("rounds").update({ game: rest, format: game.format, ...sized }).eq("id", roundId).select("id");
   if (res.error && /game/.test(res.error.message)) {
-    res = await supabase.from("rounds").update({ format: game.format }).eq("id", roundId).select("id");
+    res = await supabase.from("rounds").update({ format: game.format, ...sized }).eq("id", roundId).select("id");
+  }
+  // Back from a field game to a match game: sides again.
+  if (!field && !res.error) {
+    await supabase.from("rounds").update({ group_size: 2 }).eq("id", roundId).is("group_size", null);
   }
   if (res.error) return { ok: false, error: res.error.message };
   if (!res.data || res.data.length === 0) return { ok: false, error: "That didn't save - you may not have permission on this tournament." };

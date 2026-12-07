@@ -1,7 +1,7 @@
 // Individual net rounds on totals: a dead heat on the points cut shares the point.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deadHeatShares, netScoreConfirmed, calculateProjectedNetScorePoints } from "../src/lib/scoring";
+import { buildLeaderboard, deadHeatShares, netScoreConfirmed, calculateProjectedNetScorePoints } from "../src/lib/scoring";
 import type { Player, Round, ScoreEntry, ScoringSettings } from "../src/types";
 
 test("deadHeatShares: clean cut, tie inside, tie across the cut", () => {
@@ -50,4 +50,18 @@ test("while players are still out, the floor stays conservative", () => {
   const { points } = netScoreConfirmed(players, round, partial, courses, settings);
   // Big (B) could still finish top, so A can only bank what is guaranteed.
   assert.ok(points.A + points.B <= 2);
+});
+
+test("individual points include a free net round's shares once every card is in", () => {
+  const { players, round, scores, courses, settings } = lab03();
+  const board = buildLeaderboard(players, [round], [], scores, courses, settings);
+  const pts = Object.fromEntries(board.map((r) => [r.player.id, r.pointsWon]));
+  assert.equal(pts.big, 1);
+  for (const id of ["ace", "test1", "tj"]) assert.ok(Math.abs(pts[id] - 1 / 3) < 1e-6);
+  // A card still out: nothing yet.
+  const partial = buildLeaderboard(players, [round], [], scores.filter((s) => s.playerId !== "ace"), courses, settings);
+  assert.ok(partial.every((r) => r.pointsWon === 0));
+  // Old rounds (no per-round handicaps) are left as they were.
+  const legacy = buildLeaderboard(players, [{ ...round, handicaps: undefined } as Round], [], scores, courses, settings);
+  assert.ok(legacy.every((r) => r.pointsWon === 0));
 });

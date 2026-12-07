@@ -105,11 +105,11 @@ export function ScheduleScreen({
                 </span>
                 <Pill tone="green">{round.pointsAvailable} {round.pointsAvailable === 1 ? "pt" : "pts"}</Pill>
                 <Pill tone="blue">{formatRoundFormat(round.format)}</Pill>
-                <Pill tone="purple">{course.rating}/{course.slope}</Pill>
+                <Pill tone="purple">{round.tee?.rating ?? course.rating}/{round.tee?.slope ?? course.slope}</Pill>
                 <Pill tone="purple">
-                  {course.teeName}
-                  {course.yardage !== null
-                    ? ` · ${course.yardage.toLocaleString()} yds`
+                  {round.tee?.name ?? course.teeName}
+                  {(round.tee ? round.tee.yardage : course.yardage) != null
+                    ? ` · ${(round.tee ? round.tee.yardage : course.yardage)!.toLocaleString()} yds`
                     : ""}
                 </Pill>
               </div>

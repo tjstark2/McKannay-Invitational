@@ -59,7 +59,10 @@ export function RoundHome({
         : myMatch.manualResult === mySide
           ? { big: "Won", tone: "good" as const, done: true }
           : { big: "Lost", tone: "bad" as const, done: true }
-      : null;
+      : !round.holeByHole && myMatch && mySide && round.startedAt && !round.finishedAt
+        ? // Live but no totals yet: "Not started" read wrong once the round was on.
+          { big: "Waiting on totals", tone: "even" as const, done: false }
+        : null;
   const line = basicLine ?? myMatchLine(myState, mySide);
   const legs = myNassauLegs(myState, mySide);
   const opponents = myMatch && mySide ? (mySide === "A" ? myMatch.bPlayers : myMatch.aPlayers) : [];

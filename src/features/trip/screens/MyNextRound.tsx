@@ -75,7 +75,7 @@ export function MyNextRound({ round }: { round: Round }) {
         <p className="mt-3 rounded-xl bg-sky-50 px-3 py-2 text-[13px] font-bold text-sky-900">No match for you this round - you&apos;re playing for the net board.</p>
       ) : null}
 
-      {view.game ? <p className="mt-3 text-[13px] leading-5 text-slate-700">{gameSummary(view.game, view.myMatch?.points)}</p> : null}
+      {view.game ? <p className="mt-3 text-[13px] leading-5 text-slate-700">{gameSummary(view.game, view.myMatch?.points, !round.holeByHole)}</p> : null}
       {(eng.setup?.sideGames ?? []).map((sg) => (
         <p key={sg.kind} className="mt-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[12px] leading-5 text-emerald-900">
           {sideGameSummary(sg)}

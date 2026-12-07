@@ -245,7 +245,11 @@ export function mapRound(row: RoundRow): Round {
     dateLabel: row.date_label ?? "",
     courseId: row.course_id ?? "",
     format: row.format as Round["format"],
-    groupSize: row.group_size ?? null,
+    // Field games (individual net, Stableford, casual) have no sides. New
+    // rounds were created with a group size of 2 whatever the game, which sent
+    // free individual-net rounds to the side-totals screen with nowhere to
+    // enter a score.
+    groupSize: row.format === "net_score" || row.format === "stableford" || row.format === "casual" ? null : (row.group_size ?? null),
     pointsAvailable: Number(row.points_available ?? 0),
     arrivalTime: row.arrival_time ?? "",
     teeTimes,

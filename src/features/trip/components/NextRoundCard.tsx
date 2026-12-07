@@ -90,11 +90,11 @@ export function NextRoundCard({
             </p>
             {course ? (
               <p className="mt-3 inline-block rounded-lg border border-accent/50 bg-fairway-900/55 px-2 py-1 text-xs font-extrabold text-fairway-50">
-                {course.teeName} ·{" "}
-                {course.yardage !== null
-                  ? `${course.yardage.toLocaleString()} yds · `
+                {round.tee?.name ?? course.teeName} ·{" "}
+                {(round.tee ? round.tee.yardage : course.yardage) != null
+                  ? `${(round.tee ? round.tee.yardage : course.yardage)!.toLocaleString()} yds · `
                   : ""}
-                {course.rating}/{course.slope} · Par {course.par}
+                {round.tee?.rating ?? course.rating}/{round.tee?.slope ?? course.slope} · Par {course.par}
               </p>
             ) : null}
             <div className="mt-4 grid grid-cols-3 gap-2">

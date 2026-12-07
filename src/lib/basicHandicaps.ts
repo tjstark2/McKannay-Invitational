@@ -67,3 +67,19 @@ export function sideStrokesForTotals(
 export function defaultPctFor(format: string, style: "match" | "stroke" | "nassau" | null | undefined): number {
   return officialAllowance(format, style ?? (format === "scramble" ? "stroke" : "match"));
 }
+
+/**
+ * Strokes each side of a totals matchup gets, from the round's per-player
+ * handicaps and the game of the A side's tee time. Null for rounds closed
+ * before per-round handicaps existed (those stay gross).
+ */
+export function matchSideStrokes(
+  round: { format: string; holesCount?: number | null; handicaps?: Record<string, RoundHcp> | null; gameOf?: Record<string, { format: string; pct: number }> | null },
+  match: { aPlayers: string[]; bPlayers: string[] }
+): { a: number; b: number } | null {
+  if (!round.handicaps) return null;
+  const hc = (ids: string[]) => ids.map((id) => round.handicaps?.[id]).filter((x): x is RoundHcp => !!x);
+  const g = round.gameOf?.[match.aPlayers[0] ?? ""] ?? { format: round.format, pct: 100 };
+  return sideStrokesForTotals(g.format, hc(match.aPlayers), hc(match.bPlayers), (round.holesCount === 9 ? 9 : 18), g.pct);
+}
+

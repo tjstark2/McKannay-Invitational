@@ -307,8 +307,10 @@ export function AddScoreScreen() {
   const hasFront = frontValue !== "" && Number.isFinite(parsedFront);
   const hasGross = grossValue !== "" && Number.isFinite(parsedGross);
 
-  // A gross score can never be submitted without a front nine.
-  const missingFrontForGross = hasGross && !hasFront;
+  // A 9-hole round has one score - there's no front nine to enter first.
+  const nine = selectedRound.holesCount === 9;
+  // A gross score can never be submitted without a front nine (18 holes).
+  const missingFrontForGross = hasGross && !hasFront && !nine;
   // Allow saving only if there's something new to save.
   const frontChanged = hasFront && parsedFront !== (existingFront ?? null);
   const grossChanged = hasGross && parsedGross !== (existingGross ?? null);
@@ -342,8 +344,9 @@ export function AddScoreScreen() {
     : null;
 
   async function commitSave() {
-    const finalFront = hasFront ? parsedFront : existingFront;
     const finalGross = hasGross ? parsedGross : existingGross;
+    // Nine holes: the "front" is the whole round, so the turn counters agree.
+    const finalFront = nine ? finalGross : hasFront ? parsedFront : existingFront;
 
     // Wait for the save before telling anyone: a push saying "your score is
     // in" for a save that failed sent people looking for a score that wasn't.
@@ -447,7 +450,9 @@ export function AddScoreScreen() {
           img="/brand/tee-it-up.png"
           title="Tee It Up"
           subtitle={
-            canManage
+            selectedRound.holesCount === 9
+              ? "A 9-hole round: enter each total when the nine is done."
+              : canManage
               ? "Enter front 9 progress first, then final gross score after 18."
               : "Log your own round - front 9 after the turn, final gross after 18."
           }
@@ -550,22 +555,26 @@ export function AddScoreScreen() {
           </div>
         ) : (
           <>
-            <label className="mt-4 block text-xs font-black uppercase text-slate-500">
-              Front 9 Score
-            </label>
-            <input
-              value={frontValue}
-              onChange={(event) => {
-                setFrontInput(event.target.value);
-                setFrontDirty(true);
-              }}
-              className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-lg font-black"
-              placeholder="Example: 42"
-              inputMode="numeric"
-            />
+            {nine ? null : (
+              <>
+                <label className="mt-4 block text-xs font-black uppercase text-slate-500">
+                  Front 9 Score
+                </label>
+                <input
+                  value={frontValue}
+                  onChange={(event) => {
+                    setFrontInput(event.target.value);
+                    setFrontDirty(true);
+                  }}
+                  className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-lg font-black"
+                  placeholder="Example: 42"
+                  inputMode="numeric"
+                />
+              </>
+            )}
 
             <label className="mt-4 block text-xs font-black uppercase text-slate-500">
-              Final Gross Score
+              {nine ? "Gross Score (9 holes)" : "Final Gross Score"}
             </label>
             <input
               value={grossValue}
@@ -574,12 +583,12 @@ export function AddScoreScreen() {
                 setGrossDirty(true);
               }}
               className="mt-2 w-full rounded-xl border border-slate-200 p-3 text-lg font-black"
-              placeholder="Enter front 9 first"
+              placeholder={nine ? "Example: 42" : "Enter front 9 first"}
               inputMode="numeric"
             />
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#f3efe6] p-3 text-center">
+            <div className={`mt-4 grid gap-2 ${nine ? "grid-cols-2" : "grid-cols-3"}`}>
+              <div className={`rounded-xl bg-[#f3efe6] p-3 text-center ${nine ? "hidden" : ""}`}>
                 <p className="text-xs font-bold text-slate-500">Front Net</p>
                 <p className="mt-1 text-lg font-black">
                   {calculatedFrontNet === null
@@ -632,7 +641,7 @@ export function AddScoreScreen() {
                 className="mt-5 w-full rounded-xl bg-fairway-900 py-3 font-black text-white disabled:bg-slate-300"
                 disabled={!canSave}
               >
-                {hasGross ? "Submit Final Round" : "Save Front 9 Progress"}
+                {hasGross ? "Submit Final Round" : nine ? "Submit Score" : "Save Front 9 Progress"}
               </button>
             )}
           </>
