@@ -124,7 +124,32 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AO - Profile and Settings split (no SQL)
+## Bundle AP - signup shows what's required, notifications walkthrough (no SQL)
+
+Data cleanup done 8 Dec 2026 (by SQL, not in this bundle): 21 test tournaments
+deleted - only MCK2026 and SWAGGY remain. Nik Hendricks' account removed so he
+can sign up fresh. Names filled for Joe Gowdy, Dylan Cole, Anthony Palladino,
+Hank Friedricks (profiles, MCK2026 roster, and 100 auto callouts/moments that
+said @username). ~12 storage files from deleted test trips remain (Supabase
+blocks SQL deletes; harmless). Test alias tjstark2+test1 still exists.
+
+- Signup: red * on every required field, intro line says so. Create account is
+  never a dead grey button - tapping it with gaps marks each missing field in
+  red with what to do, plus "N things are missing".
+- New shared lib features/notifications/pushSetup.ts (device detection, status,
+  enablePush, 3-day "Later" snooze). Settings, the walkthrough and the card all
+  use it.
+- PushSetupGuide: iPhone in Safari gets 4 numbered steps (Share, Add to Home
+  Screen, open from icon and sign in again, Allow); Android / home-screen app
+  gets one button; blocked and unsupported get plain instructions.
+- New first-run step /turn-on-notifications after picking and styling a bird
+  (skipped automatically when already on).
+- "Get tee times on your phone" card on Home and The Nest, phones only, until
+  set up. "Later" hides it for 3 days on that phone.
+- To eyeball after deploy: the card in The Nest on an iPhone in Safari, then
+  the same after adding to the home screen.
+
+## Bundle AO - Profile and Settings split (no SQL) - DEPLOYED 8 Dec 2026
 
 Phone notification test, 8 Dec 2026: all 26 pushes the app sends were fired at
 tjstark2's phone (cron-driven round clock on PUSH01, then client-triggered ones

@@ -22,6 +22,7 @@ const EXEMPT = new Set([
   "/complete-profile",
   "/choose-avatar",
   "/choose-style",
+  "/turn-on-notifications",
   "/about",
   "/contact",
   "/privacy",

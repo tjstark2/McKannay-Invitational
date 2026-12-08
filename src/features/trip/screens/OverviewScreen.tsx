@@ -12,6 +12,7 @@ import {
   type AwardResult,
 } from "@/lib/scoring";
 import { Card } from "@/components/ui/Card";
+import { PushNudge } from "@/features/notifications/PushNudge";
 import { NextRoundCard } from "@/features/trip/components/NextRoundCard";
 import { MyNextRound } from "@/features/trip/screens/MyNextRound";
 import { TripItineraryCard } from "@/features/trip/components/TripItineraryCard";
@@ -249,6 +250,9 @@ export function OverviewScreen({
           className="pointer-events-none absolute -top-5 right-2 h-24 w-auto drop-shadow-[0_10px_14px_rgba(11,36,24,0.35)]"
         />
       </div>
+
+      {/* Phones not getting notifications yet: the 30-second setup. */}
+      <PushNudge />
 
       {/* 1 - hero */}
       <NextRoundCard

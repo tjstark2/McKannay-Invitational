@@ -86,7 +86,9 @@ export function StyleOnboarding({
     // Back to wherever they were heading - usually the tournament an invite
     // pointed at - rather than always Home.
     const next = safeNext(new URLSearchParams(window.location.search).get("next"));
-    router.replace(next || "/home");
+    // Last first-run stop: get notifications on this phone. That page skips
+    // itself when they're already on.
+    router.replace(`/turn-on-notifications?next=${encodeURIComponent(next || "/home")}`);
   };
 
   const cats = step === "plate" ? PLATE_CATS : frameCats;

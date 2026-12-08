@@ -40,19 +40,29 @@ export function SignUpForm() {
 
   const phoneValid = /^\d{3}-\d{3}-\d{4}$/.test(phone);
 
-  const canSubmit =
-    firstName.trim() &&
-    lastName.trim() &&
-    usernameStatus === "available" &&
-    city.trim() &&
-    stateAbbr.trim() &&
-    email.trim() &&
-    phoneValid &&
-    password.length >= 8 &&
-    !busy;
+  // What's still missing, by field. Shown once they try to create the account,
+  // so nobody is left staring at a grey button wondering why it won't work.
+  const [tried, setTried] = useState(false);
+  const problems: Partial<Record<"first" | "last" | "username" | "city" | "state" | "email" | "phone" | "password", string>> = {};
+  if (!firstName.trim()) problems.first = "Add your first name";
+  if (!lastName.trim()) problems.last = "Add your last name";
+  if (!username.trim()) problems.username = "Pick a username";
+  else if (usernameStatus !== "available") problems.username = "Pick a username that's available";
+  if (!city.trim()) problems.city = "Add your city";
+  if (!stateAbbr.trim()) problems.state = "Pick your state";
+  if (!/^\S+@\S+\.\S+$/.test(email.trim())) problems.email = email.trim() ? "Check your email address" : "Add your email";
+  if (!phoneValid) problems.phone = phone ? "Enter a 10-digit phone number" : "Add your phone number";
+  if (password.length < 8) problems.password = "Use at least 8 characters";
+  const missing = Object.keys(problems).length;
+  const canSubmit = missing === 0 && !busy;
+  const err = (k: keyof typeof problems) => (tried ? problems[k] : undefined);
 
   async function submit() {
-    if (!canSubmit) return;
+    if (busy) return;
+    if (missing > 0) {
+      setTried(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     const result = await signUp({
@@ -103,14 +113,15 @@ export function SignUpForm() {
 
   return (
     <div>
-      <h1 className="font-anton text-3xl tracking-tight text-fairway-900">Create Your Account</h1>
+      <h1 className="font-anton text-3xl tracking-tight text-fairway-900">Create your account</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Join TourneyBirdie to run and play in tournaments.
+        Join TourneyBirdie to run and play in tournaments. Fields marked{" "}
+        <span className="font-black text-red-600">*</span> are required.
       </p>
 
       <div className="mt-6 space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First name">
+          <Field label="First name" required error={err("first")}>
             <input
               className={inputClass}
               value={firstName}
@@ -119,7 +130,7 @@ export function SignUpForm() {
               autoComplete="given-name"
             />
           </Field>
-          <Field label="Last name">
+          <Field label="Last name" required error={err("last")}>
             <input
               className={inputClass}
               value={lastName}
@@ -129,7 +140,7 @@ export function SignUpForm() {
             />
           </Field>
         </div>
-        <Field label="Username" hint="how friends find you">
+        <Field label="Username" hint="how friends find you" required error={err("username")}>
           <input
             className={inputClass}
             value={username}
@@ -143,7 +154,7 @@ export function SignUpForm() {
           <UsernameHint status={usernameStatus} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="City">
+          <Field label="City" required error={err("city")}>
             <input
               className={inputClass}
               value={city}
@@ -151,11 +162,11 @@ export function SignUpForm() {
               placeholder="San Diego"
             />
           </Field>
-          <Field label="State">
+          <Field label="State" required error={err("state")}>
             <StateSelect value={stateAbbr} onChange={setStateAbbr} />
           </Field>
         </div>
-        <Field label="Email">
+        <Field label="Email" required error={err("email")}>
           <input
             className={inputClass}
             type="email"
@@ -165,7 +176,7 @@ export function SignUpForm() {
             autoComplete="email"
           />
         </Field>
-        <Field label="Phone">
+        <Field label="Phone" required error={err("phone")}>
           <input
             className={inputClass}
             type="tel"
@@ -175,13 +186,8 @@ export function SignUpForm() {
             placeholder="123-456-7890"
             autoComplete="tel"
           />
-          {phone && !phoneValid ? (
-            <p className="mt-1 text-xs font-bold text-red-600">
-              Enter a 10-digit phone number.
-            </p>
-          ) : null}
         </Field>
-        <Field label="Password" hint="At least 8 characters">
+        <Field label="Password" hint="At least 8 characters" required error={err("password")}>
           <input
             className={inputClass}
             type="password"
@@ -219,13 +225,19 @@ export function SignUpForm() {
           </span>
         </label>
 
+        {tried && missing > 0 ? (
+          <p className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-bold text-red-700">
+            {missing === 1 ? "1 thing is missing" : `${missing} things are missing`} - marked in red above.
+          </p>
+        ) : null}
+
         {error ? (
           <p className="text-sm font-bold text-red-600">{error}</p>
         ) : null}
 
         <button
           onClick={submit}
-          disabled={!canSubmit}
+          disabled={busy}
           className="w-full rounded-2xl bg-fairway-900 px-4 py-4 font-black text-white disabled:opacity-50"
         >
           {busy ? "Creating account…" : "Create account"}
@@ -263,21 +275,27 @@ function formatPhone(v: string) {
 function Field({
   label,
   hint,
+  required,
+  error,
   children,
 }: {
   label: string;
   hint?: string;
+  required?: boolean;
+  error?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
+    <div className={error ? "[&_input]:border-red-400 [&_input]:bg-red-50/40 [&_select]:border-red-400" : undefined}>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
         <label className="text-xs font-extrabold uppercase tracking-wide text-slate-500">
           {label}
+          {required ? <span className="ml-0.5 text-red-600" aria-hidden="true">*</span> : null}
         </label>
-        {hint ? <span className="text-xs text-slate-400">{hint}</span> : null}
+        {hint ? <span className="text-right text-xs text-slate-400">{hint}</span> : null}
       </div>
       {children}
+      {error ? <p className="mt-1 text-xs font-bold text-red-600">{error}</p> : null}
     </div>
   );
 }

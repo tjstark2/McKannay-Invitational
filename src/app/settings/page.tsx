@@ -6,14 +6,14 @@ import { Bell, ChevronRight, Crown, Database, User } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useBirdieBoss } from "@/features/account/birdieBoss";
 import { AppearanceSettings } from "@/features/account/AppearanceSettings";
-import { usePushStatus } from "@/features/account/NotificationSettings";
+import { usePushStatus } from "@/features/notifications/pushSetup";
 import { SettingsLabel, SettingsShell } from "@/features/account/SettingsShell";
 
 export default function SettingsPage() {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const { isBoss } = useBirdieBoss();
-  const push = usePushStatus();
+  const { status: push } = usePushStatus();
 
   const pushLine =
     push === "on"
@@ -21,7 +21,9 @@ export default function SettingsPage() {
       : push === "off"
       ? "Off for this device"
       : push === "install"
-      ? "Add to your home screen first"
+      ? "Not set up - takes 30 seconds"
+      : push === "blocked"
+      ? "Blocked in your phone's settings"
       : push === "unsupported"
       ? "Not available in this browser"
       : " ";

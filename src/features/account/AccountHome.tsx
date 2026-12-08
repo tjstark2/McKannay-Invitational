@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { notifyEvent } from "@/lib/notify";
+import { PushNudge } from "@/features/notifications/PushNudge";
 import {
   loadMyTrips,
   type MyTripSummary,
@@ -187,6 +188,10 @@ export function AccountHome() {
         <p className="mt-1 text-slate-500">
           Your tournaments live here. Create one or jump back in.
         </p>
+
+        <div className="mt-5 empty:hidden">
+          <PushNudge />
+        </div>
 
         {/* actions */}
         <div className="mt-6 grid gap-3 sm:grid-cols-2">

@@ -5,6 +5,8 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { useAuth } from "@/features/auth/AuthContext";
 
 import { DEFAULT_PREFS, type Prefs } from "@/features/notifications/categories";
+import { PushSetupGuide } from "@/features/notifications/PushSetupGuide";
+import { usePushStatus } from "@/features/notifications/pushSetup";
 
 const DEFAULTS: Prefs = DEFAULT_PREFS;
 
@@ -16,82 +18,15 @@ const ROUND_TOGGLES: { key: ToggleKey; title: string; blurb: string }[] = [
   { key: "awards", title: "Awards and recap", blurb: "Voting, award results and Trip Wrapped." },
 ];
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
-
-/** iOS only allows web push from a home-screen install, via Safari. */
-function isIos() {
-  if (typeof navigator === "undefined") return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent);
-}
-function isStandalone() {
-  if (typeof window === "undefined") return false;
-  return (
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as unknown as { standalone?: boolean }).standalone === true
-  );
-}
-
-export type PushStatus = "loading" | "on" | "off" | "install" | "unsupported";
-
-/** Is this device set up to get notifications? Used for the Settings summary line. */
-export function usePushStatus(): PushStatus {
-  const [status, setStatus] = useState<PushStatus>("loading");
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const supported =
-        typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
-      if (isIos() && !isStandalone()) {
-        if (alive) setStatus("install");
-        return;
-      }
-      if (!supported) {
-        if (alive) setStatus("unsupported");
-        return;
-      }
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        const sub = await reg?.pushManager.getSubscription();
-        if (alive) setStatus(sub ? "on" : "off");
-      } catch {
-        if (alive) setStatus("off");
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return status;
-}
-
 export function NotificationSettings() {
   const { user } = useAuth();
-  const [supported, setSupported] = useState(false);
-  const [enabled, setEnabled] = useState(false);
+  const { status, refresh } = usePushStatus();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSupported(
-      typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window
-    );
-    (async () => {
-      if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        const sub = await reg?.pushManager.getSubscription();
-        setEnabled(Boolean(sub));
-      } catch {
-        /* ignore */
-      }
-    })();
     (async () => {
       const supabase = getSupabaseClient();
       if (!supabase || !user?.id) return;
@@ -116,55 +51,6 @@ export function NotificationSettings() {
     })();
   }, [user?.id]);
 
-  const needsInstall = isIos() && !isStandalone();
-
-  async function enable() {
-    setBusy(true);
-    setError(null);
-    try {
-      const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-      if (!key) throw new Error("Notifications aren't switched on for this app yet.");
-      const reg = await navigator.serviceWorker.register("/sw.js");
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") throw new Error("You'll need to allow notifications in your browser.");
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(key),
-      });
-      const json = sub.toJSON() as { endpoint?: string; keys?: { p256dh?: string; auth?: string } };
-      const supabase = getSupabaseClient();
-      if (supabase && user?.id && json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-        await supabase.from("push_subscriptions").upsert(
-          {
-            user_id: user.id,
-            endpoint: json.endpoint,
-            p256dh: json.keys.p256dh,
-            auth: json.keys.auth,
-            user_agent: navigator.userAgent,
-          },
-          { onConflict: "endpoint" }
-        );
-        // Save their clock with the subscription. Without it quiet hours ran
-        // on UTC (10pm-6am UTC is 2pm-10pm in California) for anyone who
-        // never opened these settings - pushes held through the afternoon round.
-        await supabase.from("notification_prefs").upsert(
-          {
-            user_id: user.id,
-            ...prefs,
-            time_zone: prefs.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "user_id" }
-        );
-      }
-      setEnabled(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't turn notifications on.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   /** Stop this device getting pushes. Other phones signed in to you keep theirs. */
   async function disable() {
     setBusy(true);
@@ -178,7 +64,7 @@ export function NotificationSettings() {
         const supabase = getSupabaseClient();
         if (supabase) await supabase.from("push_subscriptions").delete().eq("endpoint", endpoint);
       }
-      setEnabled(false);
+      refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't turn notifications off.");
     } finally {
@@ -203,27 +89,13 @@ export function NotificationSettings() {
     }
   }
 
-  if (!supported && !needsInstall) {
-    return (
-      <p className="text-[13px] text-slate-500">
-        This browser can&apos;t do notifications. Try Safari on iPhone or Chrome on Android.
-      </p>
-    );
-  }
-
   const toggles = isOrganizer
     ? [...ROUND_TOGGLES, { key: "organizer" as const, title: "Organizer alerts", blurb: "Join requests and rounds that aren't set up yet." }]
     : ROUND_TOGGLES;
 
   return (
     <div className="space-y-4">
-      {needsInstall ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[13px] leading-6 text-amber-900">
-          <b>One step first on iPhone.</b> Apple only allows notifications for apps added to your home
-          screen. In <b>Safari</b>, tap the share button, then <b>Add to Home Screen</b>, and open
-          TourneyBirdie from that icon.
-        </div>
-      ) : enabled ? (
+      {status === "on" ? (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
           <span className="text-[13px] font-black text-emerald-800">On for this device</span>
           <button
@@ -236,14 +108,7 @@ export function NotificationSettings() {
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={enable}
-          disabled={busy}
-          className="w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white disabled:opacity-50"
-        >
-          {busy ? "Turning on…" : "Turn on notifications"}
-        </button>
+        <PushSetupGuide status={status} onEnabled={refresh} />
       )}
 
       {error ? <p className="text-sm font-bold text-red-600">{error}</p> : null}
