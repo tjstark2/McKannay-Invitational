@@ -20,6 +20,7 @@ import { closingResult, computeRound, matchPoints, nassauLabel, type EnginePlaye
 import { loadRoundInput } from "@/lib/supabase/roundInput";
 import { logServerError } from "@/lib/server/errorLog";
 import {
+  CLOSE_AFTER_LAST_SCORE_MINUTES,
   CLOSE_REMINDER_MINUTES,
   OPEN_LEAD_MINUTES,
   TEE_WARNING_MINUTES,
@@ -277,9 +278,17 @@ async function publishTotals(
     .from("score_entries")
     .select("player_id,gross_score")
     .eq("round_id", setup.id);
+  // Only a SIGNED card keeps the total it published - the score lock refuses
+  // a rewrite of it. An unsigned card's total was written by the phone and is
+  // rewritten here, so a late fix or the max-score cap is always reflected.
+  const { data: signedRows } = await admin
+    .from("round_confirmations")
+    .select("player_id")
+    .eq("round_id", setup.id);
+  const signed = new Set(((signedRows ?? []) as { player_id: string }[]).map((r) => r.player_id));
   const published = new Set(
     ((existing ?? []) as { player_id: string; gross_score: number | null }[])
-      .filter((e) => e.gross_score != null)
+      .filter((e) => e.gross_score != null && signed.has(e.player_id))
       .map((e) => e.player_id)
   );
 
@@ -926,8 +935,18 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
       const seated = setup.teeTimes.flatMap((t) => t.playerIds);
       const allConfirmed = everyoneConfirmed(seated.map(stateOf));
 
+      // A later group that hasn't teed off yet (or only just has) holds the
+      // timer: an 8am group finishing at noon must not close the round on a
+      // 3:30 group before it hits a shot.
+      const groupStillToPlay = teeInstants.some(
+        ({ tt, at }) =>
+          tt.playerIds.length > 0 &&
+          tt.playerIds.every((id) => (holesByPlayer.get(id)?.length ?? 0) === 0) &&
+          minutesUntil(at, now) > -CLOSE_AFTER_LAST_SCORE_MINUTES
+      );
+
       const closesAt = roundClosesAt(row.last_score_at, row.round_date, tz);
-      if (!allConfirmed && closesAt) {
+      if (!allConfirmed && !groupStillToPlay && closesAt) {
         const toClose = minutesUntil(closesAt, now);
         if (toClose <= CLOSE_REMINDER_MINUTES && toClose > 0 && (await onceForRound(admin, setup.id, "close_reminder"))) {
           sent += await sendPushToUsers(admin, {
@@ -942,7 +961,7 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
         }
       }
 
-      if (allConfirmed || (closesAt && minutesUntil(closesAt, now) <= 0)) {
+      if (allConfirmed || (!groupStillToPlay && closesAt && minutesUntil(closesAt, now) <= 0)) {
         sent += await finalizeRound(admin, trip, setup, players, setups);
       }
     }

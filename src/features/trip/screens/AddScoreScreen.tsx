@@ -2,6 +2,7 @@ import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { useEffect, useState } from "react";
 import { formatPlusMinus } from "@/lib/format";
 import { frontNineNetScore, netScore, playerNetToPar } from "@/lib/scoring";
+import { totalsProblem } from "@/lib/scoreChecks";
 import { Card } from "@/components/ui/Card";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -319,7 +320,13 @@ export function AddScoreScreen() {
     grossChanged ||
     (hasFront && existingFront == null) ||
     (hasGross && existingGross == null);
-  const canSave = hasSomethingToSave && !missingFrontForGross;
+  // What the database would refuse, said up front instead of "couldn't save".
+  const scoreProblem = totalsProblem({
+    nine,
+    front: hasFront ? parsedFront : null,
+    gross: hasGross ? parsedGross : null,
+  });
+  const canSave = hasSomethingToSave && !missingFrontForGross && !scoreProblem;
 
   const calculatedFrontNet = hasFront
     ? frontNineNetScore(
@@ -607,6 +614,10 @@ export function AddScoreScreen() {
                 </p>
               </div>
             </div>
+
+            {scoreProblem ? (
+              <p className="mt-3 text-sm font-semibold text-amber-700">{scoreProblem}</p>
+            ) : null}
 
             {missingFrontForGross ? (
               <p className="mt-3 text-sm font-semibold text-amber-700">

@@ -27,16 +27,22 @@ export function GameEditor({
   seg,
   onChange,
   matchesInGroup,
+  perTeeTime = false,
   teamCounts,
   teamNames,
   holeByHole = true,
+  nineHoles = false,
 }: {
+  /** A 9-hole round has no front and back, so no Nassau. */
+  nineHoles?: boolean;
   /** Basic 9/18 scoring only knows totals: stroke play, no hole rules. */
   holeByHole?: boolean;
   seg: Segment;
   onChange: (patch: Partial<Segment>) => void;
   /** How many matches this group's players make in this game. */
   matchesInGroup: number;
+  /** Editing one tee time's game (points stored for the whole tee time). */
+  perTeeTime?: boolean;
   teamCounts: { a: number; b: number };
   teamNames: { a: string; b: string };
 }) {
@@ -54,9 +60,10 @@ export function GameEditor({
   const basicStroke = (f: SegmentFormat) =>
     !holeByHole && (f === "match_play" || f === "best_ball" || f === "scramble" || f === "alternate_shot");
   useEffect(() => {
+    if (nineHoles && seg.style === "nassau") onChange({ style: "match", allowancePct: officialAllowance(seg.format, "match") });
     if (basicStroke(seg.format) && seg.style !== "stroke") onChange({ style: "stroke" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seg.format, seg.style, holeByHole]);
+  }, [seg.format, seg.style, holeByHole, nineHoles]);
 
   function pickGame(f: SegmentFormat) {
     const st = basicStroke(f) ? "stroke" : defaultStyle(f);
@@ -66,7 +73,16 @@ export function GameEditor({
       // Switching game resets the allowance to that game's official figure.
       allowancePct: officialAllowance(f, st),
       minUses: 0,
-      points: f === "net_score" || f === "stableford" || f === "casual" ? 0 : seg.points || matchesInGroup || 1,
+      // Points are stored per tee time but shown per match. Switching from
+      // best ball (1 match) to singles (2 matches) kept the tee time's 1 point,
+      // so each singles match became worth 0.5 - keep the per-match number.
+      points:
+        f === "net_score" || f === "stableford" || f === "casual"
+          ? 0
+          : perTeeTime
+            ? (perMatch || 1) *
+              Math.max(1, f === "match_play" ? Math.min(teamCounts.a, teamCounts.b) : teamCounts.a > 0 && teamCounts.b > 0 ? 1 : 0)
+            : perMatch || 1,
     });
   }
 
@@ -124,7 +140,7 @@ export function GameEditor({
         <div>
           <p className="text-[11px] font-black uppercase text-slate-500">How it&apos;s won</p>
           <div className="mt-1 flex gap-1.5">
-            {(["match", "stroke", "nassau"] as const).map((x) => (
+            {(nineHoles ? (["match", "stroke"] as const) : (["match", "stroke", "nassau"] as const)).map((x) => (
               <button
                 key={x}
                 type="button"
@@ -143,7 +159,7 @@ export function GameEditor({
           {style === "nassau" ? (
             <>
               <p className="mt-1 text-[11px] leading-4 text-slate-500">
-                Three matches in one: the front 9, the back 9 and the full 18, each worth a third of the points. On a 9-hole round it&apos;s plain match play.
+                Three matches in one: the front 9, the back 9 and the full 18, each worth a third of the points.
               </p>
               <button
                 type="button"
@@ -264,7 +280,9 @@ export function GameEditor({
               </span>
               <span className="block text-[11px] font-semibold text-slate-500">
                 {format === "best_ball"
-                  ? "Stops one partner carrying the other. The team picks as they go; the app tracks it."
+                  ? (seg.partnerPick ?? "team") === "auto"
+                    ? "Stops one partner carrying the other. The app picks whose score counts so the rule is met; it tracks it."
+                    : "Stops one partner carrying the other. The team picks as they go; the app tracks it."
                   : "Everyone's tee shot has to matter. Tap whose drive on each hole."}
               </span>
             </span>

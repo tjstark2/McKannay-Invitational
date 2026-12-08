@@ -6,6 +6,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useViewer } from "@/features/trip/state/ViewerContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import type { Match, Round } from "@/types";
+import { totalsProblem } from "@/lib/scoreChecks";
 
 export function GroupedRoundEntry({ round }: { round: Round }) {
   const { teams, players, matches, groupScores, upsertGroupScore } = useTripState();
@@ -157,8 +158,14 @@ function SideRow({
   const missingFrontForGross = hasGross && !hasFront && !nine;
   const frontChanged = hasFront && parsedFront !== (existingFront ?? null);
   const grossChanged = hasGross && parsedGross !== (existingGross ?? null);
+  const scoreProblem = totalsProblem({
+    nine,
+    front: hasFront ? parsedFront : null,
+    gross: hasGross ? parsedGross : null,
+  });
   const canSave =
     !missingFrontForGross &&
+    !scoreProblem &&
     (frontChanged ||
       grossChanged ||
       (hasFront && existingFront == null) ||
@@ -247,6 +254,9 @@ function SideRow({
               placeholder={nine ? "Total for the 9" : "Final gross"}
             />
           </div>
+          {scoreProblem ? (
+            <p className="mt-1.5 text-sm font-semibold text-amber-700">{scoreProblem}</p>
+          ) : null}
           {missingFrontForGross ? (
             <p className="mt-1.5 text-sm font-semibold text-amber-700">
               Enter the front 9 before submitting the final - both are required.

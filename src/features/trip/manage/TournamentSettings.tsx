@@ -3,7 +3,7 @@
 import { WatchLinkCard } from "@/features/trip/manage/WatchLinkCard";
 import { ScoringTab } from "@/features/trip/manage/ScoringTab";
 import { PRO_FEATURES } from "@/features/pro/proFeatures";
-import { TIME_ZONES } from "@/lib/roundDates";
+import { TIME_ZONES, timeZoneForState } from "@/lib/roundDates";
 import { useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
@@ -78,6 +78,8 @@ export function TournamentSettings({
   const [error, setError] = useState<string | null>(null);
   const [confirmMode, setConfirmMode] = useState<ScoringMode | null>(null);
   const [voting, setVoting] = useState(true);
+  // The state as last saved, so a state change can carry the time zone with it.
+  const [savedState, setSavedState] = useState<string | null>(null);
   const [endConfirm, setEndConfirm] = useState(false);
   // Rounds not finished yet. Ending anyway crowns whoever leads on the points
   // already posted - fine if a round was rained out, but say so first.
@@ -107,6 +109,7 @@ export function TournamentSettings({
       ]);
       if (!alive) return;
       setS(settings);
+      setSavedState(settings?.state ?? null);
       setProgress(prog);
       setVoting(await loadVotingEnabled(supabase, tripId));
     })();
@@ -214,7 +217,22 @@ export function TournamentSettings({
                 disabled={!canManage}
                 maxLength={2}
                 onChange={(e) => set("state", e.target.value.toUpperCase())}
-                onBlur={() => save({ state: s.state })}
+                onBlur={() => {
+                  const next = (s.state ?? "").trim().toUpperCase() || null;
+                  if (next === savedState) return;
+                  // Move the clock with the state, unless someone picked a
+                  // zone by hand that doesn't match the old state.
+                  const oldTz = timeZoneForState(savedState);
+                  const newTz = timeZoneForState(next);
+                  const follow = newTz && newTz !== s.timeZone && (!s.timeZone || s.timeZone === oldTz);
+                  setSavedState(next);
+                  if (follow) {
+                    set("timeZone", newTz);
+                    void save({ state: next, timeZone: newTz }, "Saved - time zone updated too");
+                  } else {
+                    void save({ state: next });
+                  }
+                }}
               />
             </div>
           </div>
@@ -243,7 +261,7 @@ export function TournamentSettings({
               }}
             >
               <option value="">Not set - runs on Eastern</option>
-              {[...TIME_ZONES, ...(s.timeZone && !TIME_ZONES.some((z) => z.id === s.timeZone) ? [{ id: s.timeZone, label: s.timeZone }] : [])].map(
+              {[...TIME_ZONES, ...(s.timeZone && !TIME_ZONES.some((z) => z.id === s.timeZone) ? [{ id: s.timeZone, label: s.timeZone.split("/").pop()!.replace(/_/g, " ") }] : [])].map(
                 (z) => (
                   <option key={z.id} value={z.id}>
                     {z.label}

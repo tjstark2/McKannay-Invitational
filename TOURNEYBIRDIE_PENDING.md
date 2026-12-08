@@ -4,7 +4,7 @@ Running log. Newest session at the top of each section. When something ships,
 move it to "Recently shipped" with the date, don't delete it - the history is
 what stops us rebuilding something twice.
 
-Last updated: 6 December 2026
+Last updated: 8 December 2026
 
 ---
 
@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AH is live on main, SQL run through bundleX.sql.
-Bundle AI (no SQL) is waiting to deploy.
+Everything through Bundle AI is live on main, SQL run through bundleX.sql.
+Bundle AJ (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -118,6 +118,89 @@ Bundle AI (no SQL) is waiting to deploy.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AJ - long test: offline scores, the round clock, typed totals (no SQL)
+
+A long code-and-live pass focused on scoring. Things that could lose or
+change a score:
+
+- [ ] Offline queue race: when signal came back, the phone sent its saved
+      scores from a copy taken at the start. A hole fixed while that was
+      running could be overwritten by the old number, and a successful old
+      send could wipe the newer one still waiting. Each queued score now has
+      a ticket, the queue re-reads before every send, re-sends a fix typed
+      mid-flight, and only one send runs at a time. New test (fails on the
+      old code, passes now).
+- [ ] Saved-offline scores were only sent while that round's scorecard was
+      open. They now send from any screen, every 30 seconds and when the
+      phone comes back online or the app comes back to the front (signed in
+      only).
+- [ ] Confirming a card with a hole still waiting to send locked the card
+      first, so the waiting score was refused and dropped - the total counted
+      it but the match didn't. Confirm now sends waiting scores first and
+      refuses to lock if any of that player's are still stuck ("no signal -
+      confirm again once you're back in signal").
+- [ ] 9-hole rounds on the back nine: the phone sent a total with no front
+      nine, which the database refuses (checked live). Players couldn't
+      confirm their card. The 9-hole total now stands in as the front nine,
+      same as the server.
+- [ ] The total written when a card fills up was the raw total; the confirm
+      screen and the server use the total after the max-score cap. Now all
+      three agree, and the server rewrites an unsigned card's total at close
+      instead of skipping it.
+- [ ] A score the database refuses on permissions (the player was moved to
+      another group mid-round) looked like "no signal", sat as waiting and
+      was later dropped silently. It now says so straight away.
+- [ ] The two-phone check added earlier in AJ asked the server before saving.
+      On a weak "connected but nothing loads" signal that could hang the
+      Confirm button. It now gives up after 2.5 seconds (or skips when
+      offline) and saves as before.
+
+The round clock:
+- [ ] 9pm close no longer cuts off a group that is still scoring: it waits
+      until nobody has scored for an hour (twilight tee times in summer).
+- [ ] A later group that hasn't teed off yet holds the automatic close: an
+      8am group finishing at noon can't close the round on a 3:30 group
+      before it hits a shot (and no "closes in 30 minutes" push either).
+- [ ] Changing the State in Manage now moves the time zone with it, unless
+      someone picked a zone by hand. Off-list zones show "Detroit", not
+      "America/Detroit". (Time-zone maths itself checked across DST: fine.)
+
+Typed totals (free tournaments):
+- [ ] Front 9 / final gross now say what's wrong before saving: not a whole
+      number, out of range, or a final lower than front + 9 - usually the
+      back nine typed as the final ("If 47 is the back nine, enter 92").
+      Same check on the team (scramble) score screen. New test.
+
+Setup:
+- [ ] Nassau is hidden on 9-hole rounds (it scored as plain match play), and
+      a Nassau switches to match play if the round is changed to 9 holes.
+- [ ] Saving a course's pars / stroke indexes now says which rounds on that
+      course are live (strokes change straight away) or finished (keep their
+      points until reopened and finished again).
+- [ ] Quick setup's missing-handicap warning now says what really happens:
+      pairing puts them last, scoring treats them as scratch.
+- [ ] Organizer handicap edit shows "+2" not "-2" for a plus handicap.
+- [ ] Older iPhones (iOS 15.0-15.3): removed `Array.at` from the scramble
+      team-handicap maths.
+
+Earlier in AJ (before this pass): two-phone conflict warning on a hole,
+tee change warning once a round has started, "Be there" hidden on finished
+rounds, profile pill shows the team, "Fun draw (Pro)" label, uneven-teams
+pairing copy, win / retain number warnings, course rating / slope typo check
+(manage and create), no duplicate Stableford / net bonus side game, the
+partner-rule subtitle, and per-tee-time singles points (were 0.5 a match).
+
+Checked and fine: time zones across DST, stroke dots vs the engine, skins
+carryovers, plus-handicap entry on join, live tabs and Wrapped on LAB05 (no
+console errors). Individual points credit each partner the full match point
+(Ryder Cup style) - by design, so player points add up to more than team
+points.
+
+Still known, not fixed: the unsigned-card front nine at close isn't capped;
+a scratch (0) golfer shows amber "missing" in the roster (older rows used 0
+for blank); queued scores the database refuses after the round closed are
+dropped without telling the player.
 
 ## Bundle AI - scoring engine cross-check (no SQL)
 

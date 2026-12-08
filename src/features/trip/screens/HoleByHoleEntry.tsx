@@ -387,7 +387,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     setBusy(true);
     // Write it down locally first. If the network is gone - and on a golf
     // course it will be - the score is still safe and syncs on reconnect.
-    enqueueScore({
+    const ticket = enqueueScore({
       roundId,
       playerId: pid,
       hole,
@@ -412,15 +412,24 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       // A refusal is permanent - the card is confirmed or the round is closed.
       // Put the old number back and say why, instead of showing a score the
       // database never took (and retrying it forever from the offline queue).
-      const refused = e.code === "23514" || /signed|finished|locked/i.test(e.message ?? "");
+      // 42501 is the database saying this phone can't score that player -
+      // usually they were moved to another group. Retrying won't change that.
+      const notAllowed = e.code === "42501" || /row-level security/i.test(e.message ?? "");
+      const refused = notAllowed || e.code === "23514" || /signed|finished|locked/i.test(e.message ?? "");
       if (refused) {
-        dequeueScore({ roundId, playerId: pid, hole });
+        dequeueScore({ roundId, playerId: pid, hole }, ticket);
         setScores((prev) => {
           const rest = prev.filter((s) => !(s.playerId === pid && s.hole === hole));
           return previous == null ? rest : [...rest, { playerId: pid, hole, strokes: previous }];
         });
         setDraft({});
-        setError(/signed/i.test(e.message ?? "") ? "That card is confirmed - only an organizer can change it now." : e.message);
+        setError(
+          notAllowed
+            ? "You can only score players in your own group. If the groups just changed, close and reopen the round, or ask an organizer."
+            : /signed/i.test(e.message ?? "")
+            ? "That card is confirmed - only an organizer can change it now."
+            : e.message
+        );
         refusedRef.current = true;
         refreshCount();
         return false;
@@ -430,7 +439,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       refreshCount();
       return false;
     }
-    dequeueScore({ roundId, playerId: pid, hole });
+    dequeueScore({ roundId, playerId: pid, hole }, ticket);
     refreshCount();
 
     return true;
@@ -604,11 +613,18 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
         (x) => x.playerId === pid && playable.some((h) => h.hole === x.hole)
       );
       if (mineAll.length === playable.length && playable.length > 0) {
-        const gross = mineAll.reduce((sum, x) => sum + x.strokes, 0);
+        // The total that counts - after the max-score cap - the same number
+        // the confirm screen and the server write, so it doesn't change
+        // when the card is signed.
+        const counted = (x: HoleScore) =>
+          capScore(x.strokes, playable.find((h) => h.hole === x.hole)?.par ?? 4, fullMap[pid]?.[x.hole] ?? 0, maxScore);
+        const gross = mineAll.reduce((sum, x) => sum + counted(x), 0);
+        // The database wants a front nine with every total. A 9-hole round
+        // (front or back) uses its whole total, as the server does.
         const frontHoles = mineAll.filter((x) => x.hole <= 9);
-        const front = frontHoles.length > 0
-          ? frontHoles.reduce((sum, x) => sum + x.strokes, 0)
-          : null;
+        const front = playable.length <= 9 || frontHoles.length === 0
+          ? gross
+          : frontHoles.reduce((sum, x) => sum + counted(x), 0);
         try {
           await supabase.from("score_entries").upsert(
             {
@@ -868,6 +884,46 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
     setError(null);
 
     const entered = resolved as { pid: string; strokes: number; wasScored: boolean }[];
+
+    // Two phones scoring one group: if another phone saved this hole since we
+    // last saw it, don't silently write over it. Show their numbers and let
+    // this scorer decide. The check never holds up saving: no signal, or a
+    // slow one (2.5 seconds), and the score goes straight to this phone's
+    // queue as before.
+    const sbCheck = typeof navigator !== "undefined" && navigator.onLine === false ? null : getSupabaseClient();
+    if (sbCheck) {
+      const ask = sbCheck
+        .from("hole_scores")
+        .select("player_id,strokes,entered_by")
+        .eq("round_id", roundId)
+        .eq("hole_number", hole)
+        .in("player_id", ids);
+      const { data: live, error: liveErr } = await Promise.race([
+        ask.then((r) => r),
+        new Promise<{ data: null; error: { message: string } }>((res) =>
+          setTimeout(() => res({ data: null, error: { message: "slow" } }), 2500)
+        ),
+      ]);
+      if (!liveErr && live) {
+        const theirs = (live as { player_id: string; strokes: number; entered_by: string | null }[]).filter(
+          (r) => r.entered_by !== (user?.id ?? null) && r.strokes !== scoreFor(r.player_id, hole)
+        );
+        const clash = theirs.filter((r) => entered.some((e) => e.pid === r.player_id && e.strokes !== r.strokes));
+        if (clash.length > 0) {
+          setScores((prev) => [
+            ...prev.filter((x) => !(x.hole === hole && theirs.some((t) => t.player_id === x.playerId))),
+            ...theirs.map((t) => ({ playerId: t.player_id, hole, strokes: t.strokes })),
+          ]);
+          setDraft({});
+          const nm = (id: string) => players.find((x) => x.id === id)?.name ?? "a player";
+          setError(
+            `Another phone just scored hole ${hole} (${clash.map((c) => `${nm(c.player_id)} ${c.strokes}`).join(", ")}). Their scores are showing now - change them only if they're wrong.`
+          );
+          setConfirming(false);
+          return;
+        }
+      }
+    }
 
     // Which of these are actually different from what is already saved?
     const changed = entered.filter((e) => scoreFor(e.pid, hole) !== e.strokes);

@@ -242,7 +242,7 @@ export function TeamsPanel({ tripId }: { tripId: string }) {
                       setError(`Couldn't save ${r.name}'s handicap.`);
                       return;
                     }
-                    note(`${r.name} set to ${n}`);
+                    note(`${r.name} set to ${n < 0 ? `+${Math.abs(n)}` : n}`);
                     refresh();
                   }}
                   className={`w-14 rounded-lg border-[1.5px] px-1.5 py-1 text-center text-[13px] font-black ${

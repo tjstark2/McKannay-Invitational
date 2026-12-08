@@ -1,5 +1,6 @@
 "use client";
 
+import { ratingSlopeProblem } from "@/lib/courseChecks";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { FloatingNote } from "@/components/ui/FloatingNote";
@@ -37,6 +38,24 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finalConfirm, setFinalConfirm] = useState(false);
+  // Rounds on this course that have already teed off - changing pars or
+  // stroke indexes moves their strokes too.
+  const [playedOn, setPlayedOn] = useState<{ live: string[]; done: string[] }>({ live: [], done: [] });
+  useEffect(() => {
+    if (!finalConfirm || !active) return;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    void sb
+      .from("rounds")
+      .select("title,started_at,finished_at")
+      .eq("trip_id", tripId)
+      .eq("course_id", active.id)
+      .not("started_at", "is", null)
+      .then(({ data }) => {
+        const rs = (data ?? []) as { title: string; finished_at: string | null }[];
+        setPlayedOn({ live: rs.filter((r) => !r.finished_at).map((r) => r.title), done: rs.filter((r) => r.finished_at).map((r) => r.title) });
+      });
+  }, [finalConfirm, active, tripId]);
   const [saved, setSaved] = useState<string | null>(null);
   const [parsedNote, setParsedNote] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -272,6 +291,8 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
                   onClick={async () => {
                     const supabase = getSupabaseClient();
                     if (!supabase) return;
+                    const bad = ratingSlopeProblem(nc.rating ? Number(nc.rating) : null, nc.slope ? Number(nc.slope) : null, Number(nc.par) || 72);
+                    if (bad) { setError(bad); return; }
                     setBusy(true);
                     const res = await createCourse(supabase, tripId, {
                       name: nc.name.trim(),
@@ -494,6 +515,8 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
           onClick={async () => {
             const supabase = getSupabaseClient();
             if (!supabase || !active) return;
+            const bad = ratingSlopeProblem(newTee.rating ? Number(newTee.rating) : null, newTee.slope ? Number(newTee.slope) : null, Number((active as { par?: number | null }).par) || 72);
+            if (bad) { setError(bad); return; }
             setBusy(true);
             const res = await addCourseTee(supabase, active.id, {
               name: newTee.name.trim(),
@@ -599,6 +622,19 @@ export function CourseHolesTab({ tripId, joinCode }: { tripId: string; joinCode?
               This drives every stat in the tournament: who gets strokes on which holes, net scores, match
               results, awards and the final standings. A wrong course handicap number quietly changes who wins.
             </p>
+            {playedOn.live.length > 0 ? (
+              <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-[13px] font-bold leading-5 text-amber-900">
+                {playedOn.live.join(", ")} {playedOn.live.length === 1 ? "is" : "are"}{" "}being played on this course right now.
+                Everyone&apos;s strokes there change straight away, holes already played included.
+              </p>
+            ) : null}
+            {playedOn.done.length > 0 ? (
+              <p className="mt-2 rounded-xl bg-amber-50 p-2.5 text-[13px] font-bold leading-5 text-amber-900">
+                {playedOn.done.join(", ")} already finished here and keep{playedOn.done.length === 1 ? "s" : ""} the points{" "}
+                {playedOn.done.length === 1 ? "it" : "they"} posted. To re-score with the new numbers, reopen and finish{" "}
+                {playedOn.done.length === 1 ? "it" : "them"} again.
+              </p>
+            ) : null}
             <div className="mt-4 flex gap-2">
               <button
                 type="button"

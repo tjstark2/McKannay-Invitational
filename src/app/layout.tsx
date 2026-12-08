@@ -13,6 +13,7 @@ import "./globals.css";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { BirdGate } from "@/features/avatar/BirdGate";
 import { ErrorListener } from "@/features/system/ErrorListener";
+import { ScoreSync } from "@/features/system/ScoreSync";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://www.tourneybirdie.com";
 const DESCRIPTION = "Your golf trip, run like a real tournament: teams, matches, handicaps done properly, live scores on every phone, and awards at the end.";
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AuthProvider>
           <ErrorListener />
+          <ScoreSync />
           <BirdGate />
           {children}
         </AuthProvider>

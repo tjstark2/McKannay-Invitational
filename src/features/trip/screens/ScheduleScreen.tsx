@@ -80,7 +80,9 @@ export function ScheduleScreen({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                    {round.dateLabel} · Be there {displayTime(round.arrivalTime)}
+                    {round.dateLabel}
+                    {/* "Be there" only for a round still to play, and only with a time - it read "BE THERE" with nothing after it, and on finished rounds. */}
+                    {!round.finishedAt && round.arrivalTime ? ` · Be there ${displayTime(round.arrivalTime)}` : ""}
                   </p>
                   <h2 className="mt-1 text-lg font-black">{course.name}</h2>
                   <p className="text-sm text-slate-500">{course.location}</p>

@@ -224,7 +224,7 @@ const SECTIONS: Section[] = [
         items={[
           "The night before, everyone gets their tee time. 12 hours out you're warned if anything is missing, and exactly what.",
           "Scoring opens 30 minutes before the first tee. One phone per group enters everyone's gross score; the app does the rest.",
-          "The round closes itself 3 hours after the last score (or 9pm local): matches are recorded, points posted, awards revealed.",
+          "The round closes itself 3 hours after the last score, or at 9pm local once nobody has scored for an hour: matches are recorded, points posted, awards revealed.",
           "Finish a round early from step 4. Reopen it there if a score needs fixing - points re-post when it closes again.",
         ]}
       />

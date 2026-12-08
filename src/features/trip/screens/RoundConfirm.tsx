@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { flushQueue, pendingScores } from "@/lib/offlineScores";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { announceSigned } from "@/features/voting/signedSignal";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -163,10 +164,17 @@ export function RoundConfirm({
 
   // The database requires a front nine whenever a gross is set, so derive it
   // from the card rather than leaving it null.
+  // A 9-hole round on the back nine has no holes 1-9: like the server, its
+  // whole total stands in as the front nine (the database refuses a total
+  // without one, which stopped those players confirming at all).
   const frontNineOf = (pid: string) => {
-    const front = scores.filter((s) => s.playerId === pid && s.hole <= 9);
-    if (front.length === 0) return null;
-    return front.reduce((sum, s) => sum + (capOn ? capOn(pid, s.hole, s.strokes) : s.strokes), 0);
+    const mine = scores.filter((s) => s.playerId === pid);
+    const front = mine.filter((s) => s.hole <= 9);
+    const count = (list: typeof mine) =>
+      list.reduce((sum, s) => sum + (capOn ? capOn(pid, s.hole, s.strokes) : s.strokes), 0);
+    if (mine.length === 0) return null;
+    if (front.length === 0 || mine.length <= 9) return count(mine);
+    return count(front);
   };
 
   async function signCard() {
@@ -175,6 +183,17 @@ export function RoundConfirm({
     if (!supabase) return;
     setBusy(true);
     setError(null);
+    // Scores saved on this phone in a dead spot have to reach the server
+    // first. Signing locks the card, and a hole still waiting to send would
+    // then be refused - the total would count it but the match wouldn't.
+    if (pendingScores(roundId).length > 0) await flushQueue(supabase, roundId);
+    const stuck = pendingScores(roundId).filter((q) => q.playerId === me.id).length;
+    if (stuck > 0) {
+      setBusy(false);
+      return setError(
+        `${stuck === 1 ? "Your last score hasn't" : `${stuck} of your scores haven't`} sent yet - this phone has no signal. Confirm again once you're back in signal.`
+      );
+    }
     // Publish the final gross BEFORE recording the signature. The database
     // locks a card once it is signed, so doing it the other way round would
     // lock this player out of their own total.

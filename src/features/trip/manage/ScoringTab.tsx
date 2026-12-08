@@ -215,6 +215,20 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
           </label>
         </div>
         <p className="mt-1 text-[11px] font-semibold text-slate-400">Leave blank to use the automatic numbers - they follow your rounds.</p>
+        {(() => {
+          // A "to win" at or under half lets both teams reach it; a "retain"
+          // at or above "to win" can never be a tie. Neither was checked.
+          const w = win === "" ? null : Number(win);
+          const rt = retain === "" ? null : Number(retain);
+          const msgs: string[] = [];
+          if (w != null && total != null && total > 0 && w <= total / 2) {
+            msgs.push(`With ${fmtPts(total)} points in play both teams could reach ${fmtPts(w)} - pick more than ${fmtPts(total / 2)}.`);
+          }
+          if (w != null && rt != null && rt >= w) msgs.push("The level (retain) number should be below the number to win.");
+          return msgs.length ? (
+            <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1.5 text-[11.5px] font-bold text-amber-900">{msgs.join(" ")}</p>
+          ) : null;
+        })()}
         <p className="mt-3 text-[11px] font-black uppercase text-slate-500">Defending champions</p>
         <div className="mt-1 grid grid-cols-3 gap-2">
           {([null, "A", "B"] as const).map((code) => (

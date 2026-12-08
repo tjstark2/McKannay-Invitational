@@ -351,7 +351,7 @@ export function scrambleStrokes(input: RoundInput, m: EngineMatch, ctx = context
   const team = (ids: string[]) => {
     const chs = ids.map((id) => ctx.ch.get(id) ?? 0).sort((a, b) => a - b);
     const split = g?.teamSplit && g.teamSplit.length >= chs.length ? g.teamSplit : officialTeamSplit(chs.length);
-    const raw = chs.reduce((s, c, i) => s + c * (split.at(i) ?? 0), 0);
+    const raw = chs.reduce((s, c, i) => s + c * (split[i] ?? 0), 0);
     const base = input.holesCount === 9 ? raw / 2 : raw;
     return roundHalf((base * pct) / 100);
   };

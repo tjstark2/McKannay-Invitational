@@ -432,6 +432,15 @@ test("a score after 9pm still gets its three hours", () => {
   assert.equal(close.toISOString(), "2026-09-12T05:00:00.000Z");
 });
 
+test("9pm never closes a group that is still scoring", () => {
+  // Last score 8:50pm EDT (00:50 UTC next day) -> an hour later, not 9pm.
+  const close = roundClosesAt("2026-09-12T00:50:00.000Z", "2026-09-11", "America/New_York")!;
+  assert.equal(close.toISOString(), "2026-09-12T01:50:00.000Z");
+  // Last score 7:30pm -> quiet by 8:30, so 9pm still applies.
+  const early = roundClosesAt("2026-09-11T23:30:00.000Z", "2026-09-11", "America/New_York")!;
+  assert.equal(early.toISOString(), "2026-09-12T01:00:00.000Z");
+});
+
 test("no scores means the round never closes itself", () => {
   assert.equal(roundClosesAt(null, "2026-09-11", "America/New_York"), null);
 });

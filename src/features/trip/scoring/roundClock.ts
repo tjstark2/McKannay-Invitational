@@ -89,10 +89,16 @@ export const CLOSE_LOCAL_HOUR = 21;
 /** Outstanding players get one reminder this long before close. */
 export const CLOSE_REMINDER_MINUTES = 30;
 
+/** The 9pm close waits until nobody has scored for this long. */
+export const CLOSE_QUIET_MINUTES = 60;
+
 /**
  * When a live round closes itself: three hours after the last score, or 9pm
  * local on the day, whichever is earlier. If the last score is somehow after
  * 9pm, it gets its three hours rather than closing the instant it lands.
+ *
+ * The 9pm close never cuts a group off mid-round: a twilight tee time still
+ * posting scores at 8:50 gets until an hour after its last score.
  */
 export function roundClosesAt(
   lastScoreAt: string | null | undefined,
@@ -104,7 +110,9 @@ export function roundClosesAt(
   const afterLast = new Date(last.getTime() + CLOSE_AFTER_LAST_SCORE_MINUTES * 60000);
   if (!roundDate) return afterLast;
   const nine = localToInstant(roundDate, CLOSE_LOCAL_HOUR * 60, timeZone);
-  return nine > last && nine < afterLast ? nine : afterLast;
+  if (!(nine > last && nine < afterLast)) return afterLast;
+  const quiet = new Date(last.getTime() + CLOSE_QUIET_MINUTES * 60000);
+  return quiet > nine ? quiet : nine;
 }
 
 /** Minutes from now until an instant. Negative once it has passed. */

@@ -45,19 +45,47 @@ function writeAll(list: QueuedScore[]): void {
 const idOf = (s: { roundId: string; playerId: string; hole: number }) =>
   `${s.roundId}:${s.playerId}:${s.hole}`;
 
-/** Put a score in the queue (replacing any pending write for the same hole). */
-export function enqueueScore(score: Omit<QueuedScore, "queuedAt">): void {
-  const list = readAll().filter((s) => idOf(s) !== idOf(score));
-  list.push({ ...score, queuedAt: Date.now() });
-  writeAll(list);
+// Each queued write gets a ticket. Two writes for the same hole can be in
+// flight at once (a fix typed while the queue is still draining), so clearing
+// or re-sending is only allowed for the exact write it belongs to - otherwise
+// an older number could land last and undo the fix.
+let lastTicket = 0;
+function nextTicket(): number {
+  const now = Date.now();
+  lastTicket = now > lastTicket ? now : lastTicket + 1;
+  return lastTicket;
 }
 
-export function dequeueScore(score: {
-  roundId: string;
-  playerId: string;
-  hole: number;
-}): void {
-  writeAll(readAll().filter((s) => idOf(s) !== idOf(score)));
+/**
+ * Put a score in the queue (replacing any pending write for the same hole).
+ * Returns its ticket - pass it to dequeueScore so only this write is cleared.
+ */
+export function enqueueScore(score: Omit<QueuedScore, "queuedAt">): number {
+  const ticket = nextTicket();
+  const list = readAll().filter((s) => idOf(s) !== idOf(score));
+  list.push({ ...score, queuedAt: ticket });
+  writeAll(list);
+  return ticket;
+}
+
+/**
+ * Clear a pending write. With a ticket, only that exact write is cleared - a
+ * newer score for the same hole typed in the meantime stays queued.
+ */
+export function dequeueScore(
+  score: {
+    roundId: string;
+    playerId: string;
+    hole: number;
+  },
+  ticket?: number
+): void {
+  writeAll(readAll().filter((s) => idOf(s) !== idOf(score) || (ticket !== undefined && s.queuedAt !== ticket)));
+}
+
+/** The write currently queued for a hole, if any. */
+function currentFor(item: { roundId: string; playerId: string; hole: number }): QueuedScore | undefined {
+  return readAll().find((s) => idOf(s) === idOf(item));
 }
 
 export function pendingCount(roundId?: string): number {
@@ -70,11 +98,26 @@ export function pendingScores(roundId?: string): QueuedScore[] {
   return roundId ? list.filter((s) => s.roundId === roundId) : list;
 }
 
+// One drain at a time. Coming back online, the tab becoming visible and the
+// 30-second timer can all fire together.
+let flushing: Promise<{ sent: number; remaining: number }> | null = null;
+
 /**
  * Try to push everything pending. Returns how many made it. Anything that
  * fails stays queued for the next attempt, so this is safe to call often.
  */
-export async function flushQueue(
+export function flushQueue(
+  supabase: SupabaseClient,
+  roundId?: string
+): Promise<{ sent: number; remaining: number }> {
+  if (flushing) return flushing;
+  flushing = drain(supabase, roundId).finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+async function drain(
   supabase: SupabaseClient,
   roundId?: string
 ): Promise<{ sent: number; remaining: number }> {
@@ -82,7 +125,11 @@ export async function flushQueue(
   const mine = roundId ? all.filter((s) => s.roundId === roundId) : all;
   let sent = 0;
 
-  for (const item of mine) {
+  for (const snap of mine) {
+    // The list above is a snapshot. If this hole was re-entered since (or
+    // already sent by the card itself), send what's queued now - or nothing.
+    const item = currentFor(snap);
+    if (!item) continue;
     const { error } = await supabase.from("hole_scores").upsert(
       {
         round_id: item.roundId,
@@ -95,8 +142,25 @@ export async function flushQueue(
       { onConflict: "round_id,player_id,hole_number" }
     );
     if (!error) {
-      dequeueScore(item);
+      dequeueScore(item, item.queuedAt);
       sent += 1;
+      // A newer number for this hole was typed while that write was in the
+      // air. Send it again so it is the one that lands last.
+      const newer = currentFor(item);
+      if (newer && newer.queuedAt !== item.queuedAt) {
+        const again = await supabase.from("hole_scores").upsert(
+          {
+            round_id: newer.roundId,
+            player_id: newer.playerId,
+            hole_number: newer.hole,
+            strokes: newer.strokes,
+            entered_by: newer.enteredBy,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "round_id,player_id,hole_number" }
+        );
+        if (!again.error) dequeueScore(newer, newer.queuedAt);
+      }
       continue;
     }
     // A refusal is permanent - the round is finished, or the card is signed.
@@ -106,7 +170,7 @@ export async function flushQueue(
       error.code === "23514" ||
       /finished|signed|violates|check constraint/i.test(error.message ?? "");
     if (permanent) {
-      dequeueScore(item);
+      dequeueScore(item, item.queuedAt);
       continue;
     }
     // Network problem: stop here and try the whole queue again later.

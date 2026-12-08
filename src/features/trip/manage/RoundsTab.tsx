@@ -101,6 +101,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
   // An ended tournament has crowned its champions - a new round there would
   // add points after the result is recorded, with no warning.
   const [ended, setEnded] = useState(false);
+  const [isPro, setIsPro] = useState(true);
   // Starting or finishing a round tells all ten players, so both ask first.
   const [confirmStart, setConfirmStart] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState<string | null>(null);
@@ -134,6 +135,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
     setRoster(ros);
     setCourses(cs);
     setHoleByHole(settings?.scoringMode === "hole_by_hole");
+    setIsPro(settings?.isPro ?? true);
     const { data: tripRow } = await supabase.from("trips").select("wrapped_at").eq("id", tripId).maybeSingle();
     setEnded(Boolean((tripRow as { wrapped_at?: string | null } | null)?.wrapped_at));
     const { data: tn } = await supabase.from("teams").select("code,name").eq("trip_id", tripId);
@@ -776,6 +778,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                       tees={tees}
                       roundTeeId={r.teeId}
                       canEdit={!r.finishedAt}
+                      started={Boolean(r.startedAt)}
                     />
                   </div>
                   <div className="mt-3">
@@ -860,6 +863,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                       teamCounts={{ a: Math.min(2, teamCountA), b: Math.min(2, teamCountB) }}
                       teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
                       holeByHole={holeByHole}
+                      nineHoles={r.holesCount === 9}
                     />
                   ) : (
                     <div className="mt-2 space-y-2">
@@ -878,9 +882,11 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                               seg={sg}
                               onChange={(patch) => updateSeg(r.id, t.id, patch)}
                               matchesInGroup={count}
+                              perTeeTime
                               teamCounts={{ a, b }}
                               teamNames={{ a: teamLabel("A"), b: teamLabel("B") }}
                               holeByHole={holeByHole}
+                              nineHoles={r.holesCount === 9}
                             />
                           </div>
                         );
@@ -896,6 +902,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                       players={roster.length}
                       holeByHole={holeByHole}
                       disabled={Boolean(r.finishedAt)}
+                      mainFormat={mode === "same" ? tmpl.format : undefined}
                     />
                   </div>
                   <button type="button" disabled={busy || Boolean(r.finishedAt)} onClick={() => void saveGame(r)}
@@ -931,9 +938,11 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                       onClick={() => setMatchupRound(r.id)}
                       className="rounded-xl border-[1.5px] border-accent bg-accent/10 px-3 py-2 text-sm font-black text-accent-dark disabled:border-sand-200 disabled:bg-white disabled:text-slate-400"
                     >
-                      🎲 Fun draw instead
+                      {isPro ? "🎲 Fun draw instead" : "🎲 Fun draw (Pro)"}
                     </button>
-                    <span className="text-[11.5px] font-semibold text-slate-500">Hat, wheel, slot machine or captain&apos;s draft - a reveal for the group.</span>
+                    <span className="text-[11.5px] font-semibold text-slate-500">
+                      Hat, wheel, slot machine or captain&apos;s draft - a reveal for the group.{isPro ? "" : " Part of Pro."}
+                    </span>
                   </div>
                   {!matchupsReady && r.teeTimes.length > 0 ? (
                     <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-900">

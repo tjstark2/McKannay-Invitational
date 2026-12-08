@@ -11,7 +11,7 @@ import { getSupabaseClient } from "@/lib/supabase/client";
 import { saveNetOnly, saveRoundGame, saveSegments, type RoundSetup, type Segment } from "@/lib/supabase/roundSegments";
 import { buildMatchesFromSegments, saveFieldGroups, type RosterPlayerLite } from "@/lib/supabase/roundsAdmin";
 import { loadRoundInput } from "@/lib/supabase/roundInput";
-import { computeRound, matchStrokes, strokesSentence, teamBallStrokes, type RoundResult, type RoundInput } from "@/features/trip/scoring/engine";
+import { computeRound, isFieldFormat, matchStrokes, strokesSentence, teamBallStrokes, type RoundResult, type RoundInput } from "@/features/trip/scoring/engine";
 import { gameSummary, sideGameSummary } from "@/features/trip/scoring/howItWorks";
 import { roundHandicapFor, sideStrokesForTotals } from "@/lib/basicHandicaps";
 
@@ -231,8 +231,21 @@ export function GroupBuilder({
         </p>
       ) : null}
       <p className="text-[11.5px] leading-4 text-slate-500">
-        Players are paired by handicap: the two best on each team together, then the next two, and so on - so every match is even. Swap anyone afterwards by tapping names below, or run a fun draw.
+        {isFieldFormat(game.format)
+          ? "Players are grouped into tee times. Swap anyone afterwards by tapping names below."
+          : "Players are paired by handicap: the two best on each team together, then the next two, and so on - so every match is even. Swap anyone afterwards by tapping names below, or run a fun draw."}
       </p>
+      {(() => {
+        // A missing handicap pairs as the weakest player (54) but scores off
+        // scratch - say so before the build, not after.
+        const missing = roster.filter((p) => p.noHandicap).map((p) => p.name);
+        return missing.length > 0 && !isFieldFormat(game.format) ? (
+          <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-900">
+            {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no handicap yet. The pairing puts{" "}
+            them last, but the scoring treats them as scratch. Set it on the Players tab first for fair matches.
+          </p>
+        ) : null;
+      })()}
       <button type="button" disabled={busy || round.startedAt != null} onClick={() => void build()} className="w-full rounded-2xl bg-fairway-900 px-4 py-3 font-black text-white disabled:opacity-50">
         {busy
           ? "Building…"

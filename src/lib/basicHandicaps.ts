@@ -48,7 +48,7 @@ export function sideStrokesForTotals(
     if (format === "scramble") {
       const chs = side.map((x) => x.ch).sort((p, q) => p - q);
       const split = officialTeamSplit(chs.length);
-      const raw = chs.reduce((s, c, i) => s + c * (split.at(i) ?? 0), 0);
+      const raw = chs.reduce((s, c, i) => s + c * (split[i] ?? 0), 0);
       return roundHalf(((holesCount === 9 ? raw / 2 : raw) * pct) / 100);
     }
     if (format === "alternate_shot") {

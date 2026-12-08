@@ -26,6 +26,7 @@ export function SideGamesEditor({
   players,
   holeByHole,
   disabled,
+  mainFormat,
 }: {
   games: SideGame[];
   onChange: (next: SideGame[]) => void;
@@ -33,6 +34,8 @@ export function SideGamesEditor({
   players: number;
   holeByHole: boolean;
   disabled?: boolean;
+  /** The round's own game - a bonus of the same kind would just repeat it. */
+  mainFormat?: string;
 }) {
   if (!holeByHole) {
     return (
@@ -49,7 +52,7 @@ export function SideGamesEditor({
 
   return (
     <div className="space-y-2">
-      {KINDS.map(({ kind, line }) => {
+      {KINDS.filter(({ kind }) => !((kind === "stableford" && mainFormat === "stableford") || (kind === "net" && mainFormat === "net_score"))).map(({ kind, line }) => {
         const g = find(kind);
         const on = Boolean(g);
         return (

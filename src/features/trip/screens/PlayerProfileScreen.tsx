@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Nameplate } from "@/features/cosmetics/Nameplate";
 import { taglineForClass } from "@/features/cosmetics/taglines";
 import { fetchAvatars } from "@/features/avatar/data";
-import { formatPlusMinus, fmtHcp } from "@/lib/format";
+import { formatPlusMinus } from "@/lib/format";
 import {
   frontNineNetScore,
   hasFinalScore,
@@ -90,12 +90,9 @@ export function PlayerProfileScreen({
           hcp={player.handicapIndex}
         />
         <div className="mt-3 flex items-center justify-between">
-          <p className="text-sm font-bold text-slate-500">
-            {team?.name ?? `Team ${player.team}`}
-          </p>
-          <Pill tone={player.team === "A" ? "red" : "blue"}>
-            Index {fmtHcp(player.handicapIndex)}
-          </Pill>
+          <p className="text-sm font-bold text-slate-500">Team</p>
+          {/* The nameplate already shows the handicap - the pill repeated it. */}
+          <Pill tone={player.team === "A" ? "red" : "blue"}>{team?.name ?? `Team ${player.team}`}</Pill>
         </div>
         {player.accountId ? (
           <Link

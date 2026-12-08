@@ -1,5 +1,6 @@
 "use client";
 
+import { ratingSlopeProblem } from "@/lib/courseChecks";
 import { addCourseTee } from "@/lib/supabase/courseHoles";
 import { startUpgrade, upgradeOrCheckout, useBillingConfig } from "@/lib/billing";
 import { PRO_HEADLINES } from "@/features/pro/proFeatures";
@@ -252,6 +253,11 @@ export default function CreatePage() {
 
   const roster = Number(rosterSize) || 12;
   const realCourses = useMemo(() => courses.filter((c) => c.name.trim()), [courses]);
+  // A slope or rating typo silently skews every stroke - stop it here.
+  const courseProblem =
+    realCourses
+      .map((c) => ratingSlopeProblem(c.rating ? Number(c.rating) : null, c.slope ? Number(c.slope) : null, Number(c.par) || 72))
+      .find((x): x is string => Boolean(x)) ?? null;
   const availableFormats = useMemo(
     // Stableford and shamble score every hole, so they need hole-by-hole scoring (Pro).
     () => FORMATS.filter((f) => (f.increment <= 1 || roster % f.increment === 0) && (wantsPro || (f.format !== "stableford" && f.format !== "shamble"))),
@@ -733,7 +739,8 @@ export default function CreatePage() {
               </p>
               {realCourses.length === 0 ? <p className="text-sm text-slate-400">You can skip this and add courses later in Manage, but you&apos;ll need at least one before setting up rounds.</p> : null}
             </div>
-            <NavRow onBack={() => setStep(5)} onNext={() => setStep(7)} />
+            {courseProblem ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">{courseProblem}</p> : null}
+            <NavRow onBack={() => setStep(5)} onNext={() => setStep(7)} nextDisabled={Boolean(courseProblem)} />
           </div>
         ) : null}
 

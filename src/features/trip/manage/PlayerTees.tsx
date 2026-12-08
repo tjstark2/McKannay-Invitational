@@ -15,6 +15,7 @@ export function PlayerTees({
   tees,
   roundTeeId,
   canEdit,
+  started = false,
 }: {
   roundId: string;
   tripId: string;
@@ -22,6 +23,8 @@ export function PlayerTees({
   tees: TeeLite[];
   roundTeeId: string | null;
   canEdit: boolean;
+  /** The round is live - a change now moves strokes on holes already played. */
+  started?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [byPlayer, setByPlayer] = useState<Record<string, string>>({});
@@ -97,6 +100,12 @@ export function PlayerTees({
           <p className="text-[11px] leading-4 text-slate-500">
             Their course handicap uses that tee&apos;s rating and slope, so strokes stay fair across tees.
           </p>
+          {started ? (
+            <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-[11.5px] font-bold leading-4 text-amber-900">
+              This round has started. Changing someone&apos;s tees now changes their strokes for the whole round, holes already played
+              included.
+            </p>
+          ) : null}
           {roster.map((p) => (
             <label key={p.id} className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-bold text-ink">{p.name}</span>
