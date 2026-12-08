@@ -16,7 +16,7 @@ import type {
   Winner,
 } from "@/types";
 import { roundPointsAvailable, type GameShape } from "@/features/trip/scoring/engine";
-import { parseSideGames } from "@/lib/supabase/roundSegments";
+import { netPlaceValueOf, parseGame, parseSideGames } from "@/lib/supabase/roundSegments";
 import { defaultPctFor, roundHandicapFor } from "@/lib/basicHandicaps";
 import type { Tee as EngineTee } from "@/features/trip/scoring/engine";
 import {
@@ -475,12 +475,13 @@ export async function loadTripState(
       aPlayers: (m.match_players ?? []).filter((x) => x.side === "A").map((x) => x.player_id),
       bPlayers: (m.match_players ?? []).filter((x) => x.side === "B").map((x) => x.player_id),
     }));
-    const raw = row as unknown as { side_games?: unknown; holes_count?: number | null } | undefined;
+    const raw = row as unknown as { side_games?: unknown; holes_count?: number | null; game?: unknown } | undefined;
     const worked = roundPointsAvailable({
       matches: ms,
       groups,
       format: r.format,
       netPointOverride: netOverride,
+      netPlaceValue: netPlaceValueOf(parseGame(raw?.game)),
       sideGames: parseSideGames(raw?.side_games),
       holesCount: raw?.holes_count === 9 ? 9 : 18,
     });

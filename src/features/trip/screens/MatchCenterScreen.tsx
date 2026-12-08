@@ -231,6 +231,7 @@ export function MatchCenterScreen({
                   rows={live.rows}
                   shares={live.result.shares}
                   pointCount={live.result.netCount}
+                  placeValue={live.result.netValue}
                   live={!selectedRound.finishedAt}
                 />
               );
@@ -242,12 +243,16 @@ export function MatchCenterScreen({
               return <p className="text-[13px] text-slate-400">Results show here once the round is played.</p>;
             }
             const shares = new Map(rec.map((r) => [r.playerId, r.share]));
-            const count = Math.round(rec.reduce((sum, r) => sum + r.share, 0));
+            // A place can be worth more than 1 (four places at 1.5); a tie on the cut splits one.
+            const value = Math.max(1e-9, ...rec.map((r) => r.share));
+            const placeValue = value >= 1 ? value : 1;
+            const count = Math.round(rec.reduce((sum, r) => sum + r.share, 0) / placeValue);
             return (
               <NetBoard
                 rows={rec.map((r) => ({ playerId: r.playerId, thru: 18, netToPar: r.netToPar ?? 0, complete: true }))}
                 shares={shares}
                 pointCount={count}
+                placeValue={placeValue}
                 live={false}
               />
             );

@@ -119,6 +119,8 @@ export type RoundInput = {
   maxScore?: MaxScore;
   /** Individual net: how many score. Null = half the players in the round. */
   netPointOverride?: number | null;
+  /** Individual net: what each scoring place is worth. Null / 0 = 1 point each. */
+  netPlaceValue?: number | null;
   /** Bonus games played alongside the main one (net, Stableford, skins). */
   sideGames?: SideGame[];
 };
@@ -834,6 +836,12 @@ function netPlayers(input: RoundInput): string[] {
   return fieldPlayers(input, "net_score");
 }
 
+/** What each individual-net scoring place is worth (1 unless the round says otherwise). */
+export function netPlaceValue(input: Pick<RoundInput, "netPlaceValue">): number {
+  const v = Number(input.netPlaceValue ?? 0);
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
 export function netPointCount(input: RoundInput): number {
   const o = input.netPointOverride;
   if (o && o > 0) return o;
@@ -954,7 +962,16 @@ export function fieldGames(input: RoundInput, ctx = context(input)): FieldGameRe
     return g && isFieldFormat(g.format) ? g.allowancePct : 95;
   };
   const net = netPlayers(input);
-  if (net.length > 0) out.push(rankedGame(ctx, "net", "net", false, net, pctFor, netPointCount(input)));
+  if (net.length > 0) {
+    // Each scoring place is worth netPlaceValue (default 1): four places at 1.5 = 6 points.
+    const g = rankedGame(ctx, "net", "net", false, net, pctFor, netPointCount(input));
+    const v = netPlaceValue(input);
+    if (v !== 1) {
+      for (const [id, sh] of g.shares) g.shares.set(id, sh * v);
+      g.available = g.count * v;
+    }
+    out.push(g);
+  }
   const stb = fieldPlayers(input, "stableford");
   if (stb.length > 0) {
     const o = input.netPointOverride;
@@ -1002,6 +1019,8 @@ export type RoundResult = {
   /** Individual net shares (0..1) per player, only for net players. */
   shares: Map<string, number>;
   netCount: number;
+  /** Points each individual-net scoring place is worth. */
+  netValue: number;
   /** Every individual game (main net / Stableford, side games). */
   games: FieldGameResult[];
   /** Team points if the round ended now (matches: closing result; net: shares). */
@@ -1076,11 +1095,11 @@ export function computeRound(input: RoundInput): RoundResult {
       }
     }
   }
-  return { matches, rows, shares: net?.shares ?? new Map(), netCount: net?.count ?? 0, games, points, settled, available };
+  return { matches, rows, shares: net?.shares ?? new Map(), netCount: net?.count ?? 0, netValue: net && net.count > 0 ? net.available / net.count : 1, games, points, settled, available };
 }
 
 /** Points a round puts in play, without any scores (for setup screens). */
-export function roundPointsAvailable(input: Pick<RoundInput, "matches" | "groups" | "format" | "netPointOverride" | "sideGames"> & { holesCount?: 9 | 18 }): number {
+export function roundPointsAvailable(input: Pick<RoundInput, "matches" | "groups" | "format" | "netPointOverride" | "sideGames"> & { netPlaceValue?: number | null; holesCount?: 9 | 18 }): number {
   const full = { ...input, roundId: "", holes: [], holesCount: 18 as const, nine: null, tee: { rating: null, slope: null }, players: [], holeScores: [] };
   const matchPts = input.matches.reduce((s, m) => {
     const g = groupForMatch(full, m);
@@ -1099,7 +1118,7 @@ export function roundPointsAvailable(input: Pick<RoundInput, "matches" | "groups
     }
     return s + sideScoringCount(sg, everyone);
   }, 0);
-  return matchPts + netPointCount(full) + stbPts + sidePts;
+  return matchPts + netPointCount(full) * netPlaceValue(input) + stbPts + sidePts;
 }
 
 /** Strokes each player receives on each hole for the scorecard dots. */

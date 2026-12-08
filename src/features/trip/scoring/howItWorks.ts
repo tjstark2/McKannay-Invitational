@@ -144,7 +144,7 @@ export function gameSummary(
     );
     if (g.minUses > 0) parts.push(`Each player's drive must be used at least ${g.minUses} times - tap whose drive you used on each hole.`);
   } else if (g.format === "net_score") {
-    parts.push("Individual net: everyone plays their own ball and is ranked by net total. The lowest cards score a point for their team.");
+    parts.push("Individual net: everyone plays their own ball and is ranked by net total. The lowest cards (the top half of the field) score points for their team - the leaderboard shows what each place is worth.");
   } else if (g.format === "stableford") {
     parts.push(
       "Stableford: everyone plays their own ball and scores points on each hole from their net score - par 2, birdie 3, eagle 4, bogey 1, net double bogey or worse 0. Most points wins, and the top cards score a point for their team. Once you can't score on a hole, pick up."

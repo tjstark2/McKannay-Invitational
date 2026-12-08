@@ -35,7 +35,15 @@ export function parseGame(raw: unknown): Segment | null {
     partnerPick: g.partnerPick === "auto" ? "auto" : "team",
     teamSplit: Array.isArray(g.teamSplit) ? (g.teamSplit as number[]) : null,
     presses: g.presses === true,
+    placeValue: Number(g.placeValue ?? 0) > 0 ? Number(g.placeValue) : undefined,
   };
+}
+
+/** Individual net: what each scoring place is worth, from the round's game. Null = 1 each. */
+export function netPlaceValueOf(game: Segment | null | undefined): number | null {
+  if (!game || game.format !== "net_score") return null;
+  const v = Number(game.placeValue ?? 0);
+  return v > 0 ? v : null;
 }
 
 /** Read a stored side-games list, dropping anything malformed. */
@@ -83,6 +91,8 @@ export type Segment = {
   teamSplit?: number[] | null;
   /** Nassau: automatic 2-down presses. */
   presses?: boolean;
+  /** Individual net: points each scoring place is worth (default 1). */
+  placeValue?: number;
 };
 
 export type RoundSetup = {

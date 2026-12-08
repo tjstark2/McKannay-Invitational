@@ -15,6 +15,7 @@ import { TripStateProvider } from "@/features/trip/state/TripStateContext";
 import { SetMatchupsScreen } from "@/features/trip/screens/admin/SetMatchupsScreen";
 import {
   loadRoundSetups,
+  netPlaceValueOf,
   saveNetOnly,
   saveRoundGame,
   saveRoundHoles,
@@ -600,7 +601,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
           return sum + (isMatchFormat(sg.format) ? Number(sg.points || 0) : 0);
         }, 0);
         const fieldPlayers = r.teeTimes.reduce((n, t) => n + (isFieldFormat(segFor(r, t.id).format) ? t.playerIds.length : 0), 0);
-        const fieldTotal = fieldPlayers > 0 ? (netOverride && netOverride > 0 ? netOverride : Math.floor(fieldPlayers / 2)) : 0;
+        const fieldTotal = (fieldPlayers > 0 ? (netOverride && netOverride > 0 ? netOverride : Math.floor(fieldPlayers / 2)) : 0) * (netPlaceValueOf(r.game) ?? 1);
         // Bonus games count too (the review below adds them), or the header
         // read "2 pts" over a review saying 41.
         const everyone = r.teeTimes.reduce((n, t) => n + t.playerIds.length, 0);

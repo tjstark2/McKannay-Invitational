@@ -7,7 +7,7 @@ import { fmtPts } from "@/lib/format";
 
 import { useCallback, useEffect, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
-import { loadRoundSetups } from "@/lib/supabase/roundSegments";
+import { loadRoundSetups, netPlaceValueOf } from "@/lib/supabase/roundSegments";
 import { groupsFor, loadMaxScore } from "@/lib/supabase/roundInput";
 import { roundPointsAvailable, type MaxScore } from "@/features/trip/scoring/engine";
 import { loadTripSettings, saveTripSettings } from "@/lib/supabase/tripSettings";
@@ -74,6 +74,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
           format: r.format,
           groups: groupsFor(r),
           netPointOverride: ms.netOverride,
+          netPlaceValue: netPlaceValueOf(r.game),
           sideGames: r.sideGames,
           holesCount: r.holesCount === 9 ? 9 : 18,
           matches: matches

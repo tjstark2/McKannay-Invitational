@@ -32,7 +32,7 @@ export function RoundGameBoards({ roundId, skipMainNet = true, live }: { roundId
               ) : g.kind === "stableford" ? (
                 <StablefordBoard game={g} live={isLive} />
               ) : (
-                <NetBoard rows={g.rows} shares={g.shares} pointCount={g.count} live={isLive} title={isLive ? "Live · net to par" : "Final · net to par"} />
+                <NetBoard rows={g.rows} shares={g.shares} pointCount={g.count} placeValue={g.count > 0 ? g.available / g.count : 1} live={isLive} title={isLive ? "Live · net to par" : "Final · net to par"} />
               )}
             </div>
           </div>

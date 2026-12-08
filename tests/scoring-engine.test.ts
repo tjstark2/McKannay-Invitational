@@ -10,6 +10,7 @@ import {
   matchState,
   matchStrokes,
   playingHandicap,
+  roundPointsAvailable,
   scrambleStrokes,
   strokesSentence,
   type EngineGroup,
@@ -287,4 +288,31 @@ test("a 2 v 1 best ball: the single plays the pair's better ball", () => {
   const st = matchState(input, m);
   assert.equal(st.holes[0].winner, "A"); // the pair's 3 beats the single's 4
   assert.equal(st.label, "Won 1 up");
+});
+
+test("individual net: each place can be worth more than a point (8 players, 4 places x 1.5 = 6)", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const players = ids.map((id, i) => ({ id, name: id.toUpperCase(), handicapIndex: 0, team: (i % 2 === 0 ? "A" : "B") as "A" | "B" }));
+  // a..h shoot 71..78: a, c (team A) and b, d (team B) are the four lowest.
+  const card = (extra: number) => [4 + extra - 1, ...fours(17)];
+  const input = base({
+    format: "net_score",
+    players,
+    groups: [group(ids.slice(0, 4), { format: "net_score", teeTimeId: "t1" }), group(ids.slice(4), { format: "net_score", teeTimeId: "t2" })],
+    holeScores: ids.flatMap((id, i) => scores(id, card(i))),
+    netPlaceValue: 1.5,
+  });
+  const r = computeRound(input);
+  assert.equal(r.netCount, 4);
+  assert.equal(r.netValue, 1.5);
+  assert.equal(r.available, 6);
+  assert.deepEqual(r.points, { a: 3, b: 3 });
+  assert.equal(r.shares.get("a"), 1.5);
+  assert.equal(r.shares.get("e") ?? 0, 0);
+  assert.equal(roundPointsAvailable({ ...input, matches: [] }), 6);
+
+  // Default stays one point a place.
+  const plain = computeRound({ ...input, netPlaceValue: null });
+  assert.equal(plain.available, 4);
+  assert.equal(plain.netValue, 1);
 });

@@ -12,10 +12,9 @@ Last updated: 8 December 2026
 
 These are the things that stop you inviting people who are not you.
 
-- **Real SMTP.** Supabase's built-in mail is rate limited to a handful an hour
-  and lands in spam. Invites are how people join a tournament, so this gates
-  any group larger than the test accounts. About 30 minutes with Resend or
-  Postmark, plus DNS records on the tourneybirdie.com domain.
+- ~~Real SMTP~~ - DONE 8 Dec 2026: Resend on tourneybirdie.com (verified),
+  Supabase custom SMTP from hello@tourneybirdie.com, 100 emails/hour, five
+  branded templates. Test sign-up email arrived in the inbox, branded.
 - ~~Error monitoring~~ - DONE in Bundle I without Sentry: crashes land in the
   `error_log` table (Supabase, Table Editor). Sentry stays optional later.
 - **Database backups / point-in-time recovery.** Supabase dashboard, paid
@@ -25,8 +24,14 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AK is live on main, SQL run through bundleAK.sql.
-Bundle AL (no SQL) is waiting to deploy.
+Everything through Bundle AL is live on main, SQL run through bundleAK.sql.
+Bundle AM (no SQL) is waiting to deploy. stark_young_setup.sql has been run
+(the real Stark-Young Invitational, join code SWAGGY).
+
+Setup done 8 Dec 2026: CRON_SECRET replaced in Vercel and cron-job.org
+(every 10 min), /setup check 28/35 green - the rest is Stripe (off on
+purpose) and hand checks. NEXT_PUBLIC_SITE_URL added in Vercel (picked up on
+the next deploy). ANTHROPIC_API_KEY confirmed working.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +124,24 @@ Bundle AL (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AL - activation code, one net, dark mode (no SQL)
+## Bundle AM - Stark-Young Invitational: course photos, net points per place (no SQL)
+
+- [ ] **Course photos and banner.** Six trip-specific scenes in
+      public/backgrounds (bg_sy_header, bg_sy_shadow_hills, bg_sy_greg_norman,
+      bg_sy_dunes, bg_sy_classic_club, bg_sy_stadium), phone and desktop
+      versions. Not in the public picker - only the SWAGGY trip uses them.
+- [ ] **Individual net: points for each place.** Round game setting
+      ("Points for each place", Manage > Rounds > the round's game). Default
+      1. Sunday at Stadium is 1.5: four places x 1.5 = 6 points. Engine,
+      standings, net boards ("In the points - 1.5 pts") and the Scoring tab
+      total all use it. Stored in rounds.game (placeValue) - no SQL.
+- [ ] **The real tournament (stark_young_setup.sql - already run).** SWAGGY:
+      5 courses on white tees with hole pars and handicaps, 5 rounds with
+      tee times, games, allowances and points (0/6/4/6/6 = 22, 11.5 wins),
+      10 house rules, Pro on, banner and course photos. Teams unassigned on
+      purpose - picked in person Thursday.
+
+## Bundle AL - activation code, one net, dark mode (no SQL) - DEPLOYED 8 Dec 2026
 
 - [ ] **Activation code "boo420".** "Have an activation code?" on the first
       Create screen and in Profile > Membership. A good code comps the

@@ -7,7 +7,7 @@
 // engine falls back to current handicaps, the round's tee, no picks, no cap.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { RoundSetup } from "@/lib/supabase/roundSegments";
+import { netPlaceValueOf, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { loadCourseHoles, loadCourseTees, teeSiMap } from "@/lib/supabase/courseHoles";
 import type { HoleScoreLite } from "@/features/trip/scoring/liveStandings";
 import {
@@ -171,6 +171,7 @@ export async function loadRoundInput(
     // The cap the round was played under; the trip's for a round not started.
     maxScore: setup.maxScore ?? settings.maxScore,
     netPointOverride: settings.netOverride,
+    netPlaceValue: netPlaceValueOf(setup.game),
     sideGames: setup.sideGames ?? [],
   };
   return { input, extras: { locked, changed } };

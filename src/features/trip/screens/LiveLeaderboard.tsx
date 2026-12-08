@@ -46,6 +46,7 @@ export function LiveLeaderboard({ roundId }: { roundId: string }) {
       rows={round ? liveRound.rows : []}
       shares={result?.shares ?? new Map<string, number>()}
       pointCount={result?.netCount ?? 0}
+      placeValue={result?.netValue ?? 1}
       live={!round?.finishedAt}
     />
   );
@@ -63,7 +64,10 @@ export function NetBoard({
   live: isLive,
   title,
   note,
+  placeValue = 1,
 }: {
+  /** Points each scoring place is worth (individual net). */
+  placeValue?: number;
   /** Replaces the line under the title when the board isn't a points game. */
   note?: string;
   rows: (Pick<LiveRow, "playerId" | "thru" | "netToPar" | "complete"> & Partial<LiveRow>)[];
@@ -126,7 +130,7 @@ export function NetBoard({
       </div>
       {isNetScore ? (
         <p className="text-[12px] font-semibold text-slate-500">
-          Lowest {pointCount} net {pointCount === 1 ? "card scores" : "cards score"} a point for their team. Ties split on the back nine, then last 6, 3 and 1.
+          Lowest {pointCount} net {pointCount === 1 ? "card scores" : "cards score"} {placeValue === 1 ? "a point" : `${placeValue} points`} for their team. Ties split on the back nine, then last 6, 3 and 1.
         </p>
       ) : (
         <p className="text-[12px] font-semibold text-slate-500">{note ?? "Each player's net, off their own handicap at this round's allowance."}</p>
@@ -169,12 +173,14 @@ export function NetBoard({
               if (r.share === 0 && !acrossCut) return null;
               return (
                 <span className={`block text-[11px] font-bold ${r.share > 0 ? "text-emerald-700" : "text-slate-500"}`}>
-                  {r.share >= 1
-                    ? "In the points"
+                  {r.share >= placeValue - 1e-9
+                    ? placeValue === 1
+                      ? "In the points"
+                      : `In the points - ${placeValue} pts`
                     : r.share > 0
                       ? `Tied on the cut - ${Math.round(r.share * 100) / 100} pt`
                       : "Missed the cut on countback"}
-                  {acrossCut && r.share >= 1 ? " · won on countback" : ""}
+                  {acrossCut && r.share >= placeValue - 1e-9 ? " · won on countback" : ""}
                 </span>
               );
             })()}

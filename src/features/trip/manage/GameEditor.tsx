@@ -47,6 +47,7 @@ export function GameEditor({
   teamNames: { a: string; b: string };
 }) {
   const [customPct, setCustomPct] = useState(false);
+  const [placeText, setPlaceText] = useState(String(seg.placeValue ?? 1));
   const format = seg.format;
   const style = seg.style ?? defaultStyle(format);
   const isMatch = format === "match_play" || format === "best_ball" || format === "scramble" || format === "alternate_shot" || format === "shamble";
@@ -327,9 +328,33 @@ export function GameEditor({
         </div>
       ) : null}
 
+      {format === "net_score" && !perTeeTime ? (
+        <label className="block">
+          <span className="text-[11px] font-black uppercase text-slate-500">Points for each place</span>
+          <div className="flex items-center gap-2">
+            <input
+              inputMode="decimal"
+              value={placeText}
+              onChange={(e) => {
+                const t = e.target.value.replace(/[^0-9.]/g, "");
+                setPlaceText(t);
+                const n = Number(t);
+                if (Number.isFinite(n) && n > 0) onChange({ placeValue: n === 1 ? undefined : n });
+              }}
+              onBlur={() => setPlaceText(String(seg.placeValue ?? 1))}
+              className="w-20 rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold outline-none"
+            />
+            <span className="text-[11px] font-semibold text-slate-500">
+              The top half score this much each. 8 players: 4 places x {seg.placeValue ?? 1} = {Math.round(4 * (seg.placeValue ?? 1) * 100) / 100} points.
+            </span>
+          </div>
+        </label>
+      ) : null}
+
       {isField ? (
         <p className="text-[11px] leading-4 text-slate-500">
-          Points: the top half of everyone playing {format === "stableford" ? "Stableford" : "individual net"}{" "}this round score a point for their team. Change how many in Manage &gt; Scoring.
+          Points: the top half of everyone playing {format === "stableford" ? "Stableford" : "individual net"}{" "}this round score{" "}
+          {format === "net_score" && (seg.placeValue ?? 1) !== 1 ? `${seg.placeValue} points each` : "a point"}{" "}for their team. Change how many places score in Manage &gt; Scoring.
         </p>
       ) : null}
 
