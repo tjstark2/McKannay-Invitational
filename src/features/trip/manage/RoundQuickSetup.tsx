@@ -28,6 +28,15 @@ function addMinutes(clock: string, mins: number): string {
   return `${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
 }
 
+/** Minutes since midnight for "7:05 AM"; null if it can't be read. */
+function clockMinutes(clock: string | undefined): number | null {
+  const m = (clock ?? "").match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === "PM") h += 12;
+  return h * 60 + Number(m[2]);
+}
+
 function toClock(input: string): string | null {
   const m = input.match(/^(\d{2}):(\d{2})$/);
   if (!m) return null;
@@ -109,7 +118,15 @@ export function GroupBuilder({
     if (m[3].toUpperCase() === "PM") h += 12;
     return `${String(h).padStart(2, "0")}:${m[2]}`;
   });
-  const [gap, setGap] = useState(10);
+  // Start from the gap the round already has (a booked 12:00 / 12:09 stays 9).
+  const [gap, setGap] = useState(() => {
+    const a = clockMinutes(round.teeTimes[0]?.time);
+    const b = clockMinutes(round.teeTimes[1]?.time);
+    return a != null && b != null && b > a ? b - a : 10;
+  });
+  // Until the organizer changes the first time or the gap, keep the tee times
+  // the round already has - they're usually what the course booked.
+  const [timesEdited, setTimesEdited] = useState(false);
   const [odd, setOdd] = useState<"fold" | "solo">("fold");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,10 +162,14 @@ export function GroupBuilder({
     // The player teeing off alone plays the net board only.
     const solo = odd === "solo" ? plan.filter((g) => g.length === 1).flat() : [];
     const first = toClock(start) ?? "8:00 AM";
+    const booked = round.teeTimes.map((t) => t.time).filter((t) => clockMinutes(t) != null);
     const res = await saveFieldGroups(
       sb,
       round.id,
-      plan.map((ids, i) => ({ time: addMinutes(first, i * gap), playerIds: ids }))
+      plan.map((ids, i) => ({
+        time: !timesEdited && booked[i] ? booked[i] : addMinutes(first, i * gap),
+        playerIds: ids,
+      }))
     );
     if (!res.ok) {
       setBusy(false);
@@ -193,11 +214,17 @@ export function GroupBuilder({
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
           <span className="text-[11px] font-black uppercase text-slate-500">First tee time</span>
-          <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
+          <input type="time" value={start} onChange={(e) => {
+              setStart(e.target.value);
+              setTimesEdited(true);
+            }} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
         </label>
         <label className="block">
           <span className="text-[11px] font-black uppercase text-slate-500">Minutes between groups</span>
-          <input inputMode="numeric" value={String(gap)} onChange={(e) => setGap(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
+          <input inputMode="numeric" value={String(gap)} onChange={(e) => {
+              setGap(Number(e.target.value.replace(/[^0-9]/g, "")) || 0);
+              setTimesEdited(true);
+            }} className="w-full rounded-lg border-[1.5px] border-sand-200 px-2 py-1.5 font-bold" />
         </label>
       </div>
       {hasLeftover ? (
@@ -349,8 +376,8 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
             return (
               <div key={g.teeTimeId ?? gi} className="rounded-xl bg-[#f7f6f1] p-2.5">
                 {/* Same game as the tee time above: don't repeat the whole explanation. */}
-                {gi > 0 && gameSummary(data.input.groups[gi - 1], data.input.matches.find((m) => [...m.aPlayers, ...m.bPlayers].some((id) => data.input.groups[gi - 1].playerIds.includes(id)))?.points, !holeByHole) === gameSummary(g, ms[0]?.points, !holeByHole) ? null : (
-                  <p className="text-[12px] leading-5 text-slate-700">{gameSummary(g, ms[0]?.points, !holeByHole)}</p>
+                {gi > 0 && gameSummary(data.input.groups[gi - 1], data.input.matches.find((m) => [...m.aPlayers, ...m.bPlayers].some((id) => data.input.groups[gi - 1].playerIds.includes(id)))?.points, !holeByHole) === gameSummary({ ...g, placeValue: data.input.netPlaceValue ?? undefined }, ms[0]?.points, !holeByHole) ? null : (
+                  <p className="text-[12px] leading-5 text-slate-700">{gameSummary({ ...g, placeValue: data.input.netPlaceValue ?? undefined }, ms[0]?.points, !holeByHole)}</p>
                 )}
                 {ms.length === 0 && g.format !== "net_score" && g.format !== "stableford" && g.format !== "casual" ? (
                   (() => {

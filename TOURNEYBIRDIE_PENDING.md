@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 ## Deployed (as of 7 Dec 2026)
 
 Everything through Bundle AL is live on main, SQL run through bundleAK.sql.
-Bundle AM (no SQL) is waiting to deploy. stark_young_setup.sql has been run
-(the real Stark-Young Invitational, join code SWAGGY).
+Bundle AM is live (8 Dec 2026). Bundle AN (no SQL) is waiting to deploy.
+stark_young_setup.sql has been run (the real Stark-Young Invitational, SWAGGY).
 
 Setup done 8 Dec 2026: CRON_SECRET replaced in Vercel and cron-job.org
 (every 10 min), /setup check 28/35 green - the rest is Stripe (off on
@@ -124,7 +124,44 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AM - Stark-Young Invitational: course photos, net points per place (no SQL)
+## Bundle AN - full Stark-Young dress rehearsal fixes (no SQL)
+
+Tested on SWAGT1, a copy of SWAGGY with 8 test players: all five rounds built
+with the app's own buttons, 720 hole scores, every round finished by the
+engine and checked against an independent answer key - strokes, nets, match
+results, the 1.5-a-place net cut with a countback tie, caps, totals (final
+5.5 - 16.5, exact). Fixed:
+
+- [ ] **Build groups / fun draw kept overwriting booked tee times** with a
+      10-minute gap (12:09 became 12:10, 6:45 became 6:46, 8:15 became
+      8:16). Both builders now keep the round's tee times unless the
+      organizer changes the first time or the gap; the gap starts from the
+      round's own times.
+- [ ] **Two rounds in a day.** The morning round stays open (3 hours after
+      the last score) after the afternoon round opens, and Home showed the
+      EARLIER live round - Friday noon players would land on Shadow Hills'
+      finished card. Home / Match Center / score entry now follow the newest
+      live round, and the round clock closes the earlier round as soon as the
+      later one opens if every card in it is complete.
+- [ ] **"Clinched" line** on the standings card once a team reaches the
+      winning number (13.5 of 22 read as an open race).
+- [ ] **Rules screen tie line** said "the defending champion keeps the cup"
+      with nobody defending - now uses a house rule about ties/playoffs if
+      there is one, else names the defending team, else says it's a tie.
+- [ ] **Net points spelled out**: How it works, Rules > Formats, the round
+      review and the next-round card say "score 1.5 points each" (and the
+      round card adds "The 4 lowest nets score 1.5 points each - 6 points").
+- [ ] **Casual round note** no longer says "the matches use the round's
+      allowance" when there are no matches.
+- Tests: two-rounds-a-day focus, 1.5 dead heat on the cut (0.75 each).
+
+Seen and left alone (by design): snowman/worst-hole awards use the raw score
+typed, totals use the capped one; scramble rounds produce no individual
+awards (team ball); a scramble has no individual net board.
+Known, not fixed: a match's label keeps the tee time it was built with if
+the tee time is edited afterwards (rebuild the matchups to refresh it).
+
+## Bundle AM - Stark-Young Invitational: course photos, net points per place (no SQL) - DEPLOYED 8 Dec 2026
 
 - [ ] **Course photos and banner.** Six trip-specific scenes in
       public/backgrounds (bg_sy_header, bg_sy_shadow_hills, bg_sy_greg_norman,

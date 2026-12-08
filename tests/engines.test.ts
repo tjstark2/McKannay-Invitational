@@ -664,6 +664,15 @@ test("a live round outranks the organizer's pointer", () => {
   assert.equal(liveRound(rounds)?.id, "r1");
 });
 
+test("two rounds in a day: the afternoon round is the focus once it opens", () => {
+  // Friday: Shadow Hills (7am) still open waiting on cards when Greg Norman
+  // (noon) opens. Everyone is on the noon round - Home must not show 7am.
+  const rounds = [R(1, "x"), R(2, "x"), R(3)];
+  assert.equal(focusRound(rounds)?.id, "r2");
+  assert.equal(liveRound(rounds)?.id, "r2");
+  assert.equal(focusRound(rounds, "r1")?.id, "r2");
+});
+
 test("no rounds means no focus, not a crash", () => {
   assert.equal(focusRound([]), null);
   assert.equal(liveRound([]), null);

@@ -978,7 +978,23 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
         }
       }
 
-      if (allConfirmed || (!groupStillToPlay && closesAt && minutesUntil(closesAt, now) <= 0)) {
+      // Two rounds in a day: once the next round has opened and every card
+      // here is in, close this one - its points post at lunch instead of
+      // hanging open (and on everyone's Home screen) into the afternoon round.
+      const laterRoundOpen = setups.some(
+        (o) => o.id !== setup.id && o.roundNumber > setup.roundNumber && o.startedAt && !o.finishedAt
+      );
+      const everyCardIn =
+        seated.length > 0 && seated.every((id) => {
+          const s = stateOf(id);
+          return s === "complete" || s === "confirmed";
+        });
+
+      if (
+        allConfirmed ||
+        (laterRoundOpen && everyCardIn) ||
+        (!groupStillToPlay && closesAt && minutesUntil(closesAt, now) <= 0)
+      ) {
         sent += await finalizeRound(admin, trip, setup, players, setups);
       }
     }

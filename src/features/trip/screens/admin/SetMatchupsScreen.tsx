@@ -96,6 +96,8 @@ export function SetMatchupsScreen({
   const [groups, setGroups] = useState<DrawGroup[]>([]);
   const [startTime, setStartTime] = useState("8:00 AM");
   const [stepMinutes, setStepMinutes] = useState(10);
+  // Booked tee times stay put unless the organizer re-times the groups.
+  const [retimed, setRetimed] = useState(false);
   const [groupsSaved, setGroupsSaved] = useState(false);
   // Per-tee-time format and points, so each group is dealt as what it actually
   // plays (2v2, 1v1) rather than the round being treated as one shape.
@@ -129,6 +131,20 @@ export function SetMatchupsScreen({
   }, [roundId]);
 
   const round = rounds.find((r) => r.id === roundId) ?? null;
+  const booked = useMemo(
+    () => (round?.teeTimes ?? []).map((t) => t.time).filter((t) => parseClock(t) != null),
+    [round]
+  );
+  // Start the time pickers from what the round already has (a booked 8:06 /
+  // 8:15 shows as 8:06 and 9 minutes, not 8:00 and 10).
+  useEffect(() => {
+    if (booked.length === 0) return;
+    setStartTime(booked[0]);
+    const a = parseClock(booked[0]);
+    const b = parseClock(booked[1] ?? "");
+    if (a != null && b != null && b > a) setStepMinutes(b - a);
+    setRetimed(false);
+  }, [booked]);
   useEffect(() => {
     if (builtTick === 0 || !roundId) return;
     const supabase = getSupabaseClient();
@@ -248,7 +264,7 @@ export function SetMatchupsScreen({
     start = startTime,
     step = stepMinutes
   ): DrawGroup[] {
-    return computeGroups(
+    const out = computeGroups(
       players.map((p) => p.id),
       m,
       (parseClock(start) ?? 8 * 60),
@@ -256,10 +272,12 @@ export function SetMatchupsScreen({
       4,
       hcp
     );
+    return retimed ? out : out.map((g, i) => ({ ...g, tee: booked[i] ?? g.tee }));
   }
 
   /** Re-time the existing groups without changing who is in them. */
   function retime(start: string, step: number) {
+    setRetimed(true);
     setGroups((prev) =>
       prev.map((g, i) => ({
         ...g,

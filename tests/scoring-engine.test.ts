@@ -316,3 +316,27 @@ test("individual net: each place can be worth more than a point (8 players, 4 pl
   assert.equal(plain.available, 4);
   assert.equal(plain.netValue, 1);
 });
+
+test("individual net at 1.5 a place: a dead heat on the cut splits the place (0.75 each)", () => {
+  const ids = ["a", "b", "c", "d", "e", "f", "g", "h"];
+  const players = ids.map((id, i) => ({ id, name: id.toUpperCase(), handicapIndex: 0, team: (i % 2 === 0 ? "A" : "B") as "A" | "B" }));
+  // a, b, c shoot 70, 71, 72; d and e both 73 with identical cards (no countback);
+  // f, g, h shoot 74+. Four places, five cards in them.
+  const card = (total: number) => [4 - (72 - total), ...fours(17)];
+  const totals: Record<string, number> = { a: 70, b: 71, c: 72, d: 73, e: 73, f: 74, g: 75, h: 76 };
+  const input = base({
+    format: "net_score",
+    players,
+    groups: [group(ids.slice(0, 4), { format: "net_score" }), group(ids.slice(4), { format: "net_score", teeTimeId: "t2" })],
+    holeScores: ids.flatMap((id) => scores(id, card(totals[id]))),
+    netPlaceValue: 1.5,
+  });
+  const r = computeRound(input);
+  assert.equal(r.shares.get("a"), 1.5);
+  assert.equal(r.shares.get("d"), 0.75);
+  assert.equal(r.shares.get("e"), 0.75);
+  assert.equal(r.shares.get("f") ?? 0, 0);
+  // Still 6 points in all, split 3.75 / 2.25 by team (a, c, e = A; b, d = B).
+  assert.equal(r.points.a + r.points.b, 6);
+  assert.deepEqual(r.points, { a: 3.75, b: 2.25 });
+});

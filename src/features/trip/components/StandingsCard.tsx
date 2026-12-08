@@ -81,6 +81,20 @@ export function StandingsCard() {
           </div>
         </div>
 
+        {/* Reaching the winning number can't be undone - say so, even with
+            rounds still to play (a 13.5 - 2.5 trip used to read as an open race). */}
+        {(() => {
+          const win = trip.winningNumber;
+          if (!(win > 0)) return null;
+          const leader = totals.A >= win - 1e-9 ? teamAName : totals.B >= win - 1e-9 ? teamBName : null;
+          if (!leader) return null;
+          return (
+            <p className="mt-4 rounded-xl bg-gold/15 p-3 text-center text-sm font-black text-ink">
+              🏆 {leader} {remaining > 0 ? "has clinched it" : "wins it"} - {fmtPts(Math.max(totals.A, totals.B))} points, {fmtPts(win)} needed.
+            </p>
+          );
+        })()}
+
         <p className="mt-4 rounded-xl bg-sand-50 p-3 text-center text-sm font-semibold text-slate-600">
           {remaining > 0 ? `${fmtPts(remaining)} point${remaining === 1 ? "" : "s"} remaining` : "All points played"} · {winLine}
           {/* "Retains" only means something when someone is defending the trophy. */}

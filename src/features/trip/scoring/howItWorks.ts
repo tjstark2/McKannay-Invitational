@@ -77,7 +77,7 @@ function winLine(style: ScoringStyle, matchText: string, strokeText: string): st
 
 /** One paragraph describing a group's game. */
 export function gameSummary(
-  g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit"> & { presses?: boolean },
+  g: Pick<EngineGroup, "format" | "style" | "allowancePct" | "minUses" | "partnerPick" | "teamSplit"> & { presses?: boolean; placeValue?: number },
   points?: number,
   /** Free (basic) scoring: one total per side, so no holes to win. */
   totals = false
@@ -144,7 +144,12 @@ export function gameSummary(
     );
     if (g.minUses > 0) parts.push(`Each player's drive must be used at least ${g.minUses} times - tap whose drive you used on each hole.`);
   } else if (g.format === "net_score") {
-    parts.push("Individual net: everyone plays their own ball and is ranked by net total. The lowest cards (the top half of the field) score points for their team - the leaderboard shows what each place is worth.");
+    const v = Number(g.placeValue ?? 0);
+    parts.push(
+      v > 0 && v !== 1
+        ? `Individual net: everyone plays their own ball and is ranked by net total. The lowest cards (the top half of the field) score ${v} points each for their team.`
+        : "Individual net: everyone plays their own ball and is ranked by net total. The lowest cards (the top half of the field) score a point each for their team."
+    );
   } else if (g.format === "stableford") {
     parts.push(
       "Stableford: everyone plays their own ball and scores points on each hole from their net score - par 2, birdie 3, eagle 4, bogey 1, net double bogey or worse 0. Most points wins, and the top cards score a point for their team. Once you can't score on a hole, pick up."

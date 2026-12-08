@@ -26,8 +26,11 @@ export function RoundHowItWorks({
   matches,
   sideGames = [],
   fieldSize,
+  netPlaceValue,
   autoOpen = true,
 }: {
+  /** Individual net: points each scoring place is worth (default 1). */
+  netPlaceValue?: number | null;
   roundId: string;
   roundTitle: string;
   game: EngineGroup;
@@ -132,7 +135,16 @@ export function RoundHowItWorks({
             <p className="text-xs font-black uppercase tracking-wide text-slate-500">How it works</p>
             <h2 className="mt-1 font-anton text-2xl tracking-tight text-ink">{roundTitle}: {title}</h2>
 
-            <p className="mt-3 text-[14px] leading-6 text-slate-700">{gameSummary(game, points)}</p>
+            <p className="mt-3 text-[14px] leading-6 text-slate-700">{gameSummary({ ...game, placeValue: netPlaceValue ?? undefined }, points)}</p>
+            {game.format === "net_score" && fieldSize && fieldSize >= 2 ? (
+              <p className="mt-2 text-[14px] font-bold leading-6 text-fairway-900">
+                {(() => {
+                  const places = Math.floor(fieldSize / 2);
+                  const v = netPlaceValue && netPlaceValue > 0 ? netPlaceValue : 1;
+                  return `The ${places} lowest nets score ${v === 1 ? "a point" : `${v} points`} each for their team - ${Math.round(places * v * 100) / 100} points in all.`;
+                })()}
+              </p>
+            ) : null}
 
             {mine && mine.aPlayers.length && mine.bPlayers.length ? (
               <div className="mt-3 rounded-2xl bg-[#f7f6f1] p-3">

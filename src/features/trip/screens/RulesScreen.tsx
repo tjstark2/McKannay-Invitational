@@ -19,7 +19,7 @@ type RuleTab = "overview" | "formats" | "handicaps" | "local" | "admin";
 
 export function RulesScreen() {
   const [activeTab, setActiveTab] = useState<RuleTab>("overview");
-  const { trip, players, scoringSettings, rounds, matches } = useTripState();
+  const { trip, teams, players, scoringSettings, rounds, matches } = useTripState();
   const [houseRules, setHouseRules] = useState<TripRule[]>([]);
   const [setups, setSetups] = useState<RoundSetup[] | null>(null);
   useEffect(() => {
@@ -130,7 +130,18 @@ export function RulesScreen() {
               <div className="rounded-xl bg-[#f3efe6] p-3">
                 <p className="font-black">{fmtPts(trip.retainNumber)}-{fmtPts(trip.retainNumber)} tie</p>
                 <p className="mt-1 text-sm text-slate-600">
-                  If it ends level, the defending champion keeps the cup.
+                  {(() => {
+                    // A house rule about ties says how this group settles it
+                    // (a playoff hole, a shared cup) - use it. Otherwise only
+                    // claim "the defending champion keeps it" when there is one.
+                    const tieRule = houseRules.find((r) => /tie|playoff/i.test(`${r.title} ${r.body ?? ""}`));
+                    if (tieRule) return tieRule.body || tieRule.title;
+                    if (trip.defendingTeam) {
+                      const name = teams.find((t) => t.id === trip.defendingTeam)?.name ?? "The defending champion";
+                      return `If it ends level, ${name} keep the cup as defending champions.`;
+                    }
+                    return "If it ends level, it's a tie - nobody is defending the cup.";
+                  })()}
                 </p>
               </div>
             </div>

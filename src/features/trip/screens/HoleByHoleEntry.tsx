@@ -1631,6 +1631,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
           matches={myMatches}
           sideGames={localInput?.sideGames ?? []}
+          netPlaceValue={localInput?.netPlaceValue ?? null}
           fieldSize={localInput ? new Set(localInput.groups.flatMap((g) => g.playerIds)).size : undefined}
         />
       ) : null}

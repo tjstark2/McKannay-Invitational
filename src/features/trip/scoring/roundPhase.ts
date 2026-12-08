@@ -41,7 +41,9 @@ export function roundPhase(round: RoundLike): RoundPhase {
 /**
  * The one round the app should be about right now.
  *
- *   1. A round being played - the lowest-numbered, if two overlap.
+ *   1. A round being played - the newest, if two overlap. Two rounds a day
+ *      overlap: the morning round stays open (waiting for cards and votes)
+ *      after the afternoon one opens, and everyone is on the afternoon one.
  *   2. Otherwise the organizer's chosen round, if it hasn't finished.
  *   3. Otherwise the next round that hasn't been played.
  *   4. Otherwise, everything is done: the last round played.
@@ -57,7 +59,7 @@ export function focusRound<T extends RoundLike>(
   if (rounds.length === 0) return null;
   const byNumber = [...rounds].sort((a, b) => a.roundNumber - b.roundNumber);
 
-  const live = byNumber.find((r) => roundPhase(r) === "live");
+  const live = [...byNumber].reverse().find((r) => roundPhase(r) === "live");
   if (live) return live;
 
   const chosen = byNumber.find((r) => r.id === currentRoundId);
@@ -69,10 +71,10 @@ export function focusRound<T extends RoundLike>(
   return byNumber[byNumber.length - 1];
 }
 
-/** The round being played right now, if any. */
+/** The round being played right now, if any - the newest if two overlap. */
 export function liveRound<T extends RoundLike>(rounds: T[]): T | null {
   return [...rounds]
-    .sort((a, b) => a.roundNumber - b.roundNumber)
+    .sort((a, b) => b.roundNumber - a.roundNumber)
     .find((r) => roundPhase(r) === "live") ?? null;
 }
 

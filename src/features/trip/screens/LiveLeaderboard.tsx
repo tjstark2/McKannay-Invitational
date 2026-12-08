@@ -42,7 +42,13 @@ export function LiveLeaderboard({ roundId }: { roundId: string }) {
   const fullHandicap = groups.length > 0 && !groups.some((g) => isFieldFormat(g.format));
   return (
     <NetBoard
-      note={fullHandicap ? "Each player's net off their full handicap - bragging rights. The matches use the round's allowance." : undefined}
+      note={
+        fullHandicap
+          ? groups.every((g) => g.format === "casual")
+            ? "Each player's net off their full handicap - bragging rights only, no team points."
+            : "Each player's net off their full handicap - bragging rights. The matches use the round's allowance."
+          : undefined
+      }
       rows={round ? liveRound.rows : []}
       shares={result?.shares ?? new Map<string, number>()}
       pointCount={result?.netCount ?? 0}
