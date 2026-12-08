@@ -12,6 +12,7 @@ import type {
   TeamId,
   TeamSummary,
 } from "@/types";
+import { isFieldFormat, playingHandicap } from "@/features/trip/scoring/engine";
 
 export type CurrentRoundStandingRow = {
   player: Player;
@@ -144,6 +145,30 @@ export function frontNineNetScore(
   return frontNineScore - fullRoundHandicap / 2;
 }
 
+/**
+ * The strokes behind a player's NET score - one number for every screen.
+ * It's the engine's rule, the one stored when a round closes: the game's
+ * allowance in a net or Stableford round, otherwise the full handicap. The
+ * leaderboard used to show the match allowance (90% in best ball) until the
+ * round closed and then switch, and the confirm sheet used match strokes, so
+ * one player could show three different nets.
+ *
+ * Match results don't use this - they keep the game's allowance (netScore).
+ */
+export function netHandicap(
+  player: Player,
+  round: Round,
+  courses: Course[],
+  scoringSettings: ScoringSettings
+): number {
+  const h = round.handicaps?.[player.id];
+  if (h) {
+    const format = round.gameOf?.[player.id]?.format ?? round.format;
+    return isFieldFormat(format) ? h.ph : playingHandicap(h.ch, 100, round.holesCount ?? 18);
+  }
+  return allowedCourseHandicap(player, round, courses, scoringSettings);
+}
+
 export function playerNetToPar(
   player: Player,
   round: Round,
@@ -152,7 +177,11 @@ export function playerNetToPar(
   scoringSettings: ScoringSettings
 ): number {
   const course = getCourseForRound(round, courses);
-  return netScore(player, round, grossScore, courses, scoringSettings) - course.par;
+  // A 9-hole round is against a nine's par, not the 18 (it showed players 36
+  // under until the round closed). Half the course par is within a stroke;
+  // once the round closes the stored, exact number takes over.
+  const par = round.holesCount === 9 ? Math.round(course.par / 2) : course.par;
+  return grossScore - netHandicap(player, round, courses, scoringSettings) - par;
 }
 
 export function buildCurrentRoundStandings(
@@ -1005,12 +1034,23 @@ export function buildLeaderboard(
       const roundsPlayed = recorded.length + playerScores.length;
       const netRounds = netRecorded.length + netScores.length;
 
+      // Their best single round, for the "Best round" card.
+      const perRound = [
+        ...netRecorded.map((r) => ({ roundId: r.roundId, netToPar: r.netToPar as number })),
+        ...netScores.flatMap((sc) => {
+          const round = getRound(rounds, sc.roundId);
+          return round ? [{ roundId: sc.roundId, netToPar: playerNetToPar(player, round, sc.grossScore, courses, scoringSettings) }] : [];
+        }),
+      ];
+      const bestRound = perRound.length ? perRound.reduce((a, b) => (b.netToPar < a.netToPar ? b : a)) : null;
+
       return {
         player,
         roundsPlayed,
         pointsWon,
         totalNetToPar,
         averageNetToPar: netRounds ? totalNetToPar / netRounds : null,
+        bestRound,
       };
     })
     .sort((a, b) => {
@@ -1146,14 +1186,23 @@ export function getTournamentAwards(
         return bAvg - aAvg;
       })[0] ?? null;
 
-  // Point impact used the same rule as MVP, so it always named the same
-  // person. It now goes to the best of everyone else.
-  const clutch =
-    [...leaderboard]
-      .filter((row) => row.pointsWon > 0 && row.player.id !== mvp?.player.id)
-      .sort((a, b) => b.pointsWon - a.pointsWon)[0] ?? mvp;
+  // Best single round of the trip - lowest net to par in any one round. This
+  // replaced "Point impact", which ranked on the same points as MVP and so
+  // never said anything new.
+  const best = leaderboard
+    .filter((row) => row.bestRound)
+    .sort((a, b) => a.bestRound!.netToPar - b.bestRound!.netToPar)[0];
+  const bestRound = best
+    ? {
+        player: best.player,
+        netToPar: best.bestRound!.netToPar,
+        roundNumber: rounds.find((r) => r.id === best.bestRound!.roundId)?.roundNumber ?? null,
+      }
+    : null;
+  // Kept for screens that still read it (the Overview has its own clutch).
+  const clutch = mvp;
 
-  return { mvp, mvpTiedWith, coldest, clutch };
+  return { mvp, mvpTiedWith, coldest, clutch, bestRound };
 }
 // ===================== Overview insights (Batch A) =====================
 

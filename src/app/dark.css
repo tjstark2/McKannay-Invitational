@@ -1,0 +1,203 @@
+/*
+ * Dark mode. Switched on by the "dark" class on <html> (Profile > Appearance).
+ *
+ * The app is styled with light utility classes throughout, so rather than
+ * touch every screen, this re-colours those classes in one place. Selectors
+ * start with `html.dark`, which outranks a bare utility class, so no
+ * !important is needed except where a light colour must be pinned.
+ *
+ * Kept light on purpose: the brand logo tiles (.keep-light) and the dark
+ * text on gold buttons.
+ */
+
+html.dark {
+  color-scheme: dark;
+  --dk-page: #0e1512;
+  --dk-surface: #17201b;
+  --dk-surface-2: #1e2a23;
+  --dk-line: #2d3b33;
+  --dk-text: #eef2ee;
+  --dk-text-2: #c4cec7;
+  --dk-muted: #9fb0a5;
+  --dk-faint: #7f9287;
+  --dk-fainter: #5d6e64;
+  --dk-green: #7fd3a2;
+}
+
+html.dark,
+html.dark body {
+  background: var(--dk-page);
+  color: var(--dk-text);
+}
+
+/* ---- Surfaces ---- */
+html.dark .bg-white,
+html.dark .bg-sand-50,
+html.dark .bg-slate-50,
+html.dark .bg-\[\#f7f6f1\],
+html.dark .bg-\[\#fbfaf5\],
+html.dark .bg-\[\#f6f5f0\],
+html.dark .bg-\[\#fffdf6\] {
+  background-color: var(--dk-surface);
+}
+html.dark .bg-sand-100,
+html.dark .bg-sand-200,
+html.dark .bg-slate-100,
+html.dark .bg-slate-200,
+html.dark .bg-\[\#f3efe6\],
+html.dark .bg-\[\#ece7db\],
+html.dark .bg-\[\#efe9dc\],
+html.dark .bg-\[\#f6f3ec\],
+html.dark .hover\:bg-sand-50:hover {
+  background-color: var(--dk-surface-2);
+}
+html.dark .bg-slate-300 {
+  background-color: #3a4a41;
+}
+html.dark .bg-white\/80,
+html.dark .bg-white\/90 {
+  background-color: rgb(23 32 27 / 0.88);
+}
+
+/* Page gradients that start from white or sand. */
+html.dark .from-white {
+  --tw-gradient-from: var(--dk-page) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(14 21 18 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+html.dark .to-sand-50,
+html.dark .to-white {
+  --tw-gradient-to: #131b17 var(--tw-gradient-to-position);
+}
+
+/* ---- Borders ---- */
+html.dark .border-sand-100,
+html.dark .border-sand-200,
+html.dark .border-line,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .divide-sand-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--dk-line);
+}
+html.dark .border-fairway-900,
+html.dark .focus\:border-fairway-900:focus {
+  border-color: #4fae7c;
+}
+
+/* ---- Text ---- */
+html.dark .text-ink,
+html.dark .text-slate-900,
+html.dark .text-slate-700 {
+  color: var(--dk-text);
+}
+html.dark .text-slate-600 {
+  color: var(--dk-text-2);
+}
+html.dark .text-slate-500 {
+  color: var(--dk-muted);
+}
+html.dark .text-slate-400 {
+  color: var(--dk-faint);
+}
+html.dark .text-slate-300 {
+  color: var(--dk-fainter);
+}
+html.dark .text-fairway-900,
+html.dark .text-green,
+html.dark .text-\[\#10271c\] {
+  color: var(--dk-green);
+}
+html.dark .text-accent-dark,
+html.dark .text-\[\#a07a06\],
+html.dark .text-\[\#8a6a00\] {
+  color: #e2c26f;
+}
+
+/* ---- Tinted message boxes ---- */
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: #2a2412;
+}
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: #5a4a1c;
+}
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700,
+html.dark .text-amber-600 {
+  color: #f2d488;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100,
+html.dark .bg-fairway-50 {
+  background-color: #12291e;
+}
+html.dark .border-emerald-200 {
+  border-color: #2a5a40;
+}
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #8fe0b2;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-100 {
+  background-color: #2c1515;
+}
+html.dark .border-red-200,
+html.dark .border-red-300 {
+  border-color: #6a2a2a;
+}
+html.dark .text-red-500,
+html.dark .text-red-600,
+html.dark .text-red-700,
+html.dark .text-red-800,
+html.dark .text-red-900 {
+  color: #ff9a9a;
+}
+
+html.dark .bg-sky-50 {
+  background-color: #10222e;
+}
+html.dark .border-sky-200 {
+  border-color: #234a63;
+}
+html.dark .text-sky-900,
+html.dark .text-sky-800,
+html.dark .text-blue-800 {
+  color: #9fd3f5;
+}
+
+/* ---- Keep these light ---- */
+/* Dark text on gold buttons and chips stays dark. */
+html.dark .bg-accent.text-ink,
+html.dark .bg-accent .text-ink,
+html.dark .bg-\[\#f3b50a\].text-ink,
+html.dark .bg-\[\#f3b50a\] .text-ink {
+  color: #0b2418;
+}
+/* The brand logo tiles: a white tile with the dark wordmark. */
+html.dark .keep-light {
+  background-color: #fff !important;
+}
+html.dark .keep-light .text-ink {
+  color: #0b2418;
+}
+html.dark .keep-light .text-green {
+  color: #1f7a3a;
+}
+
+/* Form controls follow the theme. */
+html.dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.dark select,
+html.dark textarea {
+  color: var(--dk-text);
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--dk-fainter);
+}

@@ -15,7 +15,7 @@ export function AuthShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1 flex-col items-center justify-center px-5 pb-12">
         <a href="/" className="mb-6 flex items-center gap-2.5">
-          <span className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white shadow-md">
+          <span className="keep-light flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-white shadow-md">
             <img
               src="/logo-icon.png"
               alt="TourneyBirdie"

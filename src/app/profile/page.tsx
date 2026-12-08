@@ -1,5 +1,7 @@
 "use client";
 
+import { ActivationCode } from "@/features/pro/ActivationCode";
+import { AppearanceSettings } from "@/features/account/AppearanceSettings";
 import { useEffect, useState } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
 import { useRouter } from "next/navigation";
@@ -243,6 +245,7 @@ export default function ProfilePage() {
                   {upgrading ? "Upgrading…" : "Become a Birdie Boss"}
                 </button>
                 {bossError ? <p className="mt-2 text-center text-xs font-bold text-red-700">{bossError}</p> : null}
+                <ActivationCode onActivated={() => window.location.reload()} />
               </div>
             </div>
           )}
@@ -262,6 +265,10 @@ export default function ProfilePage() {
             />
             <Row label="Location" value={location || "-"} />
           </div>
+        </Section>
+
+        <Section title="Appearance">
+          <AppearanceSettings />
         </Section>
 
         {/* Notifications */}

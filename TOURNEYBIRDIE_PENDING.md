@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AJ is live on main, SQL run through bundleX.sql.
-Bundle AK is waiting to deploy - run bundleAK.sql FIRST.
+Everything through Bundle AK is live on main, SQL run through bundleAK.sql.
+Bundle AL (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,42 @@ Bundle AK is waiting to deploy - run bundleAK.sql FIRST.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AK - a full trip played on LAB07 (bundleAK.sql FIRST)
+## Bundle AL - activation code, one net, dark mode (no SQL)
+
+- [ ] **Activation code "boo420".** "Have an activation code?" on the first
+      Create screen and in Profile > Membership. A good code comps the
+      account: Birdie Boss now, and Pro free on every tournament they run -
+      even after billing goes live. Checked on the server, never shipped in
+      the app. Change or add codes with ACTIVATION_CODES in Vercel (comma
+      separated). Recorded in purchases as source "comp".
+- [ ] **One net number everywhere.** The live board, the leaderboard +/-
+      and the confirm sheet now all use the engine's rule (the one stored at
+      close): the game's allowance in a net or Stableford round, the full
+      handicap otherwise. Before, the leaderboard showed the match allowance
+      until close and then switched, and the confirm sheet used match strokes.
+      Team-ball rounds keep the side's strokes on the confirm sheet.
+      Also fixed: a 9-hole round's net to par was against the 18-hole par
+      until the round closed (players showed ~36 under).
+- [ ] **"Point impact" is now "Best round"** - the lowest single-round net
+      of the trip, e.g. "Best round · -14 net, R3". Point impact ranked on
+      the same points as MVP, so it never said anything new.
+- [ ] **Dark mode.** Profile > Appearance: Light / Dark / Match phone. Saved
+      per device, applied before the page paints (no white flash). The front
+      page and about/contact/privacy/terms always stay light. Done as one
+      stylesheet (src/app/dark.css) re-colouring the light classes, so new
+      screens are covered as long as they use the same classes. Needs an
+      eyeball on every screen once deployed.
+- [ ] **Branded account emails** (not code - pasted into Supabase): five
+      templates in tourneybirdie_emails/ (confirm signup, reset password,
+      magic link, invite, change email) with subjects. Needs custom SMTP
+      (Resend) for the sender to read "TourneyBirdie".
+
+Answered: award lines ("chirps") are hand-written templates the app picks
+from the scores. With ANTHROPIC_API_KEY set in Vercel, an AI pass rewrites
+them for the group after each round, and scorecard photos can be read. With
+no key, the templates are used and photo fill doesn't work.
+
+## Bundle AK - a full trip played on LAB07 (bundleAK.sql FIRST) - DEPLOYED 8 Dec 2026
 
 Built LAB07 Deep Test from scratch through the real create wizard and Manage
 (2 courses, 8 test players incl. a plus handicap and one with none), then

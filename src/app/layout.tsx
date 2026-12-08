@@ -10,10 +10,13 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 import "@fontsource/inter/800.css";
 import "./globals.css";
+import "./dark.css";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { BirdGate } from "@/features/avatar/BirdGate";
 import { ErrorListener } from "@/features/system/ErrorListener";
 import { ScoreSync } from "@/features/system/ScoreSync";
+import { ThemeSync } from "@/features/system/ThemeSync";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://www.tourneybirdie.com";
 const DESCRIPTION = "Your golf trip, run like a real tournament: teams, matches, handicaps done properly, live scores on every phone, and awards at the end.";
@@ -38,8 +41,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body>
+        <ThemeSync />
         <AuthProvider>
           <ErrorListener />
           <ScoreSync />

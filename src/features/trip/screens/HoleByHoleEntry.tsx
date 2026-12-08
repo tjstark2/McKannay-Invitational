@@ -31,6 +31,7 @@ import {
   computeRound,
   fullStrokes,
   gameFor,
+  isTeamBall,
   alternateTeeOff,
   matchHeadline,
   matchState,
@@ -1143,6 +1144,12 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           holes={playable}
           scores={scores}
           strokesOn={strokesOn}
+          netOf={(pid) => {
+            // Scramble / alternate shot: one score per side, so keep the side's strokes.
+            const g = localInput?.groups.find((x) => x.playerIds.includes(pid));
+            if (g && isTeamBall(g.format)) return null;
+            return roundRes?.rows.find((r) => r.playerId === pid)?.net ?? null;
+          }}
           capOn={(pid, hole, strokes) => capScore(strokes, playable.find((h) => h.hole === hole)?.par ?? 4, fullMap[pid]?.[hole] ?? 0, maxScore)}
           onLocked={load}
         />

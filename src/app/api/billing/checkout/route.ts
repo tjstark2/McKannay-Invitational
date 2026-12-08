@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminClient, organizerIds } from "@/lib/server/push";
 import { billingEnv, createCheckout, getPrice, type Product } from "@/lib/server/stripe";
-import { customerFor, grant, isBoss, isPro, safeReturnPath } from "@/lib/server/billing";
+import { customerFor, grant, isBoss, isComped, isPro, safeReturnPath } from "@/lib/server/billing";
 
 export const runtime = "nodejs";
 
@@ -43,6 +43,14 @@ export async function POST(req: Request) {
     if (await isPro(admin, tripId)) return NextResponse.json({ ok: true, granted: true });
   } else if (await isBoss(admin, user.id)) {
     return NextResponse.json({ ok: true, granted: true });
+  }
+
+  // Redeemed an activation code: free, even once billing is live.
+  if (await isComped(admin, user.id)) {
+    const ok = await grant(admin, { product, userId: user.id, tripId, source: "comp" });
+    return ok
+      ? NextResponse.json({ ok: true, granted: true })
+      : NextResponse.json({ ok: false, error: "Couldn't upgrade - try again." }, { status: 500 });
   }
 
   const env = billingEnv();

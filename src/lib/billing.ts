@@ -97,3 +97,25 @@ export async function openBillingPortal(returnPath = "/profile"): Promise<string
   window.location.href = body.url;
   return null;
 }
+
+/**
+ * Redeem an activation code. Returns null when it worked, or the reason it
+ * didn't. A good code comps this account: Birdie Boss, and Pro free on every
+ * tournament they run.
+ */
+export async function redeemCode(code: string, tripId?: string): Promise<string | null> {
+  const sb = getSupabaseClient();
+  if (!sb) return "No connection.";
+  const { data } = await sb.auth.getSession();
+  const res = await fetch("/api/billing/redeem", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${data.session?.access_token ?? ""}`,
+    },
+    body: JSON.stringify({ code, tripId }),
+  }).catch(() => null);
+  if (!res) return "No connection.";
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  return res.ok && body.ok ? null : body.error ?? "Couldn't activate.";
+}

@@ -99,6 +99,7 @@ export function RoundConfirm({
   holes,
   scores,
   strokesOn,
+  netOf,
   capOn,
   onLocked,
 }: {
@@ -107,6 +108,12 @@ export function RoundConfirm({
   holes: CourseHole[];
   scores: HoleScore[];
   strokesOn: (playerId: string, hole: number) => number;
+  /**
+   * The player's net from the round's engine - the same number as the live
+   * board and the leaderboard. Without it (team-ball rounds) the net is the
+   * gross less the side's strokes.
+   */
+  netOf?: (playerId: string) => number | null;
   /** The score that counts on a hole after the round's max-score cap. */
   capOn?: (playerId: string, hole: number, strokes: number) => number;
   onLocked?: () => void;
@@ -157,7 +164,7 @@ export function RoundConfirm({
     const raw = mine.reduce((sum, s) => sum + s.strokes, 0);
     const gross = mine.reduce((sum, s) => sum + (capOn ? capOn(p.id, s.hole, s.strokes) : s.strokes), 0);
     const strokes = mine.reduce((sum, s) => sum + strokesOn(p.id, s.hole), 0);
-    return { player: p, gross, raw, net: gross - strokes };
+    return { player: p, gross, raw, net: netOf?.(p.id) ?? gross - strokes };
   });
 
   const allConfirmed = groupPlayers.every((p) => confirmed.includes(p.id));

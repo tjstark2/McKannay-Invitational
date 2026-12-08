@@ -3,6 +3,7 @@
 import { ratingSlopeProblem } from "@/lib/courseChecks";
 import { addCourseTee } from "@/lib/supabase/courseHoles";
 import { startUpgrade, upgradeOrCheckout, useBillingConfig } from "@/lib/billing";
+import { ActivationCode } from "@/features/pro/ActivationCode";
 import { PRO_HEADLINES } from "@/features/pro/proFeatures";
 import { useEffect, useMemo, useState } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
@@ -910,6 +911,8 @@ function Paywall({
         {wantsPro ? "Start with Pro ✨" : "Start Free"}
       </button>
       <button onClick={onCancel} className="mt-2 w-full text-center text-sm font-bold text-emerald-100/80">Cancel</button>
+      {/* A friend's code switches Pro on for free - this and every tournament they run. */}
+      <ActivationCode tone="dark" onActivated={() => setWantsPro(true)} />
     </div>
   );
 }

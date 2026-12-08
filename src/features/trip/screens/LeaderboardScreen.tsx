@@ -291,7 +291,15 @@ export function LeaderboardScreen() {
       {anyResults ? (
       <div className="grid grid-cols-3 gap-2">
         <AwardCard img="/brand/mvp.png" name={awards.mvp?.player.name} detail={awards.mvpTiedWith.length ? "Most points - tie, better net avg" : "Most points"} />
-        <AwardCard img="/brand/clutch.png" name={awards.clutch?.player.name} detail="Point impact" />
+        <AwardCard
+          img="/brand/clutch.png"
+          name={awards.bestRound?.player.name}
+          detail={
+            awards.bestRound
+              ? `Best round · ${awards.bestRound.netToPar > 0 ? "+" : ""}${awards.bestRound.netToPar === 0 ? "E" : awards.bestRound.netToPar} net${awards.bestRound.roundNumber ? `, R${awards.bestRound.roundNumber}` : ""}`
+              : "Best round"
+          }
+        />
         <AwardCard img="/brand/coldest.png" name={awards.coldest?.player.name} detail="Worst net avg" />
       </div>
       ) : null}

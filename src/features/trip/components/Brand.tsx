@@ -23,7 +23,7 @@ export function BrandWordmark({
 function IconTile({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`flex items-center justify-center overflow-hidden bg-white ${className}`}
+      className={`keep-light flex items-center justify-center overflow-hidden bg-white ${className}`}
     >
       <img
         src="/logo-icon.png"
@@ -38,7 +38,7 @@ function IconTile({ className = "" }: { className?: string }) {
 export function BrandBox({ className = "" }: { className?: string }) {
   return (
     <div
-      className={`inline-flex items-center gap-2 rounded-2xl bg-white py-1.5 pl-1.5 pr-3 shadow-lg ${className}`}
+      className={`keep-light inline-flex items-center gap-2 rounded-2xl bg-white py-1.5 pl-1.5 pr-3 shadow-lg ${className}`}
     >
       <IconTile className="h-9 w-9 rounded-xl" />
       <BrandWordmark size="sm" />

@@ -206,6 +206,8 @@ export type LeaderboardRow = {
   pointsWon: number;
   totalNetToPar: number;
   averageNetToPar: number | null;
+  /** Their lowest single-round net to par, and which round. */
+  bestRound?: { roundId: string; netToPar: number } | null;
 };
 
 export type TeamSummary = {

@@ -80,6 +80,30 @@ export async function isPro(admin: SupabaseClient, tripId: string): Promise<bool
   return Boolean((data as { is_pro?: boolean } | null)?.is_pro);
 }
 
+/**
+ * Activation codes - for letting friends in free. Kept on the server so they
+ * never ship in the app. Set ACTIVATION_CODES in Vercel (comma separated) to
+ * change them; without it the one code is "boo420". Case doesn't matter.
+ */
+export function isActivationCode(code: string): boolean {
+  const codes = (process.env.ACTIVATION_CODES || "boo420")
+    .split(",")
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
+  return codes.includes(code.trim().toLowerCase());
+}
+
+/** Someone who redeemed an activation code: Pro on every tournament they run, free. */
+export async function isComped(admin: SupabaseClient, userId: string): Promise<boolean> {
+  const { count } = await admin
+    .from("purchases")
+    .select("user_id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("source", "comp")
+    .eq("status", "active");
+  return (count ?? 0) > 0;
+}
+
 export async function isBoss(admin: SupabaseClient, userId: string): Promise<boolean> {
   const { data } = await admin.from("profiles").select("is_birdie_boss").eq("id", userId).maybeSingle();
   return Boolean((data as { is_birdie_boss?: boolean } | null)?.is_birdie_boss);

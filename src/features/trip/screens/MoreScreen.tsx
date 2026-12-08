@@ -169,7 +169,7 @@ export function MoreScreen({
       </div>
 
       <div className="flex flex-col items-center py-2 text-center">
-        <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm">
+        <span className="keep-light flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm">
           <img
             src="/logo-icon.png"
             alt="TourneyBirdie"
