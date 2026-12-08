@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AF is live on main, SQL run through bundleX.sql.
-Bundle AG (no SQL) is waiting to deploy.
+Everything through Bundle AG is live on main, SQL run through bundleX.sql.
+Bundle AH (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -118,6 +118,20 @@ Bundle AG (no SQL) is waiting to deploy.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AH - more missing spaces (no SQL)
+
+Checked live after AG: a captain's draft with an odd player finishes and
+locks; a draft across tee times regroups the tee times to match (TJ drafted
+into 8:00 moved there, Cy and Dee moved to 8:10); the watch-from-home page
+shows the right nets for a free round on a course with no holes; captains,
+House Rules, the points-race / defending settings, and deleting a tournament
+(typed join code, back to home) all work.
+
+Fixed: the dropped-space bug also hits text right after a bold/linked word -
+"deletes LAB06 Retestand all of its rounds". Ten more places (the delete
+warning, the Organizer guide, the points race, the Rules screen). The test
+now checks text after elements as well as values.
 
 ## Bundle AG - captain's draft with uneven teams (no SQL)
 

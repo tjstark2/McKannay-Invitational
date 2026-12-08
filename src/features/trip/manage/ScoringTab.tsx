@@ -182,7 +182,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
         <p className="mt-1 text-[13px] leading-5 text-slate-600">
           {total == null ? "Working it out…" : (
             <>
-              <b>{total != null ? fmtPts(total) : 0} points</b> are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
+              <b>{total != null ? fmtPts(total) : 0} points</b>{" "}are in play, worked out from every round&apos;s matches, individual net and Stableford points, and bonus games. A team needs{" "}
               <b>{win || (retain ? Number(retain) + 0.5 : autoWin)}</b> to win; level on{" "}
               <b>{retain || (win ? Number(win) - 0.5 : autoRetain)}</b> each is a tie (if a team is defending the trophy, they keep it).
             </>

@@ -989,7 +989,7 @@ function DangerZone({
       ) : (
         <div className="mt-3">
           <p className="text-sm text-slate-600">
-            This permanently deletes <b className="text-ink">{trip.name}</b> and
+            This permanently deletes <b className="text-ink">{trip.name}</b>{" "}and
             all of its rounds, scores, teams, and members. This can&apos;t be
             undone. Type the join code{" "}
             <b className="text-ink">{trip.joinCode}</b> to confirm.

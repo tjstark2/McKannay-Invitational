@@ -18,7 +18,7 @@ function tsxFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-test("no JSX text with an entity starts with a bare space after an expression", () => {
+test("no JSX text with an entity starts with a bare space after an expression or element", () => {
   const hits: string[] = [];
   for (const file of tsxFiles("src")) {
     const src = fs.readFileSync(file, "utf8");
@@ -28,7 +28,8 @@ test("no JSX text with an entity starts with a bare space after an expression", 
         const kids = n.children;
         for (let i = 1; i < kids.length; i++) {
           const k = kids[i];
-          if (ts.isJsxText(k) && ts.isJsxExpression(kids[i - 1])) {
+          const prev = kids[i - 1];
+          if (ts.isJsxText(k) && (ts.isJsxExpression(prev) || ts.isJsxElement(prev) || ts.isJsxSelfClosingElement(prev))) {
             const raw = src.slice(k.pos, k.end);
             if (/^[ \t]+\S/.test(raw) && /&[a-z]+;|&#\d+;/.test(raw)) {
               hits.push(`${file}:${sf.getLineAndCharacterOfPosition(k.pos).line + 1}`);

@@ -73,7 +73,7 @@ const SECTIONS: Section[] = [
           items={[
             <><b>Basics</b> - name, dates, where the golf is (sets the clock rounds run on).</>,
             <><b>Players</b> - invite people; each sets their handicap index when they join (you can change it).</>,
-            <><b>Teams</b> - put everyone on a side, or run a captain&apos;s draft. Teams lock once a round starts.</>,
+            <><b>Teams</b>{" "}- put everyone on a side, or run a captain&apos;s draft. Teams lock once a round starts.</>,
             <><b>Courses</b> - par and stroke index for every hole, and each set of tees with its rating and slope.</>,
             <><b>Rounds</b> - four steps per round: when and where, the game, groups and matchups, review.</>,
             <><b>Scoring</b> - max score per hole, and the number of points to win.</>,
@@ -131,9 +131,9 @@ const SECTIONS: Section[] = [
         <L
           items={[
             <><b>1. When and where</b> - date, course, tees, 18 holes or a nine.</>,
-            <><b>2. The game</b> - pick it once for everyone (or a different game per tee time), how it&apos;s won, the handicap share, points, and any bonus games. &quot;Copy&quot; reuses another round&apos;s game.</>,
-            <><b>3. Groups and matchups</b> - one tap builds the tee times and fair matchups from the two teams, paired by handicap. Tap names to adjust, or run a fun draw (hat, wheel, slot machine, captain&apos;s draft).</>,
-            <><b>4. Review and start</b> - every match with its strokes and the points in play. Scoring opens by itself 30 minutes before the first tee time, so you don&apos;t need to press start.</>,
+            <><b>2. The game</b>{" "}- pick it once for everyone (or a different game per tee time), how it&apos;s won, the handicap share, points, and any bonus games. &quot;Copy&quot; reuses another round&apos;s game.</>,
+            <><b>3. Groups and matchups</b>{" "}- one tap builds the tee times and fair matchups from the two teams, paired by handicap. Tap names to adjust, or run a fun draw (hat, wheel, slot machine, captain&apos;s draft).</>,
+            <><b>4. Review and start</b>{" "}- every match with its strokes and the points in play. Scoring opens by itself 30 minutes before the first tee time, so you don&apos;t need to press start.</>,
           ]}
         />
         <P>Change the game any time before tee-off and the groups stay as they are. Matchups are rebuilt only if the kind of game changes (say, singles to best ball).</P>
@@ -147,13 +147,13 @@ const SECTIONS: Section[] = [
       <L
         items={[
           <><b>Singles</b> - 1 v 1. Match play (win more holes), stroke play (lower net total) or Nassau.</>,
-          <><b>Best ball</b> - 2 v 2, everyone plays their own ball, the better net on each hole counts. Optional partner rule: each partner&apos;s score must count at least N holes; the team taps whose score counts and the app locks it in when someone runs out of holes.</>,
+          <><b>Best ball</b>{" "}- 2 v 2, everyone plays their own ball, the better net on each hole counts. Optional partner rule: each partner&apos;s score must count at least N holes; the team taps whose score counts and the app locks it in when someone runs out of holes.</>,
           <><b>Shamble</b> - 2 v 2, everyone tees off, pick the best drive, then everyone plays their own ball in; the better net counts, like best ball. Optional drive rule.</>,
           <><b>Alternate shot</b> - 2 v 2, one ball per pair, taking turns. The pair picks who tees off on hole 1, then alternates tee shots. One score per pair.</>,
-          <><b>Scramble</b> - everyone hits, play the best shot. One score per side. Optional drive rule: each player&apos;s drive used at least N times.</>,
+          <><b>Scramble</b>{" "}- everyone hits, play the best shot. One score per side. Optional drive rule: each player&apos;s drive used at least N times.</>,
           <><b>Individual net</b> - everyone ranked on their own net total. The top half score a point for their team.</>,
           <><b>Stableford</b> - points per hole from net score (par 2, birdie 3, eagle 4, bogey 1, worse 0). Most points wins; the top half score for their team.</>,
-          <><b>Nassau</b> - a way to win any match play game: the front 9, back 9 and full 18 are three separate results, each a third of the match&apos;s points. Turn on automatic presses and a new bet starts whenever a side goes 2 down, running to the end of that nine.</>,
+          <><b>Nassau</b>{" "}- a way to win any match play game: the front 9, back 9 and full 18 are three separate results, each a third of the match&apos;s points. Turn on automatic presses and a new bet starts whenever a side goes 2 down, running to the end of that nine.</>,
           <><b>Casual</b> - just track scores, no points.</>,
         ]}
       />

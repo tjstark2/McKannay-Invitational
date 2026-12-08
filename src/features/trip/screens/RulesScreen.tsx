@@ -210,7 +210,7 @@ export function RulesScreen() {
                 whole number, from the tees you play.
               </li>
               <li>
-                <b>Playing handicap</b> = course handicap × the game&apos;s allowance (for example 90% in best ball),
+                <b>Playing handicap</b>{" "}= course handicap × the game&apos;s allowance (for example 90% in best ball),
                 rounded to nearest. A plus handicap gives strokes back.
               </li>
               {trip.scoringMode === "hole_by_hole" ? (
