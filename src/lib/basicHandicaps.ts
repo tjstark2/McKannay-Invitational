@@ -52,7 +52,9 @@ export function sideStrokesForTotals(
       return roundHalf(((holesCount === 9 ? raw / 2 : raw) * pct) / 100);
     }
     if (format === "alternate_shot") {
-      const sum = side.reduce((s, x) => s + x.ch, 0);
+      // A player on his own hits every shot, so he counts twice - the same
+      // rule as hole-by-hole. Halving him alone gave him half his strokes.
+      const sum = side.length === 1 ? 2 * side[0].ch : side.reduce((s, x) => s + x.ch, 0);
       return roundHalf(((holesCount === 9 ? sum / 2 : sum) * pct) / 100);
     }
     return roundHalf(side.reduce((s, x) => s + x.ph, 0) / side.length);

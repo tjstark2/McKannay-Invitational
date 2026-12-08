@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AG is live on main, SQL run through bundleX.sql.
-Bundle AH (no SQL) is waiting to deploy.
+Everything through Bundle AH is live on main, SQL run through bundleX.sql.
+Bundle AI (no SQL) is waiting to deploy.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -118,6 +118,34 @@ Bundle AH (no SQL) is waiting to deploy.
 - The Nest: live block moved to the top, and the Front 9 / Final counters -
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
+
+## Bundle AI - scoring engine cross-check (no SQL)
+
+Ran the scoring engine against two independent scorers (written separately
+from the app, from the USGA rules) on 63,000 random rounds: every game
+(singles, best ball, scramble, alternate shot, shamble, Stableford,
+individual net, casual), match / stroke / Nassau with presses, 9 and 18
+holes (front and back), plus handicaps, per-player tees, every allowance,
+all three max-score caps, skins (carry / no carry, round / per tee time),
+net side games, uneven teams, half-finished rounds, two tee times with
+different games, and the best ball partner rule (6/7/8 drives, app picks).
+Compared every match label, status, strokes per player and per side, net
+totals, Nassau legs and presses, every player's gross / net / Stableford,
+side-game shares, skins, and the round's points.
+
+Found one bug, now fixed:
+- Rounding: a 9-hole 2-person scramble with course handicaps -1 and 9 has a
+  team handicap of exactly 0.5, which should round to 1 stroke. Floating
+  point made it 0.49999999999999994 and the team got 0. Any handicap that
+  lands exactly on .5 after a percentage could be hit. Rounding now ignores
+  that dust (engine and the older fallback path, which also rounded -2.5 to
+  -2 instead of -3). New test.
+
+After the fix: 0 differences across all 63,000 rounds.
+
+Also fixed (free / totals rounds): alternate shot with a player on his own
+halved his handicap - hole-by-hole counts him twice (he hits every shot).
+Totals now do the same.
 
 ## Bundle AH - more missing spaces (no SQL)
 

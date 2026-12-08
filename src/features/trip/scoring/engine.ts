@@ -177,7 +177,12 @@ export function stablefordPoints(net: number, par: number): number {
 
 /** Round half away from zero, so -0.5 gives -1 and 0.5 gives 1. */
 export function roundHalf(x: number): number {
-  return x < 0 ? -Math.round(-x) : Math.round(x);
+  // Snap away floating-point dust first. A 2-person scramble of course
+  // handicaps -1 and 9 is 35% x -1 + 15% x 9 = exactly 1.0, half of it 0.5 -
+  // but in floating point it comes out 0.49999999999999994 and rounded DOWN,
+  // so a 9-hole team got 0 strokes instead of 1.
+  const y = Math.round(x * 1e9) / 1e9;
+  return y < 0 ? -Math.round(-y) : Math.round(y);
 }
 
 /** Course handicap, rounded to nearest. */

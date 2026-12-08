@@ -37,6 +37,11 @@ export type CurrentRoundRace = {
   totalProjectedRemaining: number;
 };
 
+function halfAway(x: number): number {
+  const y = Math.round(x * 1e9) / 1e9;
+  return y < 0 ? -Math.round(-y) : Math.round(y);
+}
+
 export function getPlayer(
   players: Player[],
   playerId: string
@@ -94,9 +99,9 @@ export function courseHandicap(
   if (h) return h.ch;
   const course = getCourseForRound(round, courses);
 
-  return Math.round(
-    player.handicapIndex * (course.slope / 113) + (course.rating - course.par)
-  );
+  // Same rounding as the engine (half away from zero): Math.round sends -2.5
+  // to -2, so a plus handicap on this fallback path could be a stroke off.
+  return halfAway(player.handicapIndex * (course.slope / 113) + (course.rating - course.par));
 }
 
 export function allowedCourseHandicap(
@@ -109,7 +114,7 @@ export function allowedCourseHandicap(
   const h = round.handicaps?.[player.id];
   if (h) return h.ph;
   const allowance = getAllowanceForRound(round, scoringSettings);
-  return Math.round(courseHandicap(player, round, courses) * (allowance / 100));
+  return halfAway(courseHandicap(player, round, courses) * (allowance / 100));
 }
 
 export function netScore(
