@@ -63,7 +63,7 @@ export function MoreScreen({
         >
           <span>
             <span className="block font-black text-ink">
-              Manage My Tournament
+              Manage tournament
             </span>
             <span className="block text-xs text-slate-600">
               Trip basics, players, courses, rounds and Pro settings
@@ -140,7 +140,7 @@ export function MoreScreen({
           onClick={() => router.push("/home")}
           className="flex w-full items-center justify-between rounded-2xl border border-sand-100 bg-white px-4 py-3.5 text-left font-black text-fairway-900"
         >
-          ← My Tournaments
+          ← My tournaments
           <ChevronRight className="h-4 w-4 text-slate-400" />
         </button>
         <button
@@ -171,7 +171,7 @@ export function MoreScreen({
           }}
           className="w-full rounded-2xl border border-sand-100 bg-white px-4 py-3.5 text-left font-black text-red-600"
         >
-          Sign Out
+          Sign out
         </button>
       </div>
 

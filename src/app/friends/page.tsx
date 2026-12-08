@@ -253,7 +253,7 @@ export default function FriendsPage() {
           onClick={() => router.push("/home")}
           className="mt-10 w-full rounded-2xl border border-sand-100 bg-white px-4 py-3.5 font-black text-fairway-900"
         >
-          ← Back to My Tournaments
+          ← Back to my tournaments
         </button>
       </main>
     </div>

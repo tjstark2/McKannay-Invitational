@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
 export const US_STATES: { name: string; abbr: string }[] = [
@@ -71,10 +71,32 @@ export function StateSelect({
   const [text, setText] = useState(value || "");
   const [open, setOpen] = useState(false);
   const [touched, setTouched] = useState(false);
+  // What we last handed up. The box only re-syncs when the value changes from
+  // outside (a saved profile loading in) - never mid-typing, which used to
+  // turn "Ca" into "CA" and then "CAlifornia" into nothing.
+  const committed = useRef(value || "");
 
   useEffect(() => {
-    setText(value || "");
+    if ((value || "") !== committed.current) {
+      committed.current = value || "";
+      setText(value || "");
+    }
   }, [value]);
+
+  function commit(abbr: string) {
+    committed.current = abbr;
+    onChange(abbr);
+  }
+
+  /** Typed text -> a state, if it clearly names one. */
+  function resolve(raw: string): string {
+    const v = raw.trim().toLowerCase();
+    if (!v) return "";
+    const exact = US_STATES.find((s) => s.abbr.toLowerCase() === v || s.name.toLowerCase() === v);
+    if (exact) return exact.abbr;
+    const starts = US_STATES.filter((s) => s.name.toLowerCase().startsWith(v));
+    return starts.length === 1 ? starts[0].abbr : "";
+  }
 
   const q = text.trim().toLowerCase();
   const matches = q
@@ -96,22 +118,29 @@ export function StateSelect({
           const v = e.target.value;
           setText(v);
           setOpen(true);
-          const exact = US_STATES.find(
-            (s) =>
-              s.abbr.toLowerCase() === v.trim().toLowerCase() ||
-              s.name.toLowerCase() === v.trim().toLowerCase()
-          );
-          onChange(exact ? exact.abbr : "");
-          if (exact) {
-            setText(exact.abbr);
+          // A full state name settles it straight away; two letters might be
+          // the start of a name, so those wait until they leave the box.
+          const full = US_STATES.find((st) => st.name.toLowerCase() === v.trim().toLowerCase());
+          if (full) {
+            commit(full.abbr);
+            setText(full.abbr);
             setOpen(false);
+          } else {
+            commit(resolve(v));
           }
         }}
         onFocus={() => {
           setOpen(true);
           setTouched(false);
         }}
-        onBlur={() => setTimeout(() => setTouched(true), 150)}
+        onBlur={() => {
+          const abbr = resolve(text);
+          if (abbr) {
+            commit(abbr);
+            setText(abbr);
+          }
+          setTimeout(() => setTouched(true), 150);
+        }}
       />
       {open ? (
         <>
@@ -124,8 +153,9 @@ export function StateSelect({
                 <button
                   key={s.abbr}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    onChange(s.abbr);
+                    commit(s.abbr);
                     setText(s.abbr);
                     setOpen(false);
                   }}

@@ -282,6 +282,40 @@ export function TournamentSettings({
             </div>
           </div>
 
+          <div>
+            <label className={labelClass}>Who gets in with the code</label>
+            <div className="flex gap-1.5" role="radiogroup" aria-label="Who gets in with the code">
+              {(
+                [
+                  [true, "Anyone with it"],
+                  [false, "I approve each player"],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={s.openJoin === val}
+                  disabled={!canManage || busy}
+                  onClick={() => {
+                    set("openJoin", val);
+                    void save({ openJoin: val }, val ? "Anyone with the code gets straight in" : "You'll approve each player");
+                  }}
+                  className={`flex-1 rounded-xl border-[1.5px] px-2 py-2.5 text-[13px] font-black disabled:opacity-60 ${
+                    s.openJoin === val ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-slate-500"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[12px] leading-5 text-slate-500">
+              {s.openJoin
+                ? "Players are in as soon as they enter the code. You'll get a notification when someone joins."
+                : "Players ask to join and wait until you approve them in Players."}
+            </p>
+          </div>
+
 
           <div className="rounded-2xl bg-[#f7f6f1] p-3">
             <p className="text-xs font-black uppercase tracking-wide text-slate-500">Win / Retain</p>

@@ -1068,7 +1068,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       </div>
     ) : (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] text-amber-900">
-        You are not in a tee time for this round yet. An admin sets those in Manage My Tournament.
+        You are not in a tee time for this round yet. An admin sets those in Manage tournament.
       </div>
     );
 

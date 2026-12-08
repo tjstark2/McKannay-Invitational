@@ -7,7 +7,6 @@ import { WrappedBanner } from "@/features/voting/WrappedBanner";
 import { AddScoreScreen } from "@/features/trip/screens/AddScoreScreen";
 import { TourHost, startSpotlightTour, buildMemberSpotlight, buildAdminSpotlight } from "@/features/trip/tour/spotlight";
 import { TripHowItWorksHost, markTripHowSeen } from "@/features/trip/guide/TripHowItWorks";
-import { whenOverlaysClear } from "@/features/trip/tour/overlayState";
 import { MomentTakeover } from "@/features/trip/components/MomentTakeover";
 import { ChampionTakeover } from "@/features/trip/components/ChampionTakeover";
 import { BottomNav } from "@/features/trip/components/BottomNav";
@@ -75,39 +74,10 @@ function TripAppInner() {
   const [selectedCourseId, setSelectedCourseId] = useState(courses[0]?.id ?? "");
   const [selectedTeamId, setSelectedTeamId] = useState<TeamId>("A");
   const [selectedMatchId, setSelectedMatchId] = useState(matches[0]?.id ?? "");
-  // Owners get the cross-route spotlight tour (started from create). Admins get
-  // an admin-flavored spotlight; everyone else gets the player walkthrough. Once
-  // per person per tournament.
-  useEffect(() => {
-    if (loading || !trip?.id || isOwner) return;
-    try {
-      // v4: the four-tab layout. Everyone sees the new tour once.
-      const key = `tb_tour_v4_${trip.id}_member`;
-      if (!localStorage.getItem(key)) {
-        // Wait for anything covering the screen (post-round awards, voting
-        // reveal) before spotlighting, and only mark it shown once it starts.
-        // Give the cards that load on open (missed eagles, a vote sheet, the
-        // champions) a moment to claim the screen first, then wait for them.
-        let stop: () => void = () => {};
-        const t = setTimeout(() => {
-          stop = whenOverlaysClear(() => {
-            localStorage.setItem(key, "1");
-            startSpotlightTour(
-              canManage
-                ? buildAdminSpotlight(trip.joinCode, Boolean(trip.isPro))
-                : buildMemberSpotlight(trip.joinCode, Boolean(trip.isPro))
-            );
-          });
-        }, 1500);
-        return () => {
-          clearTimeout(t);
-          stop();
-        };
-      }
-    } catch {
-      /* storage unavailable */
-    }
-  }, [loading, trip?.id, isOwner, canManage]);
+  // No tab tour on arrival any more. A first visit already brings the
+  // "how this tournament works" sheet and a one-line tip on each tab, and the
+  // tour on top made three layers of popups. It's still a tap away in
+  // Trip > Rules ("Replay the tour").
 
   // "Replay the tour" from Trip > Rules.
   useEffect(() => {
@@ -513,7 +483,7 @@ function TripAppInner() {
               <p className="text-3xl">🛠️</p>
               <p className="mt-3 font-black text-ink">Setup moved</p>
               <p className="mt-1 text-sm text-slate-500">
-                Everything for setting up the tournament now lives in Manage My Tournament.
+                Everything for setting up the tournament now lives in Manage tournament.
               </p>
             </div>
           ) : null}

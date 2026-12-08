@@ -230,7 +230,7 @@ export function SetMatchupsScreen({
       missingHandicap.length <= 3
         ? missingHandicap.join(", ")
         : `${missingHandicap.slice(0, 3).join(", ")} and ${missingHandicap.length - 3} more`;
-    return `Set a handicap for ${names} first - balancing without one would treat them as scratch. Players tab in Manage My Tournament.`;
+    return `Set a handicap for ${names} first - balancing without one would treat them as scratch. Players tab in Manage tournament.`;
   }
 
   function pickMethod(m: MethodMeta) {

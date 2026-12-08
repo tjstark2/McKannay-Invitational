@@ -112,7 +112,7 @@ export default function TripCodePage() {
             onClick={() => router.push("/home")}
             className="mt-6 w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white"
           >
-            Back to My Tournaments
+            Back to my tournaments
           </button>
         </div>
       </AuthShell>
@@ -178,6 +178,13 @@ export default function TripCodePage() {
     const res = await requestToJoin(supabase, gate.trip.id, user.id);
     if (!res.error) void notifyEvent("join_request", gate.trip.id);
     setBusy(false);
+    if (res.status === "active") {
+      // Open tournament: they're in. Reload, which takes them to the
+      // handicap step and then inside.
+      setGate({ kind: "loading" });
+      setRefresh((n) => n + 1);
+      return;
+    }
     setGate({ kind: "join", trip: gate.trip, status: "pending" });
   }
 
@@ -201,15 +208,15 @@ export default function TripCodePage() {
         ) : (
           <>
             <p className="mt-5 text-slate-600">
-              Ask to join and the organizer will let you in. You&apos;ll set
-              your handicap once you&apos;re approved.
+              Tap Join to get in. You&apos;ll set your handicap next. If the organizer checks new players
+              first, you&apos;ll get in as soon as they approve you.
             </p>
             <button
               onClick={ask}
               disabled={busy}
               className="mt-6 w-full rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50"
             >
-              {busy ? "Sending…" : "Ask to join"}
+              {busy ? "Joining…" : "Join"}
             </button>
           </>
         )}
@@ -218,7 +225,7 @@ export default function TripCodePage() {
           onClick={() => router.push("/home")}
           className="mt-3 w-full rounded-2xl border border-sand-100 bg-white px-4 py-3 text-sm font-bold text-fairway-900"
         >
-          ← My Tournaments
+          ← My tournaments
         </button>
       </div>
     </AuthShell>

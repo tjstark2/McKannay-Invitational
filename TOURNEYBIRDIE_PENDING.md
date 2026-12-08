@@ -124,7 +124,29 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AP - signup shows what's required, notifications walkthrough (no SQL)
+## Bundle AQ - clunky spots fixed (bundleAQ.sql FIRST)
+
+From the 8 Dec walkthrough as a brand-new organizer.
+- Join with just the code: new trips.open_join (default on; MCK2026 off).
+  request_to_join lets people straight in when it's on, and promotes anyone
+  already waiting. Manage > Basics has "Who gets in with the code". The join
+  screen says "Join"; open trips go straight to the handicap step.
+- One popup at a time: the tab tour no longer starts by itself (replay from
+  Trip > Rules / Manage), Skip has no "are you sure?", the duplicate Home
+  welcome hint is gone. The trip's how-it-works sheet + per-tab tips remain.
+- Create flow: no Pro sales page first (Pro is on while in preview; Free +
+  finish-screen upsell once billing is live), 7 steps and 7 bars, join code
+  suggested from the name (auto-bumped if taken), Next always says what's
+  missing, town before state, end date follows start date, plain player-count
+  help, USGA rating/slope link and an honest note when they're blank, rounds
+  start from the Ryder Cup plan with the chosen plan marked, blank tee times
+  stay blank (no fake times feeding reminders). Finish goes to Manage.
+- State picker no longer turns "Ca..." into "CA" mid-word.
+- Wording: sentence case across main labels, Home join box "Join with a
+  code / Join", plain scramble handicap line, one "N open spots" row in
+  Manage > Players, Manage header no longer says "approve who gets in".
+
+## Bundle AP - signup shows what's required, notifications walkthrough (no SQL) - DEPLOYED 8 Dec 2026
 
 Data cleanup done 8 Dec 2026 (by SQL, not in this bundle): 21 test tournaments
 deleted - only MCK2026 and SWAGGY remain. Nik Hendricks' account removed so he

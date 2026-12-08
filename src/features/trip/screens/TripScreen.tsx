@@ -56,7 +56,7 @@ export function TripScreen({
           className="flex w-full items-center justify-between rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3.5 text-left"
         >
           <span>
-            <span className="block font-black text-ink">Manage My Tournament</span>
+            <span className="block font-black text-ink">Manage tournament</span>
             <span className="block text-xs text-slate-600">Players, teams, courses, rounds and Pro settings</span>
           </span>
           <span className="text-lg font-black text-fairway-900">›</span>

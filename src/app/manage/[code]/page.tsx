@@ -188,7 +188,7 @@ export default function ManagePage() {
           onClick={() => router.push("/home")}
           className="mt-6 rounded-2xl bg-fairway-900 px-5 py-3 font-black text-white"
         >
-          Back to My Tournaments
+          Back to my tournaments
         </button>
       </Shell>
     );
@@ -202,7 +202,7 @@ export default function ManagePage() {
           onClick={() => router.push("/home")}
           className="mt-6 rounded-2xl bg-fairway-900 px-5 py-3 font-black text-white"
         >
-          Back to My Tournaments
+          Back to my tournaments
         </button>
       </Shell>
     );
@@ -559,8 +559,7 @@ export default function ManagePage() {
       </p>
       <h1 className="mt-1 font-anton text-4xl tracking-tight text-ink">{trip.name}</h1>
       <p className="mt-1 text-slate-500">
-        Share code <b className="text-fairway-900">{trip.joinCode}</b> · approve
-        who gets in.
+        Share code <b className="text-fairway-900">{trip.joinCode}</b> with your group to invite them.
       </p>
 
       {trip ? (
@@ -570,7 +569,7 @@ export default function ManagePage() {
           data-tour="mng-enter"
           className="mt-6 w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white"
         >
-          Enter Tournament &rsaquo;
+          Enter tournament &rsaquo;
         </button>
       ) : null}
 
@@ -801,10 +800,10 @@ export default function ManagePage() {
         <div className="mt-3 space-y-2">
           {admitted.map((m) => memberCard(m, false))}
 
-          {Array.from({ length: openSpots }).map((_, i) => (
+          {/* One line for all the empty spots, not a row each saying the same thing. */}
+          {openSpots > 0 ? (
             <button
               type="button"
-              key={`open-${i}`}
               onClick={() => {
                 const box = document.querySelector('[data-tour="mng-invite"]');
                 box?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -812,14 +811,15 @@ export default function ManagePage() {
               }}
               className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-sand-200 bg-white/50 px-4 py-4 text-left"
             >
-              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed border-sand-200 text-slate-300">
-                +
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-dashed border-sand-200 font-black text-slate-400">
+                {openSpots}
               </span>
-              <span className="text-sm font-bold text-slate-400">
-                Open spot - invite someone, or send them code {code}
+              <span className="text-sm font-bold text-slate-500">
+                {openSpots === 1 ? "1 open spot" : `${openSpots} open spots`} - invite people above, or send them code{" "}
+                <b className="text-fairway-900">{code}</b>
               </span>
             </button>
-          ))}
+          ) : null}
         </div>
 
         {owner ? (
@@ -859,7 +859,7 @@ export default function ManagePage() {
           onClick={() => router.push("/home")}
           className="w-full rounded-2xl border border-sand-100 bg-white px-4 py-3.5 font-black text-fairway-900"
         >
-          ← My Tournaments
+          ← My tournaments
         </button>
       </div>
 

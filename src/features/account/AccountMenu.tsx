@@ -81,7 +81,7 @@ export function AccountMenu({ tone = "light" }: { tone?: "light" | "onPhoto" }) 
               }}
               className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-bold text-fairway-900 hover:bg-sand-50"
             >
-              <Home className="h-4 w-4" /> My Tournaments
+              <Home className="h-4 w-4" /> My tournaments
             </button>
             <button
               onClick={() => {

@@ -3,7 +3,6 @@
 import { ratingSlopeProblem } from "@/lib/courseChecks";
 import { addCourseTee } from "@/lib/supabase/courseHoles";
 import { startUpgrade, upgradeOrCheckout, useBillingConfig } from "@/lib/billing";
-import { ActivationCode } from "@/features/pro/ActivationCode";
 import { PRO_HEADLINES } from "@/features/pro/proFeatures";
 import { useEffect, useMemo, useState } from "react";
 import { LoadingScreen } from "@/components/ui/LoadingScreen";
@@ -19,7 +18,6 @@ import { setHeaderBackground } from "@/lib/supabase/backgrounds";
 import { StateSelect } from "@/features/account/identity";
 import { loadFriendsData } from "@/lib/supabase/friends";
 import { addDays, dateLabelFor, timeZoneForState } from "@/lib/roundDates";
-import { buildOrganizerSetup, startSpotlightTour, type SpotStep } from "@/features/trip/tour/spotlight";
 
 type FmtOpt = {
   id: string;
@@ -126,7 +124,7 @@ function to12h(hhmm: string): string {
   return `${h}:${min} ${ampm}`;
 }
 
-// Sensible dummy tee times when left blank: 8:00, 8:10, 8:20, ...
+// Example times for the placeholder only: 8:00, 8:10, 8:20, ...
 function staggerTee(index: number): string {
   const total = 8 * 60 + index * 10;
   const hh = Math.floor(total / 60) % 24;
@@ -134,20 +132,34 @@ function staggerTee(index: number): string {
   return to12h(`${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`);
 }
 
-// Tee-time inputs are free text now (so we can show "8:00 AM" samples). Keep
-// what the user typed, convert 24h "HH:MM" if that's what they entered, and
-// fall back to a staggered sample when blank.
-function normTee(raw: string, index: number): string {
+// Tee-time inputs are free text (so we can show "8:00 AM" examples). Keep what
+// the user typed, converting 24h "HH:MM". Blank stays blank: made-up sample
+// times used to be saved as real ones, and the tee-time reminders and groups
+// then ran on them. The organizer sets real times when they make the groups.
+function normTee(raw: string): string {
   const s = (raw || "").trim();
-  if (!s) return staggerTee(index);
+  if (!s) return "";
   return to12h(s) || s;
+}
+
+const SKIP_WORDS = new Set(["THE", "OF", "AND", "A", "AN", "ANNUAL", "AT", "IN"]);
+/** "3rd Annual Stark-Young Invitational" -> "SYI2026". A suggestion only. */
+function suggestCode(name: string, year: number): string {
+  const words = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .split(" ")
+    .filter((w) => w && !SKIP_WORDS.has(w) && !/^\d+(ST|ND|RD|TH)?$/.test(w));
+  if (words.length === 0) return "";
+  const letters = words.length === 1 ? words[0].slice(0, 4) : words.slice(0, 4).map((w) => w[0]).join("");
+  return `${letters}${year}`;
 }
 
 export default function CreatePage() {
   const { user, loading } = useAuth();
   const router = useRouter();
 
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(1);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
   const [createdTripId, setCreatedTripId] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
@@ -167,7 +179,18 @@ export default function CreatePage() {
     setError(null);
     try {
       if (await tripExists(supabase, code)) {
-        setError(`Join code "${code}" is already taken - please pick another.`);
+        // Our own suggestion was taken: quietly try the next free one.
+        if (!codeTouched) {
+          for (let n = 2; n <= 9; n++) {
+            const alt = `${code}${n}`;
+            if (!(await tripExists(supabase, alt))) {
+              setJoinCode(alt);
+              setStep(2);
+              return;
+            }
+          }
+        }
+        setError(`Join code "${code}" is already taken - pick another.`);
         return;
       }
       setStep(2);
@@ -177,7 +200,8 @@ export default function CreatePage() {
   }
   const [name, setName] = useState("");
   const [joinCode, setJoinCode] = useState("");
-  const [wantsPro, setWantsPro] = useState(true);
+  // Until they type their own code, keep suggesting one from the name.
+  const [codeTouched, setCodeTouched] = useState(false);
   const [location, setLocation] = useState("");
   const [stateAbbr, setStateAbbr] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -187,6 +211,11 @@ export default function CreatePage() {
   const [upgradedNow, setUpgradedNow] = useState(false);
   const [proCheckoutUrl, setProCheckoutUrl] = useState<string | null>(null);
   const billing = useBillingConfig();
+  // Pro is free while in preview, so everyone starts with it. Once billing is
+  // live, tournaments start Free and the finish screen offers Pro - no sales
+  // page before they've even named the trip.
+  const wantsPro = !billing?.live;
+  const [templateUsed, setTemplateUsed] = useState<"ryder" | "points" | "casual" | null>(null);
   const [invitePeople, setInvitePeople] = useState<{ id: string; name: string; sub: string }[]>([]);
   const [invited, setInvited] = useState<Set<string>>(new Set());
   const [teamAName, setTeamAName] = useState("Team A");
@@ -203,8 +232,11 @@ export default function CreatePage() {
   }, [user, loading, router]);
 
   useEffect(() => {
+    // Land on the rounds step with a real plan filled in - one round per trip
+    // day, team games - rather than a single "Casual" round that scores no
+    // points unless they notice and change it.
     if (step === 7 && setRoundsNow && rounds.length === 0) {
-      setRounds([newRound()]);
+      applyTemplate("ryder");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, setRoundsNow]);
@@ -282,6 +314,7 @@ export default function CreatePage() {
   }
   /** One round per trip day, filled from a template. Everything stays editable. */
   function applyTemplate(kind: "ryder" | "points" | "casual") {
+    setTemplateUsed(kind);
     const days = startDate && endDate ? Math.min(7, Math.max(1, Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86400000) + 1)) : Math.max(1, rounds.length || 3);
     const ok = (id: string) => (availableFormats.some((f) => f.id === id) ? id : "match_play");
     const plan: string[] = Array.from({ length: days }, (_, i) => {
@@ -312,16 +345,25 @@ export default function CreatePage() {
     );
   }
 
-  const step1Valid = name.trim() && joinCode.trim();
-  const step2Valid = stateAbbr.trim() && location.trim();
+  // What's stopping each step, in plain words - shown when they tap Next
+  // instead of leaving a grey button that won't say why.
   const minStartStr = new Date(Date.now() - 6 * 86400000)
     .toISOString()
     .slice(0, 10);
-  const step3Valid = Boolean(
-    startDate && endDate && startDate >= minStartStr && endDate >= startDate
-  );
-  const step4Valid = teamAName.trim() && teamBName.trim();
-  const step5Valid = roster >= 2 && (roster % 2 === 0 || oddConfirm);
+  const step1Problem = !name.trim() ? "Give your tournament a name." : !joinCode.trim() ? "Add a join code." : null;
+  const step2Problem = !stateAbbr.trim() ? "Pick a state from the list." : !location.trim() ? "Add the town or area you're playing." : null;
+  const step3Problem = !startDate
+    ? "Pick the first day of the trip."
+    : startDate < minStartStr
+    ? "The start date can't be more than 6 days ago."
+    : !endDate
+    ? "Pick the last day of the trip."
+    : endDate < startDate
+    ? "The last day must be on or after the first day."
+    : null;
+  const step4Problem = !teamAName.trim() || !teamBName.trim() ? "Give both teams a name." : null;
+  const step5Problem =
+    roster < 2 ? "You need at least 2 players." : roster % 2 !== 0 && !oddConfirm ? "Tick the box to go ahead with an odd number." : null;
 
   async function finish() {
     if (!user) return;
@@ -410,8 +452,8 @@ export default function CreatePage() {
           const roundDate = roundDateFor(r, n) || null;
           n += 1;
           const p = presetById(r.presetId);
-          const teeTimes = r.teeTimes.map((t, idx) => normTee(t, idx));
-          const arrival = to12h(r.arrival) || teeTimes[0] || staggerTee(0);
+          const teeTimes = r.teeTimes.map((t) => normTee(t)).filter(Boolean);
+          const arrival = to12h(r.arrival);
           const roundId = await insertRound(supabase, tripId, {
             roundNumber: n,
             title: `Round ${n}`,
@@ -435,7 +477,7 @@ export default function CreatePage() {
       // this grants it; with billing live it hands back a checkout page,
       // offered on the finish screen rather than yanking them away mid-setup.
       if (wantsPro) {
-        const r = await startUpgrade("pro", { tripId, returnPath: `/manage/${code}?tour=setup` });
+        const r = await startUpgrade("pro", { tripId, returnPath: `/manage/${code}` });
         if (r.status === "granted") setUpgradedNow(true);
         else if (r.status === "checkout") setProCheckoutUrl(r.url);
       }
@@ -482,7 +524,7 @@ export default function CreatePage() {
       }
       if (!createdTripId) return;
       setUpgrading(true);
-      const r = await upgradeOrCheckout("pro", { tripId: createdTripId, returnPath: `/manage/${createdCode}?tour=setup` });
+      const r = await upgradeOrCheckout("pro", { tripId: createdTripId, returnPath: `/manage/${createdCode}` });
       setUpgrading(false);
       if (r.status === "granted") setUpgradedNow(true);
       else if (r.status === "error") setError(r.error);
@@ -566,11 +608,10 @@ export default function CreatePage() {
               </div>
             ) : null}
 
-            <button onClick={() => {
-              const steps: SpotStep[] = buildOrganizerSetup(createdCode, name, { fromCreate: true });
-              startSpotlightTour(steps);
-              router.push("/home");
-            }} className="mt-6 w-full rounded-2xl bg-fairway-900 px-4 py-4 font-black text-white">Go to tournament →</button>
+            {/* Straight to Manage: its "Ready to tee off?" list is the to-do for
+                everything left (players, teams, each hole's par). */}
+            <button onClick={() => router.push(`/manage/${createdCode}`)} className="mt-6 w-full rounded-2xl bg-fairway-900 px-4 py-4 font-black text-white">Finish setting up →</button>
+            <button onClick={() => router.push(`/t/${createdCode}`)} className="mt-2 w-full text-center text-sm font-bold text-slate-500">Open the tournament</button>
           </div>
         )}
       </AuthShell>
@@ -581,26 +622,36 @@ export default function CreatePage() {
     <AuthShell>
       <div>
         <div className="mb-4 flex items-center gap-1.5">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((s) => (
+          {[1, 2, 3, 4, 5, 6, 7].map((s) => (
             <span key={s} className={`h-1.5 flex-1 rounded-full ${s <= step ? "bg-fairway-900" : "bg-sand-200"}`} />
           ))}
         </div>
-
-        {step === 0 ? <Paywall wantsPro={wantsPro} setWantsPro={setWantsPro} proPrice={billing?.live ? billing.prices.pro : null} onNext={() => setStep(1)} onCancel={() => router.push("/home")} /> : null}
 
         {step === 1 ? (
           <div>
             <StepHead n="1" title="Name your tournament" />
             <div className="mt-4 space-y-4">
               <Field label="Tournament name">
-                <input className={inp} value={name} onChange={(e) => setName(e.target.value)} placeholder="3rd Annual McKannay Invitational" />
+                <input
+                  className={inp}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (!codeTouched) setJoinCode(suggestCode(e.target.value, new Date().getFullYear()));
+                    setError(null);
+                  }}
+                  placeholder="3rd Annual McKannay Invitational"
+                />
               </Field>
               <Field label="Join code" hint="players type this to join">
-                <input className={inp} value={joinCode} onChange={(e) => { setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()); setError(null); }} placeholder="MCK2027" autoCapitalize="characters" />
+                <input className={inp} value={joinCode} onChange={(e) => { setJoinCode(e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase()); setCodeTouched(true); setError(null); }} placeholder="MCK2027" autoCapitalize="characters" />
+                <p className="mt-1.5 text-[12px] text-slate-400">
+                  {codeTouched ? "Letters and numbers only." : "Made from your tournament name - change it to anything you like."}
+                </p>
               </Field>
             </div>
             {error ? (<p className="mt-3 text-sm font-bold text-team-north">{error}</p>) : null}
-            <NavRow onBack={() => setStep(0)} onNext={goFromBasics} nextDisabled={!step1Valid || checkingCode} nextLabel={checkingCode ? "Checking…" : "Next"} />
+            <NavRow backLabel="Cancel" onBack={() => router.push("/home")} onNext={goFromBasics} problem={step1Problem} nextDisabled={checkingCode} nextLabel={checkingCode ? "Checking…" : "Next"} />
           </div>
         ) : null}
 
@@ -609,11 +660,12 @@ export default function CreatePage() {
             <StepHead n="2" title="Where are you playing?" />
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
+                <Field label="Town or area"><input className={inp} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Hilton Head" /></Field>
                 <Field label="State"><StateSelect value={stateAbbr} onChange={setStateAbbr} /></Field>
-                <Field label="Location"><input className={inp} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Hilton Head" /></Field>
               </div>
             </div>
-            <NavRow onBack={() => setStep(1)} onNext={() => setStep(3)} nextDisabled={!step2Valid} />
+            <p className="mt-2 text-[12px] text-slate-400">The state sets the time zone for tee times and reminders.</p>
+            <NavRow onBack={() => setStep(1)} onNext={() => setStep(3)} problem={step2Problem} />
           </div>
         ) : null}
 
@@ -622,17 +674,25 @@ export default function CreatePage() {
             <StepHead n="3" title="When's the trip?" />
             <div className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
-                <Field label="From"><input className={inp} type="date" min={minStartStr} value={startDate} onChange={(e) => setStartDate(e.target.value)} /></Field>
+                <Field label="From">
+                  <input
+                    className={inp}
+                    type="date"
+                    min={minStartStr}
+                    value={startDate}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setStartDate(v);
+                      // The last day follows the first until they set it.
+                      if (v && (!endDate || endDate < v)) setEndDate(v);
+                    }}
+                  />
+                </Field>
                 <Field label="To"><input className={inp} type="date" min={startDate || minStartStr} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
               </div>
-              {startDate && startDate < minStartStr ? (
-                <p className="text-[13px] font-bold text-red-600">Start date can&apos;t be more than 6 days ago.</p>
-              ) : startDate && endDate && endDate < startDate ? (
-                <p className="text-[13px] font-bold text-red-600">End date must be on or after the start date.</p>
-              ) : null}
               <p className="text-[12px] text-slate-400">Already teed off? You can start a tournament up to 6 days after it began.</p>
             </div>
-            <NavRow onBack={() => setStep(2)} onNext={() => setStep(4)} nextDisabled={!step3Valid} />
+            <NavRow onBack={() => setStep(2)} onNext={() => setStep(4)} problem={step3Problem} />
           </div>
         ) : null}
 
@@ -645,7 +705,8 @@ export default function CreatePage() {
                 <Field label="Team B name"><input className={inp} value={teamBName} onChange={(e) => setTeamBName(e.target.value)} /></Field>
               </div>
             </div>
-            <NavRow onBack={() => setStep(3)} onNext={() => setStep(5)} nextDisabled={!step4Valid} />
+            <p className="mt-2 text-[12px] text-slate-400">You can rename them any time, and put players on teams later.</p>
+            <NavRow onBack={() => setStep(3)} onNext={() => setStep(5)} problem={step4Problem} />
           </div>
         ) : null}
 
@@ -655,9 +716,7 @@ export default function CreatePage() {
             <div className="mt-4 space-y-4">
               <Field label="Number of players" hint="spots on the roster">
                 <input className={inp} inputMode="numeric" value={rosterSize} onChange={(e) => { setRosterSize(e.target.value.replace(/[^0-9]/g, "").slice(0, 3)); setOddConfirm(false); }} placeholder="8" />
-                {roster < 2 ? (
-                  <p className="mt-1.5 text-[13px] font-bold text-red-600">You need at least 2 players to run a tournament.</p>
-                ) : roster % 2 !== 0 ? (
+                {roster < 2 ? null : roster % 2 !== 0 ? (
                   <div className="mt-2 rounded-2xl border-[1.5px] border-amber-300 bg-amber-50 p-3">
                     <p className="text-sm font-black text-amber-900">⚠︎ That&apos;s an odd number of players.</p>
                     <ul className="mt-1.5 list-disc pl-5 text-[13px] text-amber-900">
@@ -672,19 +731,26 @@ export default function CreatePage() {
                   </div>
                 ) : (
                   <p className="mt-1.5 text-[13px] text-slate-400">
-                    Two even teams. Group formats need more: 2v2 a multiple of 4, 4v4 a multiple of 8 - formats that don&apos;t fit won&apos;t be offered.
+                    {`${roster / 2} a side. Partner games need groups of 4 to come out even, so we'll only offer the games that fit your number.`}
                   </p>
                 )}
               </Field>
             </div>
-            <NavRow onBack={() => setStep(4)} onNext={() => setStep(6)} nextDisabled={!step5Valid} />
+            <NavRow onBack={() => setStep(4)} onNext={() => setStep(6)} problem={step5Problem} />
           </div>
         ) : null}
 
         {step === 6 ? (
           <div>
             <StepHead n="6" title="Courses" />
-            <p className="mt-1 text-sm text-slate-500">Add the course(s) you&apos;re playing - name, par, rating and slope. After you create the tournament, add each hole&apos;s par and stroke index in Manage, Courses (you can snap the scorecard). Live hole-by-hole scoring needs them.</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Add each course you&apos;re playing. Rating and slope set everyone&apos;s strokes - they&apos;re on the
+              scorecard, or{" "}
+              <a href="https://ncrdb.usga.org/" target="_blank" rel="noreferrer" className="font-bold text-fairway-900 underline">
+                look them up on the USGA site
+              </a>
+              . Each hole&apos;s par comes next, in Manage - snap a photo of the scorecard and it fills them in.
+            </p>
 
             <div className="mt-4 rounded-2xl border-[1.5px] border-sand-200 bg-white p-3">
               <p className="text-sm font-bold text-ink">Tournament banner</p>
@@ -719,7 +785,13 @@ export default function CreatePage() {
                     <input className="rounded-xl border-[1.5px] border-sand-200 px-3 py-2 text-sm outline-none focus:border-fairway-900" inputMode="decimal" value={c.rating ?? ""} onChange={(e) => setCourses((p) => p.map((x, j) => (j === i ? { ...x, rating: e.target.value.replace(/[^0-9.]/g, "").slice(0, 5) } : x)))} placeholder="Rating (e.g. 72.3)" />
                     <input className="rounded-xl border-[1.5px] border-sand-200 px-3 py-2 text-sm outline-none focus:border-fairway-900" inputMode="numeric" value={c.slope ?? ""} onChange={(e) => setCourses((p) => p.map((x, j) => (j === i ? { ...x, slope: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) } : x)))} placeholder="Slope (e.g. 131)" />
                   </div>
-                  <p className="mt-1 text-[11px] text-slate-400"><b className="text-slate-500">Rating & Slope are required</b> for net (handicap) scoring to calculate correctly. Tees and yardage are optional. Add or edit any of these later in Manage.</p>
+                  {c.name.trim() && (!c.rating || !c.slope) ? (
+                    <p className="mt-1 text-[11px] font-bold text-amber-700">
+                      No rating or slope yet - strokes will use a standard course (72.0 / 113) until you add them in Manage.
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-slate-400">Tees and yardage are optional.</p>
+                  )}
                   <button
                     type="button"
                     onClick={() => setBgPickerIdx(i)}
@@ -740,8 +812,7 @@ export default function CreatePage() {
               </p>
               {realCourses.length === 0 ? <p className="text-sm text-slate-400">You can skip this and add courses later in Manage, but you&apos;ll need at least one before setting up rounds.</p> : null}
             </div>
-            {courseProblem ? <p className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-900">{courseProblem}</p> : null}
-            <NavRow onBack={() => setStep(5)} onNext={() => setStep(7)} nextDisabled={Boolean(courseProblem)} />
+            <NavRow onBack={() => setStep(5)} onNext={() => setStep(7)} problem={courseProblem} nextLabel={realCourses.length === 0 ? "Skip for now" : "Next"} />
           </div>
         ) : null}
 
@@ -750,13 +821,13 @@ export default function CreatePage() {
             <StepHead n="7" title="Rounds" />
             <p className="mt-1 text-sm text-slate-500">Add a round for each day - pick the date, course, format, and tee times. You'll draw the matchups in Manage once your players are in.</p>
 
-            {realCourses.length === 0 ? <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Add at least one course first (Back) - every round needs a course so scores can be calculated.</div> : null}
+            {realCourses.length === 0 ? <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Rounds need a course. Go Back to add one, or tap "I&apos;ll set up rounds later" below and add both in Manage.</div> : null}
 
             {realCourses.length > 0 ? (
               <div className="mt-4 space-y-3">
                 <div className="rounded-2xl border-[1.5px] border-accent/50 bg-accent/10 p-3">
-                  <p className="text-[13px] font-black text-ink">Start from a template</p>
-                  <p className="mt-0.5 text-[12px] text-slate-600">One round per trip day, filled in for you. Change anything after - here or in Manage.</p>
+                  <p className="text-[13px] font-black text-ink">Pick a plan</p>
+                  <p className="mt-0.5 text-[12px] text-slate-600">One round per trip day, filled in for you. Change any round below, or later in Manage.</p>
                   <div className="mt-2 grid gap-1.5">
                     {(
                       [
@@ -765,14 +836,25 @@ export default function CreatePage() {
                         ["casual", "Just play", "Track scores, no points"],
                       ] as const
                     ).map(([k, t, d]) => (
-                      <button key={k} type="button" onClick={() => applyTemplate(k)} className="rounded-xl border-[1.5px] border-sand-200 bg-white px-3 py-2 text-left">
-                        <span className="block text-[13px] font-black text-ink">{t}</span>
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={templateUsed === k}
+                        onClick={() => applyTemplate(k)}
+                        className={`rounded-xl border-[1.5px] px-3 py-2 text-left ${
+                          templateUsed === k ? "border-fairway-900 bg-mint/10" : "border-sand-200 bg-white"
+                        }`}
+                      >
+                        <span className="flex items-center justify-between text-[13px] font-black text-ink">
+                          {t}
+                          {templateUsed === k ? <span className="text-[11px] text-fairway-900">✓ Using this</span> : null}
+                        </span>
                         <span className="block text-[11.5px] font-semibold text-slate-500">{d}</span>
                       </button>
                     ))}
                   </div>
                   <p className="mt-2 text-[11px] font-semibold text-slate-500">
-                    Handicaps use the official allowances for each game. Bonus games (skins, Stableford), Nassau and alternate shot are set per round in Manage.
+                    Strokes use the official handicap allowance for each game. Side games like skins are added per round in Manage.
                   </p>
                 </div>
                 {rounds.map((r, i) => {
@@ -817,7 +899,7 @@ export default function CreatePage() {
                               <button onClick={() => setRounds((pr) => pr.map((x, j) => (j === i ? { ...x, teeTimes: [...x.teeTimes, ""] } : x)))} className="h-7 w-7 rounded-lg bg-white text-sm font-black text-slate-500">+</button>
                             </div>
                           </div>
-                          <p className="mb-1.5 text-[11px] text-slate-400">Format is like 8:00 AM. Leave blank and we&apos;ll fill in staggered sample times.</p>
+                          <p className="mb-1.5 text-[11px] text-slate-400">Like 8:00 AM. Don&apos;t know yet? Leave them blank - you&apos;ll set them when you make the groups.</p>
                           <div className="space-y-1.5">
                             {r.teeTimes.map((t, ti) => (
                               <input key={ti} type="text" placeholder={staggerTee(ti)} className="w-full rounded-lg border-[1.5px] border-sand-200 bg-white px-3 py-2 text-sm outline-none focus:border-fairway-900" value={t} onChange={(e) => setRounds((pr) => pr.map((x, j) => (j === i ? { ...x, teeTimes: x.teeTimes.map((v, k) => (k === ti ? e.target.value : v)) } : x)))} />
@@ -829,14 +911,13 @@ export default function CreatePage() {
                   );
                 })}
                 <button onClick={() => setRounds((p) => [...p, newRound()])} className="w-full rounded-2xl border-[1.5px] border-dashed border-sand-200 py-3 text-sm font-bold text-slate-500">+ Add another round</button>
-                {rounds.some((r) => r.teeTimes.some((t) => !t.trim()) || !r.arrival.trim()) ? <p className="text-sm text-slate-400">Blank tee/arrival times will be defaulted for now - adjust anytime in Manage.</p> : null}
               </div>
             ) : null}
 
             {error ? <p className="mt-4 text-sm font-bold text-red-600">{error}</p> : null}
             <div className="mt-6 flex items-center gap-2">
               <button onClick={() => setStep(6)} className="rounded-2xl px-4 py-3 text-sm font-bold text-slate-500">Back</button>
-              <button onClick={finish} disabled={busy || (setRoundsNow && realCourses.length === 0)} className="flex-1 rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50">{busy ? "Creating…" : "Create Tournament"}</button>
+              <button onClick={finish} disabled={busy || (setRoundsNow && realCourses.length === 0)} className="flex-1 rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50">{busy ? "Creating…" : "Create tournament"}</button>
             </div>
             <button onClick={() => { setSetRoundsNow(false); finish(); }} disabled={busy} className="mt-2 w-full text-center text-sm font-bold text-slate-500 disabled:opacity-50">I&apos;ll set up rounds later in Manage</button>
           </div>
@@ -867,56 +948,6 @@ export default function CreatePage() {
   );
 }
 
-function Paywall({
-  wantsPro,
-  setWantsPro,
-  proPrice,
-  onNext,
-  onCancel,
-}: {
-  wantsPro: boolean;
-  setWantsPro: (v: boolean) => void;
-  proPrice: string | null;
-  onNext: () => void;
-  onCancel: () => void;
-}) {
-  const proFeatures = PRO_HEADLINES.map((f) => ({ t: f.title, d: f.detail }));
-  return (
-    <div className="-mx-5 -mt-2 overflow-hidden rounded-b-3xl bg-[radial-gradient(120%_65%_at_50%_0%,#16b57a_0%,#0c8a5c_45%,#075437_100%)] px-5 pb-6 pt-3 text-emerald-50">
-      <img src="/create-mascot.png" alt="TourneyBirdie mascot" className="mx-auto h-52 w-auto drop-shadow-xl" />
-      <h1 className="text-center text-3xl font-black text-white">Run It Like A Pro</h1>
-      <p className="mt-1 text-center text-sm text-emerald-100/80">See what a Pro tournament unlocks.</p>
-
-      <div className="relative mt-4 flex rounded-full bg-black/25 p-1">
-        <span className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-full bg-accent transition-all ${wantsPro ? "left-[calc(50%)]" : "left-1"}`} />
-        <button onClick={() => setWantsPro(false)} className={`relative z-10 flex-1 rounded-full py-2.5 text-sm font-black ${wantsPro ? "text-emerald-50" : "text-ink"}`}>Free</button>
-        <button onClick={() => { setWantsPro(true); playChime(); fireConfetti(70); }} className={`relative z-10 flex-1 rounded-full py-2.5 text-sm font-black ${wantsPro ? "text-ink" : "text-emerald-50"}`}>Pro ✨</button>
-      </div>
-
-      <div className="mt-4 space-y-0">
-        <div className="flex items-start gap-3 border-b border-white/10 py-2.5">
-          <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-full bg-accent text-[11px] font-black text-ink">✓</span>
-          <div><b className="text-[14.5px]">Scoring, teams & leaderboard</b><p className="mt-0.5 text-[12.5px] text-emerald-100/75">Always free - the core tournament engine.</p></div>
-        </div>
-        {proFeatures.map((f, i) => (
-          <div key={i} className="flex items-start gap-3 border-b border-white/10 py-2.5 transition-all" style={{ opacity: wantsPro ? 1 : 0.35, transform: wantsPro ? "none" : "translateY(4px)", transitionDelay: `${i * 60}ms` }}>
-            <span className={`mt-0.5 flex h-5 w-5 flex-none items-center justify-center rounded-full text-[11px] font-black ${wantsPro ? "bg-accent text-ink" : "bg-white/15 text-white"}`}>✓</span>
-            <div><b className="text-[14.5px]">{f.t}</b><p className="mt-0.5 text-[12.5px] text-emerald-100/75">{f.d}</p></div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-3 text-center text-xs text-emerald-100/70">{wantsPro ? (proPrice ? `Pro • ${proPrice} per tournament, paid at the end` : "Pro • free while in preview") : "Free • upgrade anytime"}</p>
-      <button onClick={onNext} className={`mt-3 w-full rounded-2xl px-4 py-4 font-black ${wantsPro ? "bg-accent text-ink" : "bg-white text-fairway-900"}`}>
-        {wantsPro ? "Start with Pro ✨" : "Start Free"}
-      </button>
-      <button onClick={onCancel} className="mt-2 w-full text-center text-sm font-bold text-emerald-100/80">Cancel</button>
-      {/* A friend's code switches Pro on for free - this and every tournament they run. */}
-      <ActivationCode tone="dark" onActivated={() => setWantsPro(true)} />
-    </div>
-  );
-}
-
 function StepHead({ n, title }: { n: string; title: string }) {
   return (
     <div>
@@ -926,11 +957,45 @@ function StepHead({ n, title }: { n: string; title: string }) {
   );
 }
 
-function NavRow({ onBack, onNext, nextDisabled, nextLabel = "Next" }: { onBack: () => void; onNext: () => void; nextDisabled?: boolean; nextLabel?: string }) {
+/**
+ * Back / Next. Next stays tappable: if something's missing it says what,
+ * instead of sitting there grey.
+ */
+function NavRow({
+  onBack,
+  onNext,
+  problem,
+  nextDisabled,
+  nextLabel = "Next",
+  backLabel = "Back",
+}: {
+  onBack: () => void;
+  onNext: () => void;
+  problem?: string | null;
+  nextDisabled?: boolean;
+  nextLabel?: string;
+  backLabel?: string;
+}) {
+  const [shown, setShown] = useState(false);
   return (
-    <div className="mt-6 flex items-center gap-2">
-      <button onClick={onBack} className="rounded-2xl px-4 py-3 text-sm font-bold text-slate-500">Back</button>
-      <button onClick={onNext} disabled={nextDisabled} className="flex-1 rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50">{nextLabel}</button>
+    <div className="mt-6">
+      {shown && problem ? (
+        <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-[13px] font-bold text-red-700">{problem}</p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <button onClick={onBack} className="rounded-2xl px-4 py-3 text-sm font-bold text-slate-500">{backLabel}</button>
+        <button
+          onClick={() => {
+            if (problem) return setShown(true);
+            setShown(false);
+            onNext();
+          }}
+          disabled={nextDisabled}
+          className="flex-1 rounded-2xl bg-accent px-4 py-4 font-black text-ink disabled:opacity-50"
+        >
+          {nextLabel}
+        </button>
+      </div>
     </div>
   );
 }

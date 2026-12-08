@@ -26,7 +26,6 @@ import { BrandHeaderMark } from "@/features/trip/components/Brand";
 import { TourHost } from "@/features/trip/tour/spotlight";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FirstVisitHint } from "@/features/trip/components/FirstVisitHint";
 import { SeriesLinks } from "@/features/series/SeriesLinks";
 
 const STATUS_META: Record<TripStatus, { label: string; cls: string; dot: string }> = {
@@ -177,11 +176,6 @@ export function AccountHome() {
 
       <main className="mx-auto max-w-3xl px-5 py-8">
         <SeriesLinks />
-        <FirstVisitHint
-          id="home"
-          title="Welcome to TourneyBirdie"
-          body="Every tournament you're in shows up here. Tap one to go inside. Got an invite link? Open it and you'll be asked to join."
-        />
         <h1 className="text-3xl font-black text-ink">
           Welcome{firstName ? `, ${firstName}` : ""} 👋
         </h1>
@@ -199,7 +193,7 @@ export function AccountHome() {
             onClick={() => router.push("/create")}
             className="flex items-center justify-center gap-2 rounded-2xl bg-accent px-5 py-4 text-base font-black text-ink shadow-sm"
           >
-            + Create a Tournament
+            + Create a tournament
           </button>
           <div className="flex items-center gap-2 rounded-2xl border border-sand-100 bg-white px-3 py-2">
             <input
@@ -211,7 +205,7 @@ export function AccountHome() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") join();
               }}
-              placeholder="Enter a code to request"
+              placeholder="Join with a code"
               className="min-w-0 flex-1 bg-transparent px-2 py-2 text-base outline-none"
             />
             <button
@@ -219,7 +213,7 @@ export function AccountHome() {
               disabled={joinBusy}
               className="shrink-0 rounded-xl bg-fairway-900 px-4 py-2.5 font-black text-white disabled:opacity-50"
             >
-              {joinBusy ? "…" : "Request"}
+              {joinBusy ? "…" : "Join"}
             </button>
           </div>
         </div>
@@ -274,7 +268,7 @@ export function AccountHome() {
         {/* my tournaments */}
         <div className="mt-9 flex items-center gap-2">
           <span className="h-5 w-2 rounded-[3px] bg-mint" />
-          <h2 className="font-anton text-2xl tracking-tight text-ink">My Tournaments</h2>
+          <h2 className="font-anton text-2xl tracking-tight text-ink">My tournaments</h2>
         </div>
 
         {trips !== null && trips.length > 0 ? (
@@ -327,7 +321,7 @@ export function AccountHome() {
           <div className="mt-4">
             <EmptyState
               img="/brand/no-tournaments.png"
-              title="No Tournaments Yet"
+              title="No tournaments yet"
               message="Create your first tournament or join one with a code."
             />
           </div>
@@ -392,7 +386,7 @@ export function AccountHome() {
                         : "border-sand-100 bg-sand-50 text-fairway-900"
                     }`}
                   >
-                    Manage My Tournament
+                    Manage tournament
                     {requestCounts[t.id] ? (
                       <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-black text-white">
                         {requestCounts[t.id]}

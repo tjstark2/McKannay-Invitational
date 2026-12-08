@@ -133,7 +133,6 @@ export function TourHost() {
   const [tour, setTour] = useState<TourState | null>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [ready, setReady] = useState(false);
-  const [confirmSkip, setConfirmSkip] = useState(false);
   const navved = useRef<string>("");
 
   // hydrate + subscribe
@@ -265,7 +264,8 @@ export function TourHost() {
               />
             ))}
           </div>
-          <button onClick={() => setConfirmSkip(true)} className="text-sm font-bold text-slate-400">
+          {/* Skip just skips - it can be replayed from Trip > Rules or Manage. */}
+          <button onClick={endSpotlightTour} className="text-sm font-bold text-slate-400">
             Skip
           </button>
         </div>
@@ -286,31 +286,6 @@ export function TourHost() {
         </div>
       </div>
 
-      {confirmSkip ? (
-        <div className="fixed inset-0 z-[140] flex items-center justify-center bg-black/50 p-6">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-[0_16px_50px_rgba(0,0,0,0.4)]">
-            <div className="text-3xl">✋</div>
-            <h3 className="mt-2 text-xl font-black text-fairway-900">Skip the walkthrough?</h3>
-            <p className="mt-2 text-[15px] leading-relaxed text-slate-600">
-              It&apos;s short, and it shows where everything lives. You can replay it any time - from Trip &gt; Rules, or Show me around in Manage if you&apos;re running things.
-            </p>
-            <div className="mt-5 flex flex-col gap-2">
-              <button
-                onClick={() => setConfirmSkip(false)}
-                className="w-full rounded-2xl bg-fairway-900 px-4 py-3.5 font-black text-white"
-              >
-                Keep showing me
-              </button>
-              <button
-                onClick={endSpotlightTour}
-                className="w-full rounded-2xl px-4 py-2.5 text-sm font-bold text-slate-400"
-              >
-                Skip anyway
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

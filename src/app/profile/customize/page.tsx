@@ -98,7 +98,7 @@ export default function CustomizePage() {
 
       <main className="mx-auto max-w-2xl px-5 py-6 pb-28">
         <h1 className="font-anton text-3xl tracking-tight text-ink">
-          Customize My Birdie
+          Customize my Birdie
         </h1>
         {onboarding ? (
           <p className="mt-1 text-sm font-semibold text-fairway-900">
