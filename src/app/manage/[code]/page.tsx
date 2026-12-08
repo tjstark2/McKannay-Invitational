@@ -1077,19 +1077,32 @@ function HandicapEditor({
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  // Golf writes a plus handicap as "+2.1"; it's stored as -2.1.
   const [value, setValue] = useState(
-    member.handicap != null ? String(member.handicap) : ""
+    member.handicap != null ? (member.handicap < 0 ? `+${Math.abs(member.handicap)}` : String(member.handicap)) : ""
   );
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   async function save() {
-    const num = Number(value);
-    if (value.trim() === "" || Number.isNaN(num) || busy) return;
+    const raw = value.trim();
+    if (raw === "" || busy) return;
+    const num = raw.startsWith("+") ? -Number(raw.slice(1)) : Number(raw);
+    // Same range as everywhere else - this one used to save anything, 99 included.
+    if (!Number.isFinite(num) || num < -10 || num > 54) {
+      setErr(`${raw} isn't a handicap between +10 and 54.`);
+      return;
+    }
     const supabase = getSupabaseClient();
     if (!supabase) return;
     setBusy(true);
-    await setMemberHandicap(supabase, tripId, member.profile.id, num, true);
+    setErr(null);
+    const ok = await setMemberHandicap(supabase, tripId, member.profile.id, num, true);
     setBusy(false);
+    if (!ok) {
+      setErr("Couldn't save. Try again.");
+      return;
+    }
     setEditing(false);
     onSaved();
   }
@@ -1100,7 +1113,10 @@ function HandicapEditor({
         <input
           inputMode="decimal"
           value={value}
-          onChange={(e) => setValue(e.target.value.replace(/^\s*\+/, "-").replace(/[^0-9.\-]/g, ""))}
+          onChange={(e) => {
+            setValue(e.target.value.replace(/[^0-9.+\-]/g, "").slice(0, 5));
+            setErr(null);
+          }}
           className="w-16 rounded-lg border border-sand-200 px-2 py-1.5 text-sm outline-none focus:border-fairway-900"
           placeholder="HCP"
           autoFocus
@@ -1118,6 +1134,7 @@ function HandicapEditor({
         >
           ✕
         </button>
+        {err ? <span className="text-[11px] font-bold text-red-600">{err}</span> : null}
       </span>
     );
   }

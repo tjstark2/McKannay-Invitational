@@ -30,6 +30,8 @@ export type PlayerFacts = {
   worstHole: { hole: number; strokes: number; overPar: number } | null;
   birdies: number;
   eagles: number;
+  /** Holes made in one. An ace also counts in eagles (or better). */
+  aces?: number[];
   frontNine: number | null;
   backNine: number | null;
   /** Net strokes on the back nine - the golf tiebreak (countback). */
@@ -85,6 +87,7 @@ export function computePlayerFacts(input: {
   let snowmen = 0;
   let birdies = 0;
   let eagles = 0;
+  const aces: number[] = [];
   let worst: PlayerFacts["worstHole"] = null;
   let parRun = 0;
   let parStreak = 0;
@@ -106,6 +109,7 @@ export function computePlayerFacts(input: {
     if (s >= 8) snowmen += 1;
     if (over === -1) birdies += 1;
     if (over <= -2) eagles += 1;
+    if (s === 1) aces.push(h.hole);
     if (!worst || over > worst.overPar) worst = { hole: h.hole, strokes: s, overPar: over };
 
     parRun = over <= 0 ? parRun + 1 : 0;
@@ -136,6 +140,7 @@ export function computePlayerFacts(input: {
     worstHole: worst,
     birdies,
     eagles,
+    aces,
     frontNine: front,
     backNine: back,
     backNineNet: back == null ? null : back - backGiven,
@@ -168,6 +173,13 @@ export function computeMatchFacts(input: {
   holes: { hole: number; winner: "A" | "B" | "T" }[];
   strokesA: number;
   strokesB: number;
+  /**
+   * The match's real result, from the engine. Without it the winner and margin
+   * came from holes won over all 18 - "Won by 6" for a match that finished
+   * 7&5, and in a stroke-play match the side that won more holes could be
+   * named the winner while losing on total strokes.
+   */
+  result?: { winner: "A" | "B" | "T" | null; margin: number; stroke: boolean };
 }): MatchFacts | null {
   if (input.holes.length === 0) return null;
   let standing = 0;
@@ -188,7 +200,11 @@ export function computeMatchFacts(input: {
     }
   }
 
-  const winner: "A" | "B" | "T" = standing > 0 ? "A" : standing < 0 ? "B" : "T";
+  const res = input.result && input.result.winner ? input.result : null;
+  const winner: "A" | "B" | "T" = res ? res.winner! : standing > 0 ? "A" : standing < 0 ? "B" : "T";
+  // Stroke play isn't decided hole by hole, so there's no comeback or deciding
+  // hole to tell a story about.
+  const stroke = Boolean(input.result?.stroke);
   const underdog = input.strokesA > input.strokesB ? "A" : input.strokesB > input.strokesA ? "B" : null;
   return {
     matchId: input.matchId,
@@ -196,10 +212,10 @@ export function computeMatchFacts(input: {
     bPlayers: input.bPlayers,
     underdog,
     strokesGiven: Math.abs(input.strokesA - input.strokesB),
-    margin: Math.abs(standing),
+    margin: res ? res.margin : Math.abs(standing),
     winner,
     // The deepest hole the eventual winner climbed out of.
-    comeback: winner === "A" ? -minA : winner === "B" ? maxA : 0,
-    decidedOn: winner === "T" ? null : lastLeadChange,
+    comeback: stroke ? 0 : winner === "A" ? -minA : winner === "B" ? maxA : 0,
+    decidedOn: stroke || winner === "T" ? null : lastLeadChange,
   };
 }

@@ -128,7 +128,7 @@ export function TeamsPanel({ tripId }: { tripId: string }) {
               {missingHandicaps.length > 3 ? ` and ${missingHandicaps.length - 3} more` : ""}{" "}
               {missingHandicaps.length === 1 ? "has" : "have"} no handicap, so
               Balanced would treat {missingHandicaps.length === 1 ? "them" : "them"} as
-              scratch. You can set it on the Players tab.
+              scratch. Set it in the box by their name below.
             </p>
           </div>
         ) : null}

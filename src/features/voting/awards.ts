@@ -38,6 +38,7 @@ export function awardDef(key: string): AwardDef | undefined {
 
 /** Awards proven by the scores - an emoji each for the reveal. */
 export const MOMENT_EMOJI: Record<string, string> = {
+  ace: "⛳",
   medalist: "🏅",
   wooden_spoon: "🥄",
   santas_helper: "⛄",

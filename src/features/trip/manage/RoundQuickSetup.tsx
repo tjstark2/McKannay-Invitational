@@ -242,7 +242,7 @@ export function GroupBuilder({
         return missing.length > 0 && !isFieldFormat(game.format) ? (
           <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11.5px] font-bold text-amber-900">
             {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no handicap yet. The pairing puts{" "}
-            them last, but the scoring treats them as scratch. Set it on the Players tab first for fair matches.
+            them last, but the scoring treats them as scratch. Set it on the Teams &amp; Captains tab first for fair matches.
           </p>
         ) : null;
       })()}
@@ -386,8 +386,8 @@ export function RoundReview({ round, tripId, roster, holeByHole = true }: { roun
                   const lines = !holeByHole && (g.format === "match_play" || g.format === "best_ball" || g.format === "scramble" || g.format === "alternate_shot")
                     ? [totalsLine()]
                     : g.format === "scramble" || g.format === "alternate_shot"
-                      ? teamBallStrokes(data.input, m).map((s) => strokesSentence((s.side === "A" ? m.aPlayers : m.bPlayers).map(name).join(" & "), s.byHole))
-                      : matchStrokes(data.input, m).map((s) => strokesSentence(name(s.playerId), s.byHole));
+                      ? teamBallStrokes(data.input, m).map((s) => strokesSentence((s.side === "A" ? m.aPlayers : m.bPlayers).map(name).join(" & "), s.byHole, data.input.holesCount))
+                      : matchStrokes(data.input, m).map((s) => strokesSentence(name(s.playerId), s.byHole, data.input.holesCount));
                   return (
                     <div key={m.id} className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5">
                       <p className="text-[12.5px] font-black text-ink">

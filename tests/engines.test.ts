@@ -849,7 +849,7 @@ test("winning the same award again needs a worse performance", () => {
 
 test("every award line only uses values its moment actually provides", () => {
   const provides: Record<string, string[]> = {
-    medalist: ["name", "net"], wooden_spoon: ["name", "net"], santas_helper: ["name", "count"],
+    ace: ["name", "hole"], medalist: ["name", "net"], wooden_spoon: ["name", "net"], santas_helper: ["name", "count"],
     big_number: ["name", "strokes", "hole"], the_vanisher: ["name", "front", "back"],
     par_train: ["name", "streak"], bogey_express: ["name", "streak"], bird_watcher: ["name", "count", "eagles"],
     free_square: ["name", "count"], sandbagger: ["name", "vs"], no_show: ["name", "vs"],

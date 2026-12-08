@@ -292,7 +292,7 @@ export function RoundConfirm({
 
       {allConfirmed ? (
         <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[13px] font-bold text-emerald-800">
-          Everyone has confirmed. The round closes in a few minutes and the points post.
+          Everyone has confirmed. The points post when the round closes.
         </div>
       ) : me && !confirmed.includes(me.id) ? (
         <button

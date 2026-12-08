@@ -241,6 +241,20 @@ test("stroke sentence for the round preview", () => {
   const big: Record<number, number> = {};
   for (let h = 1; h <= 18; h++) big[h] = h <= 3 ? 3 : 2;
   assert.equal(strokesSentence("Big", big), "Big gets 39: two on every hole, plus a 3rd on 1, 2, 3.");
+  // A 9-hole round (back nine): every hole, with a 3rd on two - not "2 on" all nine.
+  const back: Record<number, number> = {};
+  for (let h = 10; h <= 18; h++) back[h] = 2;
+  back[13] = 3;
+  back[15] = 3;
+  assert.equal(strokesSentence("Fay", back, 9), "Fay gets 20: two on every hole, plus a 3rd on 13, 15.");
+  const front: Record<number, number> = {};
+  for (let h = 1; h <= 9; h++) front[h] = 1;
+  front[4] = 2;
+  assert.equal(strokesSentence("Cal", front, 9), "Cal gets 10: one on every hole, plus a 2nd on 4.");
+  // On an 18-hole round, strokes on exactly holes 1-9 are not "every hole".
+  assert.equal(strokesSentence("Odd", Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 1]))), "Odd gets 9: holes 1, 2, 3, 4, 5, 6, 7, 8, 9.");
+  // Not every hole: mixed extras are listed by count.
+  assert.equal(strokesSentence("Mix", { 1: 2, 2: 3, 5: 1 }), "Mix gets 6: holes 1, 2, 5 (2 on 1; 3 on 2).");
 });
 
 import { planGroups } from "../src/features/trip/manage/RoundQuickSetup";

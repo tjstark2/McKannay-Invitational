@@ -1129,7 +1129,7 @@ export function cardStrokes(input: RoundInput, playerIds: string[]): Record<stri
 }
 
 /** Plain-English summary of strokes: "Jake gets 4: holes 3, 7, 11, 15". */
-export function strokesSentence(name: string, byHole: Record<number, number>): string {
+export function strokesSentence(name: string, byHole: Record<number, number>, holesInPlay = 18): string {
   const entries = Object.entries(byHole).filter(([, v]) => v !== 0);
   const total = entries.reduce((s, [, v]) => s + v, 0);
   // "Mike & Sam play", not "plays" - a pair's team strokes read as plural.
@@ -1142,10 +1142,12 @@ export function strokesSentence(name: string, byHole: Record<number, number>): s
   }
   const holes = entries.flatMap(([h, v]) => Array.from({ length: v }, () => Number(h))).sort((a, b) => a - b);
   const uniq = [...new Set(holes)];
-  const doubles = uniq.filter((h) => (byHole[h] ?? 0) > 1);
   const list = uniq.join(", ");
-  // A stroke on every hole of an 18: don't list all 18 numbers.
-  const every = uniq.length === 18;
+  // A stroke on every hole of the round: don't list every number. A 9-hole
+  // round counts too (holes 1-9 or 10-18) - it used to list all nine and say
+  // "2 on" each, even where a player got a 3rd.
+  const nineSpan = (from: number) => uniq.length === 9 && uniq.every((h, i) => h === from + i);
+  const every = uniq.length === 18 || (holesInPlay === 9 && (nineSpan(1) || nineSpan(10)));
   if (every) {
     // 37+ strokes means two on every hole and a 3rd on some.
     const base = Math.min(...uniq.map((h) => byHole[h] ?? 0));
@@ -1155,7 +1157,14 @@ export function strokesSentence(name: string, byHole: Record<number, number>): s
     const extra = more.length ? `, plus a ${nth} on ${more.join(", ")}` : "";
     return `${name} ${gets} ${total}: ${word} on every hole${extra}.`;
   }
-  return `${name} ${gets} ${total}: hole${uniq.length === 1 ? "" : "s"} ${list}${doubles.length ? ` (2 on ${doubles.join(", ")})` : ""}.`;
+  // Extra strokes by count: "(2 on 4, 11)", or "(2 on 4; 3 on 11)".
+  const byCount = new Map<number, number[]>();
+  for (const h of uniq) {
+    const n = byHole[h] ?? 0;
+    if (n > 1) byCount.set(n, [...(byCount.get(n) ?? []), h]);
+  }
+  const extra = [...byCount.entries()].sort((a, b) => a[0] - b[0]).map(([n, hs]) => `${n} on ${hs.join(", ")}`).join("; ");
+  return `${name} ${gets} ${total}: hole${uniq.length === 1 ? "" : "s"} ${list}${extra ? ` (${extra})` : ""}.`;
 }
 
 /**

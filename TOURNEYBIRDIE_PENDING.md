@@ -25,8 +25,8 @@ These are the things that stop you inviting people who are not you.
 
 ## Deployed (as of 7 Dec 2026)
 
-Everything through Bundle AI is live on main, SQL run through bundleX.sql.
-Bundle AJ (no SQL) is waiting to deploy.
+Everything through Bundle AJ is live on main, SQL run through bundleX.sql.
+Bundle AK is waiting to deploy - run bundleAK.sql FIRST.
 
 ## Before inviting real groups (status 6 Dec 2026)
 
@@ -119,7 +119,60 @@ Bundle AJ (no SQL) is waiting to deploy.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AJ - long test: offline scores, the round clock, typed totals (no SQL)
+## Bundle AK - a full trip played on LAB07 (bundleAK.sql FIRST)
+
+Built LAB07 Deep Test from scratch through the real create wizard and Manage
+(2 courses, 8 test players incl. a plus handicap and one with none), then
+played 4 rounds and checked every number against an independent scorer:
+- R1 best ball Nassau with automatic presses (7 presses) + skins: every leg,
+  every press, the 1 - 3.33 split, the net board and all 18 skins matched.
+- R2 scramble (35/15) and alternate shot (50%) per tee time: matched, 2 - 0.
+- R3 singles with a halved match: matched, 2.5 - 1.5. Reopened, fixed one
+  hole on a signed card, re-finished: 2 - 2, as expected.
+- R4 9 holes on the back nine, Stableford + net bonus, a tie on 25 pts
+  split on countback: matched, 6 - 2. AJ's back-nine confirm fix works live.
+- Ended: Hawks 11 - Owls 7.33, champion screen and Wrapped correct.
+Also verified live: AJ's offline sending from any screen, time zone follows
+the State, rating/slope typo check, Nassau hidden on 9 holes, capped totals.
+
+Fixed:
+- [ ] A reopened round could close itself again on the next round-clock
+      tick (everyone had signed, last score hours old) - often before the
+      fix went in, posting the old result. Reopened rounds now stay open
+      until the organizer finishes them. Reopen dialog and guide say so.
+- [ ] Players with NO handicap weren't locked at tee-off, so setting their
+      handicap later rewrote finished rounds on screen (nets, skins) while
+      the posted points stayed. Now locked as 0 - what they played off.
+      (bundleAK.sql: trigger + backfill; MCK2026 excluded.)
+- [ ] Awards: Cinderella said "Won by 6" for a match won 7&5 (it counted
+      holes over all 18), and in stroke play could name the side that won
+      more holes but lost on strokes. Now uses the real result.
+- [ ] Awards: new "Hole in One" award - an ace only showed as an "eagle".
+- [ ] Sandbagger line "clear of everyone" when someone else scored better.
+- [ ] Strokes line on 9-hole rounds: "gets 20: holes 10-18 (2 on all)" -
+      now "two on every hole, plus a 3rd on 13, 15". 3rd strokes listed.
+- [ ] Wrapped / leaderboard MVP tie now says "level with X, better net
+      average". "Point impact" no longer always names the MVP again.
+- [ ] Live net board said "at this round's allowance" but uses the full
+      handicap in match rounds - label now says which.
+- [ ] Round summary "Scramble, stroke play (varies by tee time)" when every
+      group played match play - now names each tee time's game.
+- [ ] Test players box stuck on "Adding..." after an invalid handicap.
+- [ ] Players tab handicap editor: no range check (99 saved), silent failure,
+      plus shown as "-1.5". Now +1.5, range-checked, says when it fails.
+- [ ] Missing-handicap warnings pointed to the Players tab - the boxes are
+      on Teams & Captains.
+
+Noted, not changed (design calls):
+- A player's "net" appears three ways: live board (full handicap), leaderboard
+  +/- (game allowance until the round closes, then full), confirm sheet (match
+  strokes). Each is labelled, but it's a lot.
+- New rounds default to the day after the last, even past the trip's end;
+  a new round's first tee time doesn't look at another round that day.
+- Awards already stored for a round keep their old wording until that round
+  is re-finished.
+
+## Bundle AJ - long test: offline scores, the round clock, typed totals (no SQL) - DEPLOYED 7 Dec 2026
 
 A long code-and-live pass focused on scoring. Things that could lose or
 change a score:
@@ -202,7 +255,7 @@ a scratch (0) golfer shows amber "missing" in the roster (older rows used 0
 for blank); queued scores the database refuses after the round closed are
 dropped without telling the player.
 
-## Bundle AI - scoring engine cross-check (no SQL)
+## Bundle AI - scoring engine cross-check (no SQL) - DEPLOYED 7 Dec 2026
 
 Ran the scoring engine against two independent scorers (written separately
 from the app, from the USGA rules) on 63,000 random rounds: every game

@@ -457,7 +457,7 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
               return missing.length > 0 ? (
                 <p className="mt-2 rounded-xl bg-amber-50 p-2 text-[12px] font-bold leading-5 text-amber-900">
                   {missing.join(", ")} {missing.length === 1 ? "has" : "have"} no handicap yet and will play off scratch (0). Set
-                  {missing.length === 1 ? " it" : " them"}{" "}on the Players tab first if that&apos;s not right.
+                  {missing.length === 1 ? " it" : " them"}{" "}on the Teams &amp; Captains tab first if that&apos;s not right.
                 </p>
               ) : null;
             })()}
@@ -561,6 +561,9 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                 </p>
               );
             })()}
+            <p className="mt-2 text-[13px] leading-5 text-slate-600">
+              It stays open until you finish it again - it won&apos;t close by itself, so the fix always lands first.
+            </p>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setConfirmReopen(null)}
                 className="flex-1 rounded-2xl border-[1.5px] border-slate-300 px-4 py-3 font-black text-slate-600">
@@ -822,9 +825,18 @@ export function RoundsTab({ tripId, joinCode }: { tripId: string; joinCode?: str
                   n={2}
                   title="The game"
                   done={step2Done}
-                  summary={`${GAME_NAMES[tmpl.format] ?? tmpl.format}${isMatchFormat(tmpl.format) ? `, ${holeByHole ? styleName(tmpl.style ?? defaultStyle(tmpl.format)) : "lower net total wins"}` : ""}${
-                    mode === "each" ? " (varies by tee time)" : ""
-                  }${sides.length ? ` + ${sides.map((x) => SIDE_GAME_NAMES[x.kind].toLowerCase()).join(", ")}` : ""}`}
+                  summary={(() => {
+                    const label = (sg: Segment) =>
+                      `${GAME_NAMES[sg.format] ?? sg.format}${isMatchFormat(sg.format) ? `, ${holeByHole ? styleName(sg.style ?? defaultStyle(sg.format)) : "lower net total wins"}` : ""}`;
+                    // A game per tee time: name each one. It used to show the
+                    // round's template ("Scramble, stroke play (varies by tee
+                    // time)") even when every group was playing match play.
+                    const games =
+                      mode === "each" && r.teeTimes.length > 0
+                        ? [...new Set(r.teeTimes.map((t) => label(segFor(r, t.id))))].join(" / ")
+                        : label(tmpl);
+                    return `${games}${sides.length ? ` + ${sides.map((x) => SIDE_GAME_NAMES[x.kind].toLowerCase()).join(", ")}` : ""}`;
+                  })()}
                   open={stepOpen(r.id, 2, step1Done && !step2Done)}
                   onToggle={() => toggleStep(r.id, 2, step1Done && !step2Done)}
                 >

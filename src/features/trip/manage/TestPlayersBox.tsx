@@ -58,7 +58,6 @@ export function TestPlayersBox({ tripId, teamNames }: { tripId: string; teamName
   async function add() {
     setMsg(null);
     if (!name.trim()) return setMsg("Give them a name.");
-    setBusy(true);
     // Golf writes a plus handicap as "+2"; it's stored as -2 (the Teams tab
     // does the same). "+2" used to save as an ordinary 2. Blank means no
     // handicap yet, like a member who hasn't set one - not scratch.
@@ -67,10 +66,13 @@ export function TestPlayersBox({ tripId, teamNames }: { tripId: string; teamName
     if (handicap != null && (!Number.isFinite(handicap) || handicap < -10 || handicap > 54)) {
       return setMsg(`${raw} is not a handicap between +10 and 54.`);
     }
-    const res = await authedPost("/api/test-players", { tripId, name: name.trim(), handicap, team });
-    const body = await res.json().catch(() => ({}));
+    // Busy only once the input is good - a bad handicap used to leave the
+    // button stuck on "Adding..." until a reload.
+    setBusy(true);
+    const res = await authedPost("/api/test-players", { tripId, name: name.trim(), handicap, team }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
     setBusy(false);
-    if (!res.ok || !body.ok) return setMsg(body.error ?? "That didn't save.");
+    if (!res || !res.ok || !body.ok) return setMsg(body.error ?? "That didn't save. Check your signal and try again.");
     setName("");
     setHcp("");
     setMsg(`Added. This tournament is now a test - it won't count in anyone's stats.`);

@@ -1131,6 +1131,11 @@ export function getTournamentAwards(
   );
 
   const mvp = leaderboard[0] ?? null;
+  // Others level with the MVP on points. The board breaks the tie on net
+  // average, but the card should say so rather than hide a co-leader.
+  const mvpTiedWith = mvp
+    ? leaderboard.slice(1).filter((row) => Math.abs(row.pointsWon - mvp.pointsWon) < 1e-6).map((row) => row.player.name)
+    : [];
 
   const coldest =
     [...leaderboard]
@@ -1141,12 +1146,14 @@ export function getTournamentAwards(
         return bAvg - aAvg;
       })[0] ?? null;
 
+  // Point impact used the same rule as MVP, so it always named the same
+  // person. It now goes to the best of everyone else.
   const clutch =
     [...leaderboard]
-      .filter((row) => row.pointsWon > 0)
+      .filter((row) => row.pointsWon > 0 && row.player.id !== mvp?.player.id)
       .sort((a, b) => b.pointsWon - a.pointsWon)[0] ?? mvp;
 
-  return { mvp, coldest, clutch };
+  return { mvp, mvpTiedWith, coldest, clutch };
 }
 // ===================== Overview insights (Batch A) =====================
 

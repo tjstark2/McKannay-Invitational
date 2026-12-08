@@ -76,7 +76,9 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
     [players, rounds, matches, scores, courses, scoringSettings, roundResults]
   );
   const mvpName = awards.mvp?.player.name ?? null;
-  const mvpDetail = awards.mvp ? `Most points · ${fmtPts(awards.mvp.pointsWon)} pts` : null;
+  const mvpDetail = awards.mvp
+    ? `Most points · ${fmtPts(awards.mvp.pointsWon)} pts${awards.mvpTiedWith.length ? ` - level with ${awards.mvpTiedWith.join(", ")}, better net average` : ""}`
+    : null;
 
   // The awards the scores handed out each round (Medalist, Sandbagger...).
   // Wrapped used to show only the voted ones, so a trip nobody voted in

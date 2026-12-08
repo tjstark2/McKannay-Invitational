@@ -176,6 +176,14 @@ export function buildRoundAwards(input: BuildInput): BuiltAwards {
         holes: st.holes.map((h) => ({ hole: h.hole, winner: h.winner })),
         strokesA: shots("A", m.aPlayers),
         strokesB: shots("B", m.bPlayers),
+        // The engine's result: "Won 7&5" is a margin of 7, "Won by 3" (stroke
+        // play) is 3 strokes. Only once the match is over.
+        result:
+          st.winner && st.winner !== "T"
+            ? { winner: st.winner, margin: Number(/Won (?:by )?(\d+)/.exec(st.label)?.[1] ?? Math.abs(st.standing)), stroke: st.style === "stroke" }
+            : st.winner === "T"
+            ? { winner: "T", margin: 0, stroke: st.style === "stroke" }
+            : undefined,
       });
     })
     .filter((m): m is MatchFacts => m != null);

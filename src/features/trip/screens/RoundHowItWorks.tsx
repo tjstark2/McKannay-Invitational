@@ -19,6 +19,7 @@ export function RoundHowItWorks({
   points,
   groupPlayers,
   strokes,
+  holesInPlay = 18,
   maxScore,
   myPlayerId,
   bonusNet,
@@ -33,6 +34,8 @@ export function RoundHowItWorks({
   points?: number;
   groupPlayers: { id: string; name: string }[];
   strokes: Record<string, Record<number, number>>;
+  /** 9 or 18 - so a 9-hole round can say "on every hole". */
+  holesInPlay?: number;
   maxScore: MaxScore;
   myPlayerId: string | null;
   bonusNet: number;
@@ -168,13 +171,13 @@ export function RoundHowItWorks({
                 ? matches.flatMap((m) =>
                     [m.aPlayers, m.bPlayers].map((ids, i) => (
                       <p key={`${m.id}-${i}`} className="mt-1 text-[13px] leading-5 text-slate-700">
-                        {strokesSentence(ids.map(nameOf).join(" & "), strokes[ids[0]] ?? {})}
+                        {strokesSentence(ids.map(nameOf).join(" & "), strokes[ids[0]] ?? {}, holesInPlay)}
                       </p>
                     ))
                   )
                 : groupPlayers.map((p) => (
                     <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-700">
-                      {strokesSentence(p.id === myPlayerId ? "You" : p.name, strokes[p.id] ?? {}).replace(/^You gets/, "You get").replace(/^You plays/, "You play")}
+                      {strokesSentence(p.id === myPlayerId ? "You" : p.name, strokes[p.id] ?? {}, holesInPlay).replace(/^You gets/, "You get").replace(/^You plays/, "You play")}
                     </p>
                   ))}
               {anyStrokes ? (

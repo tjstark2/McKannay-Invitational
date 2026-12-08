@@ -1618,6 +1618,7 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
           points={myMatches[0]?.points}
           groupPlayers={groupPlayers.map((p) => ({ id: p.id, name: p.name }))}
           strokes={strokesMap}
+          holesInPlay={playable.length}
           maxScore={maxScore}
           myPlayerId={myPlayer?.id ?? null}
           bonusNet={roundRes && roundRes.netCount > 0 && game.format !== "net_score" ? roundRes.netCount : 0}
@@ -1641,14 +1642,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                 const label = ids.map((id) => players.find((x) => x.id === id)?.name ?? "").join(" & ");
                 return (
                   <p key={`${m.id}-${side}`} className="mt-1 text-[13px] leading-5 text-slate-600">
-                    {strokesSentence(label, strokesMap[ids[0]] ?? {})}
+                    {strokesSentence(label, strokesMap[ids[0]] ?? {}, playable.length)}
                   </p>
                 );
               })
             )
           : groupPlayers.map((p) => (
               <p key={p.id} className="mt-1 text-[13px] leading-5 text-slate-600">
-                {strokesSentence(p.name, strokesMap[p.id] ?? {})}
+                {strokesSentence(p.name, strokesMap[p.id] ?? {}, playable.length)}
               </p>
             ))}
       </div>

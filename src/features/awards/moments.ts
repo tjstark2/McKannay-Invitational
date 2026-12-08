@@ -339,6 +339,31 @@ export const MOMENTS: Moment[] = [
     },
   },
   {
+    // The biggest moment in golf had no award - an ace only showed up as one
+    // of someone's "eagles". It outranks everything else in the round.
+    id: "ace",
+    title: "Hole in One",
+    // One award for the round (awards are one per moment), naming everyone
+    // who aced - two in a round is rare but it happens.
+    detect: (r) => {
+      const who = r.players.filter((p) => (p.aces?.length ?? 0) > 0);
+      if (who.length === 0) return [];
+      const holes = [...new Set(who.flatMap((p) => p.aces ?? []))].sort((a, b) => a - b);
+      return [{
+        momentId: "ace", playerIds: who.map((p) => p.playerId), score: 200,
+        stat: `Ace on ${plural(holes.length, "hole", "holes")} ${holes.join(" and ")}`,
+        vars: { name: names(r, who.map((p) => p.playerId)), hole: holes.join(" and ") },
+      }];
+    },
+    lines: {
+      default: [
+        "Hole in one on {hole}. {name} is buying, and {name} will be telling this story at every dinner for the rest of their life.",
+        "{name} aced {hole}. Frame the card, mount the ball, cancel all other plans.",
+        "One swing on {hole}. {name} just made the shot everyone else will spend a lifetime chasing.",
+      ],
+    },
+  },
+  {
     id: "bird_watcher",
     title: "Bird Watcher",
     detect: (r) => r.players
@@ -409,7 +434,7 @@ export const MOMENTS: Moment[] = [
     lines: {
       default: [
         "{name} beat the field by {vs} shots. Somebody frisk the bag for a fake handicap card.",
-        "{vs} shots clear of everyone, net. {name}'s handicap is a work of fiction and should be shelved as such.",
+        "{vs} shots better than the middle of the pack, net. {name}'s handicap is a work of fiction and should be shelved as such.",
         "{name}, {vs} under the field. Funny how the swing shows up right when there's money on it.",
       ],
       tier3: [

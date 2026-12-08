@@ -5,7 +5,7 @@ import { useTripState } from "@/features/trip/state/TripStateContext";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 import { wonOnCountback, type LiveRow } from "@/features/trip/scoring/liveStandings";
 import { useLiveRound } from "@/features/trip/scoring/useLiveRound";
-import { isTeamBall } from "@/features/trip/scoring/engine";
+import { isFieldFormat, isTeamBall } from "@/features/trip/scoring/engine";
 
 type Row = {
   playerId: string;
@@ -36,8 +36,13 @@ export function LiveLeaderboard({ roundId }: { roundId: string }) {
   // per-player "true net" ranks nothing real (it put a 28 at -18).
   const groups = liveRound.input?.groups ?? [];
   if (round && groups.length > 0 && groups.every((g) => isTeamBall(g.format))) return null;
+  // Outside a net or Stableford game this board ranks everyone off their full
+  // handicap, not the match allowance - it used to say "this round's
+  // allowance", so a 90% best ball round read as if the numbers were at 90%.
+  const fullHandicap = groups.length > 0 && !groups.some((g) => isFieldFormat(g.format));
   return (
     <NetBoard
+      note={fullHandicap ? "Each player's net off their full handicap - bragging rights. The matches use the round's allowance." : undefined}
       rows={round ? liveRound.rows : []}
       shares={result?.shares ?? new Map<string, number>()}
       pointCount={result?.netCount ?? 0}
@@ -57,7 +62,10 @@ export function NetBoard({
   pointCount,
   live: isLive,
   title,
+  note,
 }: {
+  /** Replaces the line under the title when the board isn't a points game. */
+  note?: string;
   rows: (Pick<LiveRow, "playerId" | "thru" | "netToPar" | "complete"> & Partial<LiveRow>)[];
   shares: Map<string, number>;
   pointCount: number;
@@ -121,7 +129,7 @@ export function NetBoard({
           Lowest {pointCount} net {pointCount === 1 ? "card scores" : "cards score"} a point for their team. Ties split on the back nine, then last 6, 3 and 1.
         </p>
       ) : (
-        <p className="text-[12px] font-semibold text-slate-500">Each player&apos;s net, off their own handicap at this round&apos;s allowance.</p>
+        <p className="text-[12px] font-semibold text-slate-500">{note ?? "Each player's net, off their own handicap at this round's allowance."}</p>
       )}
       {rows.map((r, i) => (
         <div key={r.playerId}>

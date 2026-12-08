@@ -492,6 +492,16 @@ async function claimClose(admin: SupabaseClient, roundId: string): Promise<boole
   return onceForRound(admin, roundId, n === 0 ? "finalized" : `finalized:${n}`);
 }
 
+/** True once a round has been closed at least once - so an open one was reopened. */
+async function closedBefore(admin: SupabaseClient, roundId: string): Promise<boolean> {
+  const { count } = await admin
+    .from("reminder_log")
+    .select("round_id", { count: "exact", head: true })
+    .eq("round_id", roundId)
+    .like("kind", "finalized%");
+  return (count ?? 0) > 0;
+}
+
 /** Rounds closed before per-round handicap maths existed keep their old numbers (matches queries.ts). */
 const LEGACY_HANDICAP_CUTOFF = "2026-11-29T00:00:00Z";
 
@@ -944,6 +954,13 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
           tt.playerIds.every((id) => (holesByPlayer.get(id)?.length ?? 0) === 0) &&
           minutesUntil(at, now) > -CLOSE_AFTER_LAST_SCORE_MINUTES
       );
+
+      // A round an organizer reopened stays open until they finish it again.
+      // It has been closed before, so every card is usually still signed and
+      // the last score is hours old - the timer used to close it again on the
+      // next tick, often before the fix went in, and post the old result.
+      const reopened = await closedBefore(admin, setup.id);
+      if (reopened) continue;
 
       const closesAt = roundClosesAt(row.last_score_at, row.round_date, tz);
       if (!allConfirmed && !groupStillToPlay && closesAt) {
