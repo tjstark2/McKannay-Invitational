@@ -177,13 +177,13 @@ export function ReactionControls({
                 Boss stickers are a Birdie Boss perk
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
-                Upgrade to Birdie Boss in your Profile to unlock them.
+                Upgrade to Birdie Boss in Settings to unlock them.
               </p>
               <button
-                onClick={() => router.push("/profile")}
+                onClick={() => router.push("/settings/membership")}
                 className="mx-auto mt-3 block rounded-xl bg-accent px-4 py-2 text-sm font-black text-ink"
               >
-                Go to Profile
+                See Birdie Boss
               </button>
             </div>
           ) : (

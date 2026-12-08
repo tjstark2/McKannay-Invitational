@@ -43,6 +43,11 @@ export default function EditProfilePage() {
   const [birthday, setBirthday] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Came from Settings > Account? Go back there, not to the profile.
+  const [backTo, setBackTo] = useState("/profile");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("from") === "settings") setBackTo("/settings");
+  }, []);
 
   const rawStatus = useUsernameCheck(username);
   const unchanged =
@@ -136,7 +141,7 @@ export default function EditProfilePage() {
       );
       return;
     }
-    router.replace("/profile");
+    router.replace(backTo);
   }
 
   if (loading || !ready) {
@@ -155,10 +160,14 @@ export default function EditProfilePage() {
       </header>
 
       <main className="mx-auto max-w-2xl px-5 py-8">
-        <h1 className="font-anton text-4xl tracking-tight text-ink">Edit Profile</h1>
+        <h1 className="font-anton text-4xl tracking-tight text-ink">Edit profile</h1>
         <p className="mt-1 text-slate-500">
-          Update your handle, location, and notification preferences.
+          Your name, handle, location and golf details.
         </p>
+        <div className="mt-4 rounded-2xl border border-sand-100 bg-white px-4 py-3">
+          <p className={lbl}>Sign-in email</p>
+          <p className="mt-0.5 truncate font-bold text-ink">{user?.email ?? "-"}</p>
+        </div>
 
         <div className="mt-6 space-y-4">
           <div className="grid grid-cols-2 gap-3">
@@ -307,7 +316,7 @@ export default function EditProfilePage() {
               {busy ? "Saving…" : "Save changes"}
             </button>
             <button
-              onClick={() => router.push("/profile")}
+              onClick={() => router.push(backTo)}
               className="w-full rounded-2xl px-4 py-2 text-sm font-bold text-slate-500"
             >
               Cancel

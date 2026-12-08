@@ -78,7 +78,7 @@ export function PurchaseHistory() {
   async function manage() {
     setOpening(true);
     setError(null);
-    const err = await openBillingPortal("/profile");
+    const err = await openBillingPortal("/settings/membership");
     if (err) {
       setError(err);
       setOpening(false);

@@ -158,6 +158,13 @@ export function MoreScreen({
           <ChevronRight className="h-4 w-4 text-slate-400" />
         </button>
         <button
+          onClick={() => router.push("/settings")}
+          className="flex w-full items-center justify-between rounded-2xl border border-sand-100 bg-white px-4 py-3.5 text-left font-black text-fairway-900"
+        >
+          Settings
+          <ChevronRight className="h-4 w-4 text-slate-400" />
+        </button>
+        <button
           onClick={async () => {
             await signOut();
             router.replace("/");

@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Home, LogOut, User, Users } from "lucide-react";
+import { ChevronDown, Home, LogOut, Settings, User, Users } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { pendingIncomingCount } from "@/lib/supabase/friends";
 import { PlayerAvatar } from "@/features/avatar/PlayerAvatar";
 
 /** Consistent account control: shows on the dashboard, profile, and inside a
- *  trip. Always offers My Tournaments, Profile, and Sign out (-> landing). */
+ *  trip. Always offers My Tournaments, Friends, Profile, Settings and Sign out. */
 export function AccountMenu({ tone = "light" }: { tone?: "light" | "onPhoto" }) {
   const { user, signOut } = useAuth();
   const router = useRouter();
@@ -109,10 +109,19 @@ export function AccountMenu({ tone = "light" }: { tone?: "light" | "onPhoto" }) 
               <User className="h-4 w-4" /> Profile
             </button>
             <button
+              onClick={() => {
+                setOpen(false);
+                router.push("/settings");
+              }}
+              className="flex w-full items-center gap-2.5 px-4 py-3 text-sm font-bold text-fairway-900 hover:bg-sand-50"
+            >
+              <Settings className="h-4 w-4" /> Settings
+            </button>
+            <button
               onClick={handleSignOut}
               className="flex w-full items-center gap-2.5 border-t border-sand-100 px-4 py-3 text-sm font-bold text-red-600 hover:bg-sand-50"
             >
-              <LogOut className="h-4 w-4" /> Sign Out
+              <LogOut className="h-4 w-4" /> Sign out
             </button>
           </div>
         </>

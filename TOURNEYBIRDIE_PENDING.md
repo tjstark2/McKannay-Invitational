@@ -124,7 +124,31 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AN - full Stark-Young dress rehearsal fixes (no SQL)
+## Bundle AO - Profile and Settings split (no SQL)
+
+Phone notification test, 8 Dec 2026: all 26 pushes the app sends were fired at
+tjstark2's phone (cron-driven round clock on PUSH01, then client-triggered ones
+from the Kellogg account) and every one arrived. Note: TJ's home-screen icon is
+named "TourneyBirdieA" - the app's own name is fine.
+
+- Profile is now just you: bird, name, stats, partners, awards, tournaments.
+  "Customize my Birdie" and "Edit profile" sit under the hero.
+- New gear icon -> /settings: Account (opens the edit screen, which now shows
+  the sign-in email and returns to Settings), Membership, Notifications, Your
+  data, Appearance inline, Sign out at the bottom.
+- New screens: /settings/membership (Birdie Boss, activation code, purchases;
+  Stripe returns land here), /settings/notifications (settings + recent
+  history), /settings/data (export / delete).
+- Notifications simplified: one "What buzzes your phone" list, live action and
+  chat as 3-way choices, quiet hours on one row. Organizer alerts only shown to
+  people who own or organize a tournament. New "Turn off" for this device.
+- Settings added to the account menu and the trip More tab. Boss sticker
+  prompt now opens Membership. Old /profile?upgraded= links forward to
+  Membership.
+- To eyeball after deploy: Profile hero buttons, Settings list, Notifications
+  screen on the phone and in dark mode.
+
+## Bundle AN - full Stark-Young dress rehearsal fixes (no SQL) - DEPLOYED 8 Dec 2026
 
 Tested on SWAGT1, a copy of SWAGGY with 8 test players: all five rounds built
 with the app's own buttons, 720 hole scores, every round finished by the
