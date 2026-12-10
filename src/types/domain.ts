@@ -46,6 +46,8 @@ export type Trip = {
   winningNumber: number;
   retainNumber: number;
   defendingTeam: TeamId | null;
+  /** Who won the playoff hole when the trip finished level. Null until played. */
+  playoffWinner?: TeamId | null;
   defaultFormat: string | null;
   rosterSize: number;
   isPro: boolean;

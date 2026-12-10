@@ -37,11 +37,11 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
 
 - [ ] **Full test pass on real phones** (TourneyBirdie_Full_Test.xlsx). Not
   run yet - nothing since Bundle I has been tried on a device.
-- [ ] **Setup check** at tourneybirdie.com/setup (needs CRON_SECRET).
-- [ ] **Round clock** - cron-job.org calling the cron. Without it rounds don't
-  open, warn or close by themselves.
-- [ ] **Real email (Resend)** - see "Blocking a real launch".
-- [ ] **Push notifications confirmed on a real device** - never confirmed.
+- [x] **Setup check** - done 8 Dec 2026 (28/35 green; the rest is Stripe).
+- [x] **Round clock** - cron-job.org every 10 min, done 8 Dec 2026.
+- [x] **Real email (Resend)** - done 8 Dec 2026.
+- [x] **Push notifications confirmed on a real device** - all 26 pushes
+  arrived on TJ's iPhone, 8 Dec 2026.
 - [ ] **Pro price decided**, then Stripe switched from test to live.
 - [ ] **Database backups** (Supabase Pro).
 - [ ] **Landing page screenshots** from the test pass.
@@ -124,7 +124,24 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AQ - clunky spots fixed (bundleAQ.sql FIRST)
+## Bundle AR - playoff winner and trip backup (bundleAR.sql FIRST)
+
+- Playoff winner: new trips.playoff_winner ('A'/'B'). Manage > Scoring has
+  "Playoff winner: Not played / Team A / Team B" under Defending champions.
+  On a level finish it beats a defending champion. Champion screen ("Champions
+  - won in a playoff"), Trip Wrapped, the standings card ("wins it in a
+  playoff" / "Level on 11 - time for a playoff") and the Nest's final line all
+  use it. A trigger keeps trips.winner_team (profiles, career, series) in step
+  whichever is saved first. Tested in a rolled-back transaction on SWAGGY:
+  level no playoff -> null, playoff B -> B, 12-10 -> A, level again -> B.
+- Download a backup: Manage > Basics. Reads 35 tables for the trip (paged past
+  1,000 rows, ids batched 100 at a time) into one JSON file; share sheet on
+  phones ("Save to Files"), download on computers. Read-only. Every table has a
+  member read policy, so organizers get everything. No restore screen - restore
+  is done by hand from the file if ever needed.
+- Ending the tournament now reminds organizers to pick the playoff winner first.
+
+## Bundle AQ - clunky spots fixed (bundleAQ.sql FIRST) - DEPLOYED 8 Dec 2026
 
 From the 8 Dec walkthrough as a brand-new organizer.
 - Join with just the code: new trips.open_join (default on; MCK2026 off).

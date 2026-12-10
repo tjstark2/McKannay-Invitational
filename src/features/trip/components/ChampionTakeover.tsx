@@ -50,8 +50,10 @@ export function ChampionTakeover() {
     points.A > points.B ? "A" : points.B > points.A ? "B" : "T";
   // Level, with a defending champion: they keep the trophy (the house rule
   // the Rules screen states). It used to say "nobody gives it up" regardless.
-  const retained = level === "T" && trip.defendingTeam ? trip.defendingTeam : null;
-  const winner: TeamId | "T" = retained ?? level;
+  // A playoff, when one was played, decides a level trip before anything else.
+  const playoff = level === "T" && trip.playoffWinner ? trip.playoffWinner : null;
+  const retained = level === "T" && !playoff && trip.defendingTeam ? trip.defendingTeam : null;
+  const winner: TeamId | "T" = playoff ?? retained ?? level;
   const show = Boolean(trip.wrappedAt) && ready && !dismissed;
 
   useEffect(() => {
@@ -93,7 +95,7 @@ export function ChampionTakeover() {
       <div className="relative w-full max-w-sm text-center text-white">
         <p className="text-7xl">{winner === "T" ? "🤝" : "🏆"}</p>
         <p className="mt-3 text-xs font-black uppercase tracking-[0.2em] text-accent">
-          {winner === "T" ? "All square" : retained ? "All square - trophy retained" : "Champions"}
+          {winner === "T" ? "All square" : playoff ? "Champions - won in a playoff" : retained ? "All square - trophy retained" : "Champions"}
         </p>
         <h1 className="font-anton text-4xl leading-tight tracking-tight">
           {winner === "T" ? "The trip ends level" : teamName(winner)}
@@ -104,7 +106,9 @@ export function ChampionTakeover() {
         </p>
         {winner !== "T" ? (
           <p className="mt-1 text-sm opacity-90">
-            {retained
+            {playoff
+              ? `Level on points - ${teamName(winner)} won the playoff.`
+              : retained
               ? `Level on points, so ${teamName(winner)} keep the trophy as defending champions.`
               : iWon
                 ? "You're on the winning side."

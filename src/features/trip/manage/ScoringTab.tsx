@@ -29,6 +29,7 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
   // champions screen and Wrapped all honour it, but nothing let an organizer
   // set it - so "level, the holders keep it" could never happen.
   const [defending, setDefending] = useState<"A" | "B" | null>(null);
+  const [playoff, setPlayoff] = useState<"A" | "B" | null>(null);
   const [teamNames, setTeamNames] = useState<{ A: string; B: string }>({ A: "Team A", B: "Team B" });
 
   const load = useCallback(async () => {
@@ -45,11 +46,13 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
       sb.from("scoring_settings").select("max_score").eq("trip_id", tripId).maybeSingle(),
     ]);
     const [{ data: tripRow }, { data: teamRows }] = await Promise.all([
-      sb.from("trips").select("defending_team").eq("id", tripId).maybeSingle(),
+      sb.from("trips").select("defending_team,playoff_winner").eq("id", tripId).maybeSingle(),
       sb.from("teams").select("code,name").eq("trip_id", tripId),
     ]);
     const d = (tripRow as { defending_team?: string | null } | null)?.defending_team;
     setDefending(d === "A" || d === "B" ? d : null);
+    const pw = (tripRow as { playoff_winner?: string | null } | null)?.playoff_winner;
+    setPlayoff(pw === "A" || pw === "B" ? pw : null);
     const names = { A: "Team A", B: "Team B" };
     for (const t of (teamRows ?? []) as { code: string; name: string | null }[]) {
       if ((t.code === "A" || t.code === "B") && t.name) names[t.code] = t.name;
@@ -107,6 +110,19 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
       if (ins.error) return setMsg("Couldn't save - only organizers can change this.");
     }
     setMsg("Saved");
+    setTimeout(() => setMsg(null), 1800);
+  }
+
+  async function savePlayoff(next: "A" | "B" | null) {
+    const sb = getSupabaseClient();
+    if (!sb || !canManage) return;
+    const prev = playoff;
+    setPlayoff(next);
+    const { error } = await sb.from("trips").update({ playoff_winner: next }).eq("id", tripId);
+    if (error) {
+      setPlayoff(prev);
+      setMsg("Couldn't save - only organizers can change this.");
+    } else setMsg(next ? "Playoff winner saved" : "Playoff cleared");
     setTimeout(() => setMsg(null), 1800);
   }
 
@@ -248,6 +264,28 @@ export function ScoringTab({ tripId, canManage }: { tripId: string; canManage: b
         </div>
         <p className="mt-1 text-[11px] font-semibold text-slate-400">
           {defending ? `On a tie, ${teamNames[defending]} keep the trophy.` : "Last year's winners? Pick them and they keep the trophy on a tie."}
+        </p>
+
+        <p className="mt-4 text-[11px] font-black uppercase text-slate-500">Playoff winner</p>
+        <div className="mt-1 grid grid-cols-3 gap-2">
+          {([null, "A", "B"] as const).map((code) => (
+            <button
+              key={code ?? "none"}
+              type="button"
+              disabled={!canManage}
+              onClick={() => void savePlayoff(code)}
+              className={`rounded-xl border-[1.5px] px-2 py-2 text-[13px] font-black ${
+                playoff === code ? "border-fairway-900 bg-fairway-900 text-white" : "border-sand-200 bg-white text-ink"
+              }`}
+            >
+              {code ? teamNames[code] : "Not played"}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] font-semibold text-slate-400">
+          {playoff
+            ? `If the trip ends level, ${teamNames[playoff]} are champions. Only used on a tie.`
+            : "Ends level? Play the playoff hole, pick the winner here, then end the tournament."}
         </p>
       </div>
 

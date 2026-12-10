@@ -744,6 +744,8 @@ export async function persistTripUpdates(
     row.retain_number = updates.retainNumber;
   if (updates.defendingTeam !== undefined)
     row.defending_team = updates.defendingTeam;
+  if (updates.playoffWinner !== undefined)
+    row.playoff_winner = updates.playoffWinner;
   if (updates.isPro !== undefined) {
     row.is_pro = updates.isPro;
     if (updates.isPro) row.pro_since = new Date().toISOString();

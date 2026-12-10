@@ -152,6 +152,7 @@ export function mapTrip(row: TripRow): Trip {
     winningNumber: Number(row.winning_number ?? 0),
     retainNumber: Number(row.retain_number ?? 0),
     defendingTeam: (row.defending_team as TeamId | null) ?? null,
+    playoffWinner: ((row as unknown as { playoff_winner?: string | null }).playoff_winner as TeamId | null) ?? null,
     defaultFormat: row.default_format ?? null,
     rosterSize: Number(row.roster_size ?? 0),
     isPro: Boolean(row.is_pro ?? false),

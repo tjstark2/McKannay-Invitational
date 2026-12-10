@@ -87,6 +87,16 @@ export function StandingsCard() {
           const win = trip.winningNumber;
           if (!(win > 0)) return null;
           const leader = totals.A >= win - 1e-9 ? teamAName : totals.B >= win - 1e-9 ? teamBName : null;
+          // Every point played and level: the playoff hole decides it.
+          if (!leader && remaining <= 0 && Math.abs(totals.A - totals.B) < 1e-9 && totals.A > 0) {
+            return (
+              <p className="mt-4 rounded-xl bg-gold/15 p-3 text-center text-sm font-black text-ink">
+                {trip.playoffWinner
+                  ? `🏆 ${trip.playoffWinner === "A" ? teamAName : teamBName} wins it in a playoff - level on ${fmtPts(totals.A)}.`
+                  : `🤝 Level on ${fmtPts(totals.A)} - time for a playoff.`}
+              </p>
+            );
+          }
           if (!leader) return null;
           return (
             <p className="mt-4 rounded-xl bg-gold/15 p-3 text-center text-sm font-black text-ink">

@@ -1,6 +1,7 @@
 "use client";
 
 import { WatchLinkCard } from "@/features/trip/manage/WatchLinkCard";
+import { BackupCard } from "@/features/trip/manage/BackupCard";
 import { ScoringTab } from "@/features/trip/manage/ScoringTab";
 import { PRO_FEATURES } from "@/features/pro/proFeatures";
 import { TIME_ZONES, timeZoneForState } from "@/lib/roundDates";
@@ -521,6 +522,8 @@ export function TournamentSettings({
 
       {tab === "basics" ? <WatchLinkCard tripId={tripId} canManage={canManage} /> : null}
 
+      {tab === "basics" ? <BackupCard tripId={tripId} joinCode={s.joinCode} canManage={canManage} /> : null}
+
       {tab === "basics" ? (
         <div className="mt-4 rounded-2xl border-2 border-red-200 bg-red-50/40 p-3">
           <p className="text-xs font-black uppercase tracking-wide text-red-700">Ending the tournament</p>
@@ -549,7 +552,7 @@ export function TournamentSettings({
           ) : (
             <>
               <p className="mt-1 text-[13px] leading-5 text-slate-600">
-                Locks scoring for everyone and generates Trip Wrapped. You can reopen it afterwards.
+                Locks scoring for everyone and generates Trip Wrapped. You can reopen it afterwards. Level on points? Pick the playoff winner in Scoring first.
               </p>
               <button
                 type="button"

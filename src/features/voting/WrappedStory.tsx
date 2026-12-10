@@ -56,8 +56,10 @@ export function WrappedStory({ onClose }: { onClose: () => void }) {
     if (!top) return null;
     const level = sorted.length > 1 && Math.abs(sorted[1].points - top.points) < 1e-6;
     if (!level) return top;
-    return trip.defendingTeam ? sorted.find((t) => t.teamId === trip.defendingTeam) ?? null : null;
-  }, [teamSummaries, trip.defendingTeam]);
+    // Level: the playoff winner, else a defending champion keeps it.
+    const decider = trip.playoffWinner ?? trip.defendingTeam;
+    return decider ? sorted.find((t) => t.teamId === decider) ?? null : null;
+  }, [teamSummaries, trip.defendingTeam, trip.playoffWinner]);
   const tied = useMemo(() => {
     const sorted = [...teamSummaries].sort((a, b) => b.points - a.points);
     return sorted.length > 1 && Math.abs(sorted[1].points - sorted[0].points) < 1e-6;

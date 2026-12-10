@@ -183,7 +183,9 @@ export function OverviewScreen({
   const allDone = rounds.length > 0 && rounds.every((r) => r.finishedAt);
   const momentumNote = allDone
     ? projTotalA === projTotalB
-      ? `Final: all square, ${fmtPts(projTotalA)}-${fmtPts(projTotalB)}`
+      ? trip.playoffWinner
+        ? `Final: ${fmtPts(projTotalA)}-${fmtPts(projTotalB)}, ${trip.playoffWinner === "A" ? teamAName : teamBName} won the playoff`
+        : `Final: all square, ${fmtPts(projTotalA)}-${fmtPts(projTotalB)}`
       : `Final: ${projTotalA > projTotalB ? teamAName : teamBName} ${fmtPts(Math.max(projTotalA, projTotalB))}-${fmtPts(Math.min(projTotalA, projTotalB))}`
     : projTotalA > projTotalB
       ? `${teamAName} ahead in the projected race`
