@@ -124,7 +124,23 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AU - Clubhouse opens on Chat (no SQL)
+## Bundle AV - Custom trip birdies + "New birdie" reveal (bundleAV.sql first)
+
+- Seven special-tier birds for the Stark-Young Invitational (sort 1000-1006):
+  Robin_TheMember (Colum), Roadrunner_The703 (Connor), Pigeon_SwingTheorist
+  (Henry), Pelican_SimRat (Matt), Nuthatch_PreShotRoutine (Nik),
+  Crane_AllTheGear (Shiv), Kingfisher_EarlyCelebrator (Swaggy). Logos and
+  cards in public/avatars. Not granted to anyone yet.
+- Bird picker only shows the special birds you were given (it used to show
+  every special bird, locked, to anyone holding any grant).
+- profiles.avatar_reveal_pending + my_avatar_reveal() / ack_avatar_reveal():
+  when set, the next tournament visit shows a face-down "New birdie" card,
+  tap to flip, "Let's go" clears it. Shown once, across devices.
+- To assign: assign_birdies_TEMPLATE.sql (emails in, grants + sets the bird +
+  turns on the reveal, only for the accounts listed).
+- [ ] Assign the 7 birds once TJ sends the emails (reveal day).
+
+## Bundle AU - Clubhouse opens on Chat (no SQL) - DEPLOYED 9 Dec 2026
 
 - Clubhouse now opens on Chat, and Chat is the first of the three tabs
   (Chat, Feed, Photos). The first-visit tip matches the new order.

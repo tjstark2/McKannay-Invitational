@@ -9,6 +9,7 @@ import { TourHost, startSpotlightTour, buildMemberSpotlight, buildAdminSpotlight
 import { TripHowItWorksHost, markTripHowSeen } from "@/features/trip/guide/TripHowItWorks";
 import { MomentTakeover } from "@/features/trip/components/MomentTakeover";
 import { ChampionTakeover } from "@/features/trip/components/ChampionTakeover";
+import { BirdieReveal } from "@/features/avatar/BirdieReveal";
 import { BottomNav } from "@/features/trip/components/BottomNav";
 import { Sheet } from "@/features/trip/components/Sheet";
 import { FirstVisitHint } from "@/features/trip/components/FirstVisitHint";
@@ -361,6 +362,7 @@ function TripAppInner() {
         <ChampionTakeover />
         <PostRoundGate />
         <MomentTakeover />
+        <BirdieReveal />
         <TourHost />
         <TripHowItWorksHost autoOpen={!midRound} />
 

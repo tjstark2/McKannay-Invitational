@@ -49,9 +49,11 @@ export function AvatarFlow({
       ? isGranted(a)
       : isBoss || isGranted(a);
 
+  // Special birds are made for specific people (custom trip birds, the
+  // founder bird), so each person only sees the ones given to them.
   const displayable = useMemo(
-    () => avatars.filter((a) => a.tier !== "special" || hasSpecialAccess),
-    [avatars, hasSpecialAccess]
+    () => avatars.filter((a) => a.tier !== "special" || granted.has(a.id)),
+    [avatars, granted]
   );
 
   const defaultId =
