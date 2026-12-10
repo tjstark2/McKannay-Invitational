@@ -124,7 +124,17 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AR - playoff winner and trip backup (bundleAR.sql FIRST)
+## Bundle AS - night-before message waits for groups (no SQL)
+
+- The 6-9pm "Round N tomorrow - your group and strokes are in the app" push
+  now only goes once the round is actually ready (groups/matchups made), and
+  only for the first round of that day. Waiting doesn't use up the once-only
+  slot, so groups made at 8:30pm still get the message at the next check.
+  Found 9 Dec: SWAGGY teams are revealed Thursday night, after 6pm, and both
+  Friday rounds would each have sent the message before any groups existed.
+- Backup message says "1 player", not "1 players".
+
+## Bundle AR - playoff winner and trip backup (bundleAR.sql FIRST) - DEPLOYED 9 Dec 2026
 
 - Playoff winner: new trips.playoff_winner ('A'/'B'). Manage > Scoring has
   "Playoff winner: Not played / Team A / Team B" under Defending champions.

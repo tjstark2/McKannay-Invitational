@@ -830,11 +830,27 @@ export async function runLifecycle(admin: SupabaseClient, now = new Date()): Pro
           }
         }
 
-        // The evening before: everyone gets their tee time.
+        // The evening before: everyone gets their tee time - but only once the
+        // groups are actually made (teams are often picked that same night),
+        // and only for the day's first round, so two rounds tomorrow is still
+        // one message. Waiting doesn't use up the once-only slot: if the
+        // groups go in at 8:30pm, the message follows at the next check.
         const dayBefore = new Date(first!.getTime() - 24 * 3600000);
+        const firstOfItsDay = !setups.some((o) => {
+          if (o.id === setup.id || o.finishedAt) return false;
+          const oDate = rounds.find((r) => r.id === o.id)?.round_date;
+          if (!oDate) return false;
+          const oFirst = o.teeTimes
+            .map((tt) => teeOffAt(oDate, tt.time, tz))
+            .filter((d): d is Date => d !== null)
+            .sort((x, y) => x.getTime() - y.getTime())[0];
+          return Boolean(oFirst && localDate(oFirst, tz) === localDate(first!, tz) && oFirst.getTime() < first!.getTime());
+        });
         if (
+          firstOfItsDay &&
           localDate(now, tz) === localDate(dayBefore, tz) &&
           localHour(now, tz) >= 18 && localHour(now, tz) < 21 &&
+          (await readinessProblems(admin, setup, players, trip.scoring_mode === "hole_by_hole")).length === 0 &&
           (await onceForRound(admin, setup.id, "night_before"))
         ) {
           sent += await sendPushToUsers(admin, {

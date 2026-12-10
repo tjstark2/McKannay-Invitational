@@ -7,6 +7,8 @@ import { Download } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { buildTripBackup, saveBackupFile } from "@/features/trip/manage/tripBackup";
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export function BackupCard({ tripId, joinCode, canManage }: { tripId: string; joinCode: string; canManage: boolean }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -27,7 +29,7 @@ export function BackupCard({ tripId, joinCode, canManage }: { tripId: string; jo
       const scores = (backup.counts.hole_scores ?? 0) + (backup.counts.score_entries ?? 0);
       const time = new Date(backup.savedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       setNote(
-        `Saved at ${time} - ${backup.counts.rounds ?? 0} rounds, ${backup.counts.players ?? 0} players, ${scores} scores.` +
+        `Saved at ${time} - ${plural(backup.counts.rounds ?? 0, "round")}, ${plural(backup.counts.players ?? 0, "player")}, ${plural(scores, "score")}.` +
           (how === "shared" ? " Pick Save to Files (or email it to yourself) to keep it." : "")
       );
     } catch (e) {
