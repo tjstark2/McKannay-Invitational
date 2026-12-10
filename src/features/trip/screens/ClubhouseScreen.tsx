@@ -19,10 +19,10 @@ export function ClubhouseScreen({
   unread: ClubhouseUnread;
   onRead: (tab: ClubhouseTab) => void;
 }) {
-  // Feed first: during a round it is the thing people actually want.
+  // Chat first and open by default: it's where the group actually talks.
   const tabs: { id: ClubhouseTab; label: string; count: number }[] = [
-    { id: "feed", label: "Feed", count: unread.feed },
     { id: "chat", label: "Chat", count: unread.chat },
+    { id: "feed", label: "Feed", count: unread.feed },
     { id: "photos", label: "Photos", count: unread.photos },
   ];
 

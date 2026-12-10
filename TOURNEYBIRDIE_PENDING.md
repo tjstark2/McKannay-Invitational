@@ -124,7 +124,15 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AT - Clubhouse shows names for people not on a team yet (no SQL)
+## Bundle AU - Clubhouse opens on Chat (no SQL)
+
+- Clubhouse now opens on Chat, and Chat is the first of the three tabs
+  (Chat, Feed, Photos). The first-visit tip matches the new order.
+- Data change 9 Dec (SQL, not in a bundle): SWAGGY teams swapped so Team
+  Stark is blue (side B) and Team Young red (side A) - the app always draws A
+  red and on the left. TJ on Team Stark, Swaggy on Team Young, both captains.
+
+## Bundle AT - Clubhouse shows names for people not on a team yet (no SQL) - DEPLOYED 9 Dec 2026
 
 - Chat, photos, photo comments and Feed comments looked the sender up on the
   roster only. People who joined with the code aren't on the roster until an

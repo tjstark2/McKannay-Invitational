@@ -128,7 +128,7 @@ function TripAppInner() {
   useEffect(() => {
     if (midRound && trip?.id) markTripHowSeen(trip.id);
   }, [midRound, trip?.id]);
-  const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("feed");
+  const [clubhouseTab, setClubhouseTab] = useState<ClubhouseTab>("chat");
   const [unread, setUnread] = useState<ClubhouseUnread>({ photos: 0, chat: 0, feed: 0 });
   const [activityBanner, setActivityBanner] = useState<
     "photo" | "message" | "comment" | "feed_comment" | null
@@ -407,7 +407,7 @@ function TripAppInner() {
             <FirstVisitHint
               id="clubhouse"
               title="The Clubhouse"
-              body="The feed shows big moments as they happen - comment on them. Chat is for talking, photos for photos."
+              body="Chat is for talking trash, Feed shows the big moments as they happen, and Photos is for photos."
             />
           ) : null}
 
