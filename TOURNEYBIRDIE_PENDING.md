@@ -124,7 +124,24 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
-## Bundle AS - night-before message waits for groups (no SQL)
+## Bundle AT - Clubhouse shows names for people not on a team yet (no SQL)
+
+- Chat, photos, photo comments and Feed comments looked the sender up on the
+  roster only. People who joined with the code aren't on the roster until an
+  organizer puts them on a team, so they showed as "Member" / "Someone".
+  New useMemberNames hook fills those from public_profiles (full name, else
+  @username). Spotted by TJ on SWAGGY, 9 Dec.
+
+Final rehearsal 9 Dec (FINAL1 copy of SWAGGY, deleted after): night-before
+held without groups and sent once (R1 only) after; all five rounds matched the
+independent key (0-0, 0-6, 2.5-1.5, 0-6, 3-3; trip 5.5-16.5 B); playoff
+trigger A/none correct. Known, post-trip: if every round closes in the same
+cron run, finalizeRound's stale `setups` means no round sees itself as last,
+so trips.final_points/winner_team aren't written (champion screen is live, so
+only profiles/series are affected). Fix: re-read unfinished rounds in
+finalizeRound before deciding there's a next round.
+
+## Bundle AS - night-before message waits for groups (no SQL) - DEPLOYED 9 Dec 2026
 
 - The 6-9pm "Round N tomorrow - your group and strokes are in the app" push
   now only goes once the round is actually ready (groups/matchups made), and

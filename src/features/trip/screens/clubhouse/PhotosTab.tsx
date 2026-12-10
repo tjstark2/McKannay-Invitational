@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AvatarWithFrame } from "@/features/cosmetics/AvatarWithFrame";
 import { ReactionControls } from "@/features/trip/screens/clubhouse/ReactionControls";
 import { useTripState } from "@/features/trip/state/TripStateContext";
+import { useMemberNames } from "@/features/trip/screens/clubhouse/useMemberNames";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
@@ -143,6 +144,12 @@ export function PhotosTab({ onRead }: { onRead?: () => void }) {
       players.find((p) => p.accountId === uid),
     [players]
   );
+  // People who've joined but aren't on a team yet still get their name.
+  const posterIds = useMemo(
+    () => [...photos.map((p) => p.userId), ...comments.map((c) => c.userId)],
+    [photos, comments]
+  );
+  const memberName = useMemberNames(posterIds, players);
 
   const ensureUrls = useCallback(async (list: TripPhoto[]) => {
     const supabase = getSupabaseClient();
@@ -584,7 +591,7 @@ export function PhotosTab({ onRead }: { onRead?: () => void }) {
       {!loading && photos.length === 0 && !composer ? (
         <EmptyState
           img="/brand/clubhouse-birdy.png"
-          title="No Photos Yet"
+          title="No photos yet"
           message="Snap the first one - tee shots, trophies, and questionable swings welcome."
         >
           {AddButton}
@@ -596,7 +603,7 @@ export function PhotosTab({ onRead }: { onRead?: () => void }) {
           {photos.map((photo) => {
             const poster = playerByAccount(photo.userId);
             const isMine = !!userId && photo.userId === userId;
-            const name = poster?.name ?? (isMine ? "You" : "Member");
+            const name = poster?.name ?? memberName(photo.userId) ?? (isMine ? "You" : "Member");
             const url = urls[photo.id];
             const ratio =
               photo.width && photo.height
@@ -681,7 +688,7 @@ export function PhotosTab({ onRead }: { onRead?: () => void }) {
                         const cp = playerByAccount(c.userId);
                         const cMine = !!userId && c.userId === userId;
                         const cName =
-                          cp?.name ?? (cMine ? "You" : "Member");
+                          cp?.name ?? memberName(c.userId) ?? (cMine ? "You" : "Member");
                         return (
                           <div key={c.id} className="flex items-start gap-2">
                             <div className="pt-0.5">

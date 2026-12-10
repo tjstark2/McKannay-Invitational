@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { AvatarWithFrame } from "@/features/cosmetics/AvatarWithFrame";
 import { ReactionControls } from "@/features/trip/screens/clubhouse/ReactionControls";
 import { NewPill } from "@/features/trip/screens/clubhouse/NewPill";
+import { useMemberNames } from "@/features/trip/screens/clubhouse/useMemberNames";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
 import { useViewer } from "@/features/trip/state/ViewerContext";
@@ -66,6 +67,10 @@ export function ChatTab({ onRead }: { onRead?: () => void }) {
       players.find((p) => p.accountId === userId),
     [players]
   );
+
+  // People who've joined but aren't on a team yet still get their name.
+  const authorIds = useMemo(() => messages.map((m) => m.userId), [messages]);
+  const memberName = useMemberNames(authorIds, players);
 
   useEffect(() => {
     messageIdsRef.current = new Set(messages.map((m) => m.id));
@@ -530,7 +535,7 @@ export function ChatTab({ onRead }: { onRead?: () => void }) {
           {groups.map((group, gi) => {
             const poster = playerByAccount(group.userId);
             const isMine = !!user && group.userId === user.id;
-            const name = poster?.name ?? (isMine ? "You" : "Member");
+            const name = poster?.name ?? memberName(group.userId) ?? (isMine ? "You" : "Member");
             return (
               <div key={gi} className="flex gap-2.5">
                 <div className="w-9 shrink-0 pt-5">

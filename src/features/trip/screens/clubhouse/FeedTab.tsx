@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { useMemberNames } from "@/features/trip/screens/clubhouse/useMemberNames";
 import { deleteMessage, editMessage, loadMessages, markRead, sendMessage } from "@/lib/supabase/clubhouse";
 import { useTripState } from "@/features/trip/state/TripStateContext";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -101,13 +102,17 @@ export function FeedTab({ onRead }: { onRead?: () => void }) {
       .filter((m) => m.parentId === id)
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
 
+  // People who've joined but aren't on a team yet still get their name.
+  const commenterIds = useMemo(() => messages.filter((m) => m.userId).map((m) => m.userId as string), [messages]);
+  const memberName = useMemberNames(commenterIds, players);
+
   // Only offer round tabs that actually have something in them.
   const roundsWithMoments = rounds.filter((r) =>
     messages.some((m) => m.kind === "callout" && m.roundId === r.id)
   );
 
   const nameFor = (userId: string) =>
-    players.find((p) => p.accountId === userId)?.name ?? "Someone";
+    players.find((p) => p.accountId === userId)?.name ?? memberName(userId) ?? "Someone";
   const playerFor = (userId: string) =>
     players.find((p) => p.accountId === userId);
 
