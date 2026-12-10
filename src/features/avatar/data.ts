@@ -1,23 +1,75 @@
 // Supabase calls for the avatar feature.
 import { getSupabaseClient } from "@/lib/supabase/client";
-import type { Avatar, AvatarTier } from "./catalog";
+import type { Avatar, AvatarTier, Collection, CollectionUnlock } from "./catalog";
+
+type AvatarRow = {
+  id: string;
+  name: string;
+  class: string;
+  tier: string;
+  event: string | null;
+  sort_order: number | null;
+  collection_id?: string | null;
+  tagline?: string | null;
+};
 
 export async function fetchAvatars(): Promise<Avatar[]> {
   const supabase = getSupabaseClient();
   if (!supabase) return [];
-  const { data, error } = await supabase
+  let res = await supabase
     .from("avatars")
-    .select("id,name,class,tier,event,sort_order")
+    .select("id,name,class,tier,event,sort_order,collection_id,tagline")
+    .order("sort_order");
+  // Older database without collections: fall back to the original columns.
+  if (res.error) {
+    res = (await supabase
+      .from("avatars")
+      .select("id,name,class,tier,event,sort_order")
+      .order("sort_order")) as typeof res;
+  }
+  if (res.error || !res.data) return [];
+  return (res.data as AvatarRow[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    klass: r.class,
+    tier: r.tier as AvatarTier,
+    event: r.event ?? null,
+    sortOrder: r.sort_order ?? 0,
+    collectionId: r.collection_id ?? null,
+    tagline: r.tagline ?? null,
+  }));
+}
+
+export async function fetchCollections(): Promise<Collection[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from("collections")
+    .select("id,name,family,unlock,ring_color,sort_order")
     .order("sort_order");
   if (error || !data) return [];
   return data.map((r) => ({
     id: r.id as string,
     name: r.name as string,
-    klass: r.class as string,
-    tier: r.tier as AvatarTier,
-    event: (r.event as string) ?? null,
+    family: r.family as string,
+    unlock: r.unlock as CollectionUnlock,
+    ringColor: (r.ring_color as string) ?? null,
     sortOrder: (r.sort_order as number) ?? 0,
   }));
+}
+
+/**
+ * Which birdies this player can use, decided by the server. Returns null when
+ * the server can't say (older database) so callers fall back to tiers + grants.
+ */
+export async function fetchMyAccess(): Promise<Map<string, boolean> | null> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc("my_avatar_access");
+  if (error || !Array.isArray(data)) return null;
+  const m = new Map<string, boolean>();
+  for (const r of data as { avatar_id: string; usable: boolean }[]) m.set(r.avatar_id, Boolean(r.usable));
+  return m;
 }
 
 export interface MyAvatarState {

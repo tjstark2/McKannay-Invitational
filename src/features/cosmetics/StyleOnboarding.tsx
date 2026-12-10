@@ -37,7 +37,7 @@ export function StyleOnboarding({
 }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { isBoss } = useBirdieBoss();
+  const { hasBossPerks: isBoss } = useBirdieBoss();
   const { frameId, nameplateId, equipFrame, equipNameplate } = useCosmetics();
 
   const [step, setStep] = useState<"plate" | "frame">("plate");

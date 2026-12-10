@@ -13,7 +13,7 @@ type Cat = "All" | "Animated" | "Seasonal" | "Solid" | "Founder";
 
 export function FramePicker({ avatarId }: { avatarId?: string | null }) {
   const { user } = useAuth();
-  const { isBoss, upgrade } = useBirdieBoss();
+  const { hasBossPerks: isBoss, upgrade } = useBirdieBoss();
   const { frameId, equipFrame } = useCosmetics();
   const [preview, setPreview] = useState<string | null>(null);
   const [cat, setCat] = useState<Cat>("All");

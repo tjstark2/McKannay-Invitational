@@ -8,6 +8,12 @@ import { upgradeOrCheckout } from "@/lib/billing";
 // Tiny shared store so the user's Birdie Boss status is consistent across the
 // profile, the in-tournament badge, and the reaction picker - and flips
 // everywhere the moment they upgrade.
+/**
+ * The paywall switch (app_flags.cosmetic_locks). While it's off - the beta,
+ * until the Shop ships - every frame and nameplate is free for everyone.
+ */
+let locksOn = true;
+
 let state: { loaded: boolean; isBoss: boolean; userId: string | null } = {
   loaded: false,
   isBoss: false,
@@ -24,11 +30,12 @@ export async function ensureBossLoaded(userId: string) {
     emit();
     return;
   }
-  const { data } = await supabase
-    .from("profiles")
-    .select("is_birdie_boss")
-    .eq("id", userId)
-    .maybeSingle();
+  const [{ data }, flag] = await Promise.all([
+    supabase.from("profiles").select("is_birdie_boss").eq("id", userId).maybeSingle(),
+    supabase.from("app_flags").select("enabled").eq("key", "cosmetic_locks").maybeSingle(),
+  ]);
+  // No flag row (older database) = locks on, which is how the app behaved before.
+  locksOn = flag.error || !flag.data ? true : Boolean(flag.data.enabled);
   state = { loaded: true, isBoss: Boolean(data?.is_birdie_boss), userId };
   emit();
 }
@@ -78,6 +85,8 @@ export function useBirdieBoss() {
 
   return {
     isBoss: state.isBoss && state.userId === user?.id && state.loaded,
+    /** Can use Boss frames and nameplates: a Boss, or anyone while the paywall is off. */
+    hasBossPerks: state.loaded && state.userId === user?.id && (state.isBoss || !locksOn),
     loading: !state.loaded,
     /** Leaves for checkout when billing is live - check `granted` before using a perk. */
     upgrade: async (): Promise<BossUpgrade> => {

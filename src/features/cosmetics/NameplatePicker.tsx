@@ -23,7 +23,7 @@ export function NameplatePicker({
   hcp?: string | number | null;
   wins?: string | number | null;
 }) {
-  const { isBoss, upgrade } = useBirdieBoss();
+  const { hasBossPerks: isBoss, upgrade } = useBirdieBoss();
   const { nameplateId, equipNameplate } = useCosmetics();
   const [cat, setCat] = useState<Cat>("All");
   const [upsell, setUpsell] = useState(false);

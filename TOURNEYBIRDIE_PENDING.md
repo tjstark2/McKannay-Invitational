@@ -124,6 +124,39 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle AX - First pick + Locker (no SQL; needs AW)
+
+- First pick (/choose-avatar): the Starter Six in a 2x3 grid, the card flips
+  up with the birdie's call, "This is me", then straight to notifications. No
+  tabs, prices or locks. Custom birdies already given to a player show first.
+- Locker (/locker): pinned preview, tabs Birdie / Border / Nameplate. Birdie tab
+  = "Made for you", then one row per collection with a count; tap for the card,
+  locked ones say how to unlock. /profile/customize and /profile/avatar now
+  forward to /locker. Profile button is "Change look"; Founding Flock badge.
+- Cards are drawn by the app (BirdieCard) from the badge + name/class/tagline,
+  so new birdies only need one image.
+- While app_flags.cosmetic_locks is off, Boss borders and nameplates are free
+  for everyone (useBirdieBoss().hasBossPerks). Boss reactions stay Boss-only.
+- Old AvatarFlow / choose-style are no longer reached from the app (left in place).
+- [ ] Deploy after the Stark-Young trip (13 Dec).
+
+## Bundle AW - Birdie collections foundation (SQL only: bundleAW.sql)
+
+- Plan doc: "TourneyBirdie birdies - tiers, unlocks, shop and image prompts"
+  (claude.ai artifact 5faxXU59sW7pkDUqyr3wkW) - Plan, Image prompts, Code proposals tabs.
+- app_flags.cosmetic_locks = OFF: every public birdie stays free until the Shop
+  (bundle BA). Special birdies stay grant-only.
+- collections (starter_six, originals, seasonal_classics, special_access);
+  avatars.collection_id + avatars.tagline (taglines now in the DB).
+- owned_items (who owns what + source); avatar_grants copy in automatically.
+- profiles.plan (novice/boss/legend, synced from is_birdie_boss) and
+  profiles.founding_flock. Everyone who signs up while locks are off gets the
+  Originals + Seasonal Classics (Founding Flock).
+- can_use_avatar() is the single check; set_my_avatar uses it; the profile
+  trigger blocks players from setting plan, founding_flock or a locked birdie.
+- grandfather_current_looks(): run again on the day locks turn on.
+- Next: AX (first pick, Locker, profile cleanup, app-drawn cards).
+
 ## Bundle AV - Custom trip birdies + "New birdie" reveal (bundleAV.sql first)
 
 - Seven special-tier birds for the Stark-Young Invitational (sort 1000-1006):

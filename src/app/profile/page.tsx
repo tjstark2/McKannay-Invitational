@@ -26,6 +26,7 @@ type Profile = {
   city: string | null;
   state: string | null;
   avatar_id: string | null;
+  founding_flock?: boolean | null;
 };
 
 export default function ProfilePage() {
@@ -52,11 +53,19 @@ export default function ProfilePage() {
     if (!supabase) return;
     let active = true;
     (async () => {
-      const p = await supabase
+      let p = await supabase
         .from("profiles")
-        .select("first_name,last_name,username,city,state,avatar_id")
+        .select("first_name,last_name,username,city,state,avatar_id,founding_flock")
         .eq("id", user.id)
         .maybeSingle();
+      // Older database without the founding column.
+      if (p.error) {
+        p = (await supabase
+          .from("profiles")
+          .select("first_name,last_name,username,city,state,avatar_id")
+          .eq("id", user.id)
+          .maybeSingle()) as typeof p;
+      }
       if (active) setProfile((p.data as Profile) ?? null);
     })();
     return () => {
@@ -121,6 +130,11 @@ export default function ProfilePage() {
                     👑 Birdie Boss
                   </span>
                 ) : null}
+                {profile?.founding_flock ? (
+                  <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-white">
+                    🪶 Founding Flock
+                  </span>
+                ) : null}
                 <span className="rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-white">
                   {frameById(frameId).name} border
                 </span>
@@ -130,10 +144,10 @@ export default function ProfilePage() {
           <div className="grid grid-cols-[1fr_auto]">
             <button
               type="button"
-              onClick={() => router.push("/profile/customize")}
+              onClick={() => router.push("/locker")}
               className="flex items-center justify-center gap-2 bg-gradient-to-r from-accent to-[#e09a06] px-5 py-4 font-black text-[#1d1402] transition active:brightness-95"
             >
-              Customize my Birdie
+              Change look
               <ChevronRight className="h-5 w-5" />
             </button>
             <button

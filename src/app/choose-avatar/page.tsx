@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   fetchAvatars,
+  fetchCollections,
+  fetchMyAccess,
   fetchMyAvatar,
   fetchMyGrants,
   setMyAvatar,
 } from "@/features/avatar/data";
-import { AvatarFlow } from "@/features/avatar/AvatarFlow";
-import type { Avatar } from "@/features/avatar/catalog";
+import { FirstPick } from "@/features/avatar/FirstPick";
+import { accentFor, type Avatar, type Collection } from "@/features/avatar/catalog";
 import { safeNext } from "@/features/avatar/BirdGate";
 
 export default function ChooseAvatarPage() {
@@ -18,7 +20,8 @@ export default function ChooseAvatarPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [avatars, setAvatars] = useState<Avatar[]>([]);
-  const [grants, setGrants] = useState<string[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [madeForYou, setMadeForYou] = useState<string[]>([]);
 
   useEffect(() => {
     if (loading) return;
@@ -35,10 +38,19 @@ export default function ChooseAvatarPage() {
         router.replace(nextPath() || "/home");
         return;
       }
-      const [a, g] = await Promise.all([fetchAvatars(), fetchMyGrants()]);
+      const [a, c, g, access] = await Promise.all([
+        fetchAvatars(),
+        fetchCollections(),
+        fetchMyGrants(),
+        fetchMyAccess(),
+      ]);
       if (!active) return;
       setAvatars(a);
-      setGrants(g);
+      setCollections(c);
+      // Custom birdies already given to this player go first.
+      setMadeForYou(
+        a.filter((x) => x.tier === "special" && (access?.get(x.id) ?? g.includes(x.id))).map((x) => x.id)
+      );
       setReady(true);
     })();
     return () => {
@@ -48,21 +60,22 @@ export default function ChooseAvatarPage() {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#05100c] text-3xl">
+      <div className="flex min-h-screen items-center justify-center bg-[#06150d] text-3xl">
         ⛳
       </div>
     );
   }
 
   return (
-    <AvatarFlow
+    <FirstPick
       avatars={avatars}
-      grantedIds={grants}
+      madeForYou={madeForYou}
+      accentFor={(a) => accentFor(a, collections)}
       onComplete={async (id) => {
         const res = await setMyAvatar(id);
         if (res.ok) {
-          const next = nextPath();
-          router.replace(next ? `/choose-style?next=${encodeURIComponent(next)}` : "/choose-style");
+          // Last first-run stop: notifications on this phone (skips itself if already on).
+          router.replace(`/turn-on-notifications?next=${encodeURIComponent(nextPath() || "/home")}`);
         }
         return res;
       }}
