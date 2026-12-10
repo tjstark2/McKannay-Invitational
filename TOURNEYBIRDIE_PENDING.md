@@ -124,6 +124,17 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle AZ1 - Sports collections (bundleAZ1.sql first)
+
+- 8 sports collections, 48 birdies (Hardwood, Gridiron, Diamond, Rink, Pitch,
+  Court, Fight Night, Pit Lane). unlock = legend, $2.99 each; free while
+  cosmetic_locks is off. Logos in public/avatars/logos, cards drawn by the app.
+- can_use_avatar: earned and season birdies are never free, even in the beta.
+- Long birdie names shrink on the card.
+- Art status (9 Dec): Earned 12 of 18 usable (6 have text banners), Golf 40 of
+  54 made but 21 have text banners and several drifted to a glossy style -
+  waiting on TJ's call before loading. Remaining prompts run tomorrow.
+
 ## Bundle AX - First pick + Locker (no SQL; needs AW)
 
 - First pick (/choose-avatar): the Starter Six in a 2x3 grid, the card flips

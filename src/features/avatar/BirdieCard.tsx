@@ -55,7 +55,8 @@ export function BirdieCard({
       />
       <span
         className="font-anton leading-none text-ink"
-        style={{ fontSize: 44 * u, marginTop: 16 * u }}
+        // Long names ("Prairie Falcon") shrink to stay on one line.
+        style={{ fontSize: 44 * u * Math.min(1, 11 / Math.max(1, avatar.name.length)), marginTop: 16 * u, whiteSpace: "nowrap" }}
       >
         {avatar.name}
       </span>
