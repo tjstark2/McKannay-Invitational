@@ -1188,8 +1188,19 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                 const b = m.bPlayers.map(nm).join(" & ");
                 const needs = [...st.needs.A, ...st.needs.B].filter((n) => groupIds.includes(n.playerId));
                 const left = playable.length - st.thru;
+                // A match whose players are split across two tee times: its
+                // holes only count once the OTHER group has entered them too,
+                // so it can sit several holes behind this card. Say so, or it
+                // reads as the other group's match showing up here by mistake.
+                const elsewhere = [...m.aPlayers, ...m.bPlayers].filter((id) => !groupIds.includes(id));
                 return (
                   <div key={m.id} className={`rounded-xl px-3 py-2 ${st.status === "won" || st.status === "final" ? "bg-amber-50 ring-1 ring-amber-200" : "bg-[#f3efe6]"}`}>
+                    {elsewhere.length > 0 ? (
+                      <p className="text-[11px] font-bold text-slate-500">
+                        {elsewhere.map(nm).join(" & ")} {elsewhere.length === 1 ? "is" : "are"} in the other group - this match
+                        moves once both groups enter a hole
+                      </p>
+                    ) : null}
                     <p className="text-[13px] font-black text-ink">
                       {matchHeadline(st, a, b)}
                       {st.thru > 0 && st.status !== "won" && st.status !== "final" && st.status !== "halved" ? (

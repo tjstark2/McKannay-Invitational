@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect } from "react";
 import type { Screen } from "@/types";
 
 /**
@@ -35,8 +38,39 @@ export function BottomNav({
     return screen;
   };
 
+  // iPhones (the home-screen app especially) sometimes leave a pinned bar
+  // stranded mid-screen after the keyboard closes or the page is flung -
+  // the bar "floating in the middle" from Round 2. A no-op scroll makes iOS
+  // put it back where it belongs.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let raf = 0;
+    const settle = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => window.scrollTo(window.scrollX, window.scrollY));
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) setTimeout(settle, 60);
+    };
+    const vv = window.visualViewport;
+    document.addEventListener("focusout", onFocusOut);
+    vv?.addEventListener("resize", settle);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("focusout", onFocusOut);
+      vv?.removeEventListener("resize", settle);
+    };
+  }, []);
+
   return (
-    <div className="fixed bottom-0 left-1/2 z-50 w-full max-w-md -translate-x-1/2 rounded-t-[26px] border-t border-line bg-white/95 px-3 pb-4 pt-2 shadow-[0_-10px_28px_-18px_rgba(11,36,24,0.45)] backdrop-blur">
+    // Centered with margins, not a sideways transform, and a solid background
+    // rather than a blur: both of those made iOS repaint the bar late while
+    // scrolling, which is when it showed up in the middle of the screen.
+    <div
+      className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-md rounded-t-[26px] border-t border-line bg-white px-3 pt-2 shadow-[0_-10px_28px_-18px_rgba(11,36,24,0.45)]"
+      style={{ paddingBottom: "max(16px, env(safe-area-inset-bottom))", transform: "translateZ(0)", WebkitTransform: "translateZ(0)" }}
+    >
       <div className="grid grid-cols-4 items-end gap-1">
         {items.map((item) => {
           const active = tabFor(activeScreen) === item.id;

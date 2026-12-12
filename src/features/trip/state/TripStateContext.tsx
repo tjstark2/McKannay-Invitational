@@ -1,5 +1,6 @@
 "use client";
 
+import { useResync } from "@/lib/useResync";
 import { sideStrokesForTotals } from "@/lib/basicHandicaps";
 import {
   createContext,
@@ -283,6 +284,11 @@ export function TripStateProvider({
       supabase.removeChannel(channel);
     };
   }, [syncTripId, syncRoundKey, activeJoinCode, scheduleReload]);
+
+  // Coming back to the app (unlocking the phone, switching back from Messages,
+  // getting signal back) catches up on anything missed while the live
+  // connection was down - tee times, matches, handicaps, results.
+  useResync(scheduleReload, { enabled: Boolean(syncTripId && activeJoinCode) });
 
   // Runs a write against Supabase. On failure, surfaces the error and resyncs.
   // In local-fallback mode (no client) it's a no-op: optimistic state stands.

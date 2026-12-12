@@ -19,6 +19,7 @@ import { loadRoundSetups, type RoundSetup } from "@/lib/supabase/roundSegments";
 import { loadRoundInput, type RoundInputExtras } from "@/lib/supabase/roundInput";
 import type { HoleScoreLite, LiveRow } from "@/features/trip/scoring/liveStandings";
 import { useTripState } from "@/features/trip/state/TripStateContext";
+import { useResync } from "@/lib/useResync";
 import {
   cardStrokes,
   computeRound,
@@ -135,6 +136,17 @@ function useLiveRoundSource(): LiveRound {
   // Keep it moving as scores land, without every screen writing its own
   // subscription.
   const liveRoundId = state.round?.id ?? null;
+  const roundInPlay = Boolean(liveRoundId && state.round?.startedAt && !state.round?.finishedAt);
+  // A live connection that drops (or errors) is rebuilt by bumping this.
+  const [channelKey, setChannelKey] = useState(0);
+
+  // Catch up whenever the phone comes back, and every 20 seconds while a
+  // round is being played in case the live connection died quietly.
+  useResync(() => loadRef.current(), {
+    enabled: trip.scoringMode === "hole_by_hole",
+    pollMs: roundInPlay ? 20000 : null,
+  });
+
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase || trip.scoringMode !== "hole_by_hole") return;
@@ -143,6 +155,8 @@ function useLiveRoundSource(): LiveRound {
     const filter = liveRoundId && /^[0-9a-f-]{36}$/i.test(liveRoundId) ? `round_id=eq.${liveRoundId}` : null;
     if (!filter) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
     // A name unique to this subscription. Asking Supabase for a channel name
     // that already exists hands back the one ALREADY running, and adding a
     // listener to that throws - which is what crashed Standings, where three
@@ -166,15 +180,28 @@ function useLiveRoundSource(): LiveRound {
           timer = setTimeout(load, 400);
         }
       );
-      channel.subscribe();
+      channel.subscribe((status) => {
+        // The phone slept or the network blinked: catch up, then reconnect.
+        if (disposed) return;
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          if (retry) clearTimeout(retry);
+          retry = setTimeout(() => {
+            if (disposed) return;
+            void load();
+            setChannelKey((k) => k + 1);
+          }, 3000);
+        }
+      });
     } catch {
       // Live updates are a nicety. Never let them take the page down.
     }
     return () => {
+      disposed = true;
       if (timer) clearTimeout(timer);
+      if (retry) clearTimeout(retry);
       supabase.removeChannel(channel);
     };
-  }, [trip.id, load, trip.scoringMode, liveRoundId]);
+  }, [trip.id, load, trip.scoringMode, liveRoundId, channelKey]);
 
   return state;
 }

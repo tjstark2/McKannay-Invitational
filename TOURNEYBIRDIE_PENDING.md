@@ -124,6 +124,23 @@ the next deploy). ANTHROPIC_API_KEY confirmed working.
   which read 0 of 8 all day on a hole-by-hole round - are replaced by cards
   going and furthest thru while a round is live.
 
+## Bundle AY - Earned birdies (bundleAY.sql first)
+
+- 16 achievements (Comeback and Flock Leader wait for comeback/invite tracking).
+  Counted in SQL straight from saved scores (achievement_metrics): rounds,
+  trips, places, birdies, eagles, aces, 8s, best round vs handicap, net-par
+  streak, trips won, undefeated trips, round awards, trips run, series trips,
+  complete cards. Levels never go down.
+- refresh_my_achievements() runs once per visit from the reveal; new levels
+  give the birdie (owned_items, source earned) and queue a reveal.
+- Reveal now plays a queue: custom birdie + every unlock, one card at a time,
+  "Next" / "Let's go". Waits while a round is being scored. Also on Home.
+- Profile: Trophy case (earned count + next up bar). /achievements page.
+- Locker: locked earned birdies say what it takes.
+- The 6 Earned images with text banners are in as placeholders - swap the
+  logos when the clean versions arrive (same file names).
+- [ ] TJ to run bundleAY.sql (my rollback test on the live database was blocked).
+
 ## Bundle AZ1 - Sports collections (bundleAZ1.sql first)
 
 - 8 sports collections, 48 birdies (Hardwood, Gridiron, Diamond, Rink, Pitch,
@@ -1920,3 +1937,16 @@ leaderboard showing the old one. Every place with the same shape:
 - Should a round be finishable at all when scores are missing? It now warns and
   names the count, but still allows it. The alternative is refusing outright,
   which risks stranding a group whose last player never enters a card.
+
+## Bundle BA - live trip fixes (Stark-Young Invitational, Dec 11 2026)
+
+Shipped (code only, no SQL):
+- [x] Live scores catch up when the phone wakes, refocuses or regains signal, plus a 20s backstop poll while a round is in play; the live connection rebuilds itself after an error (`src/lib/useResync.ts`, `useLiveRound.ts`, `TripStateContext.tsx`).
+- [x] Bottom bar no longer strands mid-screen on iOS: centered without a transform, solid background (no blur), own layer, and a settle-scroll after the keyboard closes (`BottomNav.tsx`).
+- [x] Score entry says when a match is split across two tee times ("X is in the other group - this match moves once both groups enter a hole") (`HoleByHoleEntry.tsx`).
+
+Found in Round 2 (not code bugs, but worth fixing in product):
+- [ ] Round 2 groups were changed mid-day so both best ball matches were split across the two tee times. Each group saw both matches and holes only counted once all 4 had entered. Add a warning in Manage when a tee-time edit splits a match (non-blocking).
+- [ ] The 12:00 group only entered holes 1-9; everyone confirmed and the round closed with both matches decided on 9 holes (Stark 2 up x2, 6 pts). Don't let a card be confirmed (or a round auto-close as decided) when a match has unplayed holes - ask the organizer instead.
+- [ ] Match allowance was 50% on Round 2 (set at creation). Strokes ARE per match (off the low man of the 4). Make the allowance visible on the match card ("Shiv gets 10 - 50% of the difference").
+- [ ] Instant finalize when the last group signs (from Round 1 feedback), "casual round - no team points" on the scoreboard, podium message that names who is still outstanding.
