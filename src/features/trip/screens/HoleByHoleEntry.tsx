@@ -1265,10 +1265,20 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
                     <span className="flex-1 text-[14px] font-black text-ink">
                       {label}
                       {gets !== 0 ? (
-                        <span className="ml-1 text-[12px] font-bold text-accent-dark">
-                          {"●".repeat(Math.max(0, gets))}
-                          {gets > 0 ? ` ${gets} stroke${gets === 1 ? "" : "s"} here` : ` gives ${-gets} back`}
-                        </span>
+                        // Individual net (one field, everyone off their own
+                        // handicap): a pop never decides a hole, so keep it a
+                        // quiet marker. Match games keep the loud version -
+                        // there it decides who wins the hole.
+                        game?.format === "net_score" && !row.m ? (
+                          <span className="ml-1 text-[11px] font-semibold text-slate-400" title={`${gets} pop${gets === 1 ? "" : "s"} on this hole`}>
+                            {gets > 0 ? "•".repeat(gets) : `-${-gets}`}
+                          </span>
+                        ) : (
+                          <span className="ml-1 text-[12px] font-bold text-accent-dark">
+                            {"●".repeat(Math.max(0, gets))}
+                            {gets > 0 ? ` ${gets} stroke${gets === 1 ? "" : "s"} here` : ` gives ${-gets} back`}
+                          </span>
+                        )
                       ) : null}
                     </span>
                     {val != null ? (
@@ -1650,8 +1660,14 @@ export function HoleByHoleEntry({ roundId }: { roundId: string }) {
       {/* strokes explainer */}
       <div className="rounded-2xl bg-[#f7f6f1] p-3">
         <p className="text-xs font-black uppercase tracking-wide text-slate-500">
-          {isSideBall ? "Team strokes this round" : "Strokes this round"}
+          {isSideBall ? "Team strokes this round" : game?.format === "net_score" ? "Pops this round" : "Strokes this round"}
         </p>
+        {game?.format === "net_score" && game.allowancePct !== 0 ? (
+          <p className="mt-1 text-[12px] leading-5 text-slate-500">
+            Your net is your gross minus your handicap, wherever the pops fall. They spread it across the holes so
+            the live board is fair mid-round and ties can go to countback. The grey dots on the card mark them.
+          </p>
+        ) : null}
         {game?.allowancePct === 0 ? (
           <p className="mt-1 text-[13px] leading-5 text-slate-600">Handicaps are off - nobody gets strokes, gross scores count.</p>
         ) : isSideBall

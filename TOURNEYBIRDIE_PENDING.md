@@ -1950,3 +1950,10 @@ Found in Round 2 (not code bugs, but worth fixing in product):
 - [ ] The 12:00 group only entered holes 1-9; everyone confirmed and the round closed with both matches decided on 9 holes (Stark 2 up x2, 6 pts). Don't let a card be confirmed (or a round auto-close as decided) when a match has unplayed holes - ask the organizer instead.
 - [ ] Match allowance was 50% on Round 2 (set at creation). Strokes ARE per match (off the low man of the 4). Make the allowance visible on the match card ("Shiv gets 10 - 50% of the difference").
 - [ ] Instant finalize when the last group signs (from Round 1 feedback), "casual round - no team points" on the scoreboard, podium message that names who is still outstanding.
+
+## Bundle BB - quiet pops on individual net + BA catch-up (Dec 12 2026)
+
+Includes everything in BA (deploy BB alone if BA was never deployed).
+- [x] Individual net (net_score) scorecard: pops shown as small grey dots, no "1 stroke here" text; explainer renamed "Pops this round" with one line on why they still matter (live board fairness, countback). Match games unchanged (`HoleByHoleEntry.tsx`).
+- [x] Sunday net round worth 2 per top-4 place: done in data (rounds.game.placeValue = 2), no code. Trip target corrected to 14.5 (28 points); R3 and R5 points_available set to 8.
+- [ ] Post-trip: Manage > Scoring should show and warn when winning_number no longer matches the rounds' totals.
